@@ -74,8 +74,9 @@
 <ul>
 <li>The <a href="terms.html#t-gyro-bias">gyro</a> reports a small turn even when it does not move. dMapper measures this while you hold still.</li>
 <li><b>Hold still</b> means: you stand, and the sensor does not turn or move.</li>
+<li>For the gyro, the first second counts most. If you move in it, dMapper takes the next calm second within the first 5 s. If there is none, it starts without this correction.</li>
 <li>At the start, the first map and the direction of gravity are also taken. The first map is not corrected for your movement. Keep yourself out of the scanner's near field in the first second.</li>
-<li>If you move at the start, dMapper warns you, and the map can be tilted or blurred there.</li>
+<li>If you move at the start, the map can be tilted or blurred there.</li>
 </ul>
 
 <h2 id="recording">Why: how to walk</h2>
@@ -104,7 +105,7 @@
 <tr><td><b>DLL ERROR: …</b> (opening or reading the laz file)</td><td>The point file cannot be read. Copy it from the recorder again.</td></tr>
 <tr><td><b>the recording gives no window: too short, or its points' and its IMU's times don't overlap</b></td><td>Record longer. Check the recorder's clocks.</td></tr>
 <tr><td><b>the sensor does not rest in the first window: gravity is taken from it, so the start may be tilted</b> (warning)</td><td>Check the start of the map. Next time, hold still.</td></tr>
-<tr><td><b>start-up gyro bias: movement in the first … IMU samples …, bias set to 0</b> (warning)</td><td>You moved at the start. Next time, hold still.</td></tr>
+<tr><td><b>start-up gyro bias: movement in the first … IMU samples (…) and no calm ones in the first 5 s, bias set to 0</b> (warning)</td><td>You did not hold still in the first 5 s, so the gyro's offset could not be measured at the start. Next time, hold still.</td></tr>
 <tr><td><b>window slice … dropped: … points (at most 1000)</b> (warning)</td><td>A short piece of the walk had too few points and was left out. Check the map there.</td></tr>
 </table></div>
 <p>The window shows the reason in the left panel. All messages are in the <a href="window.html#messages">log</a>.</p>

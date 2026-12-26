@@ -41,9 +41,11 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
      recorder's contract, memory `dlidar-recording-format.md`). The points arrive factory-calibrated: never re-apply the
      L2 calibration.
 2. `calculate_trajectory`: `ImuTrajectory` (`window.h`, a `std::map` from IMU time to (4×4 pose, unix time)), one
-   orientation per IMU sample, translation zero. The gyro goes to the filter in deg/s minus the start-up bias: the
-   per-axis median of the first `startup_gyro_bias_nr_samples` samples if their summed variance is at most
-   `startup_gyro_bias_max_variance_deg2_s2`, else 0 (a warning). The gain is `ahrs_gain` throughout, after Fusion's own
+   orientation per IMU sample, translation zero. The gyro goes to the filter in deg/s minus the start-up bias
+   (`find_startup_gyro_bias`): the per-axis median of the first `startup_gyro_bias_nr_samples` samples if their
+   summed variance is at most `startup_gyro_bias_max_variance_deg2_s2`; else of the first calm stretch of as many
+   samples, taken back to back, that ends within 5 s of the first sample (`startup_gyro_bias_search_s`, not a
+   setting; an info line); none calm, or no more samples than the stretch: 0 (a warning). Computed in double. The gain is `ahrs_gain` throughout, after Fusion's own
    3 s ramp from 10 (`FusionAhrs.c:22–27, 94–120`). The adapter (`FusionOrientationEstimator::update`) calls
    `FusionAhrsUpdate` with a zero magnetometer, so no heading reset during the ramp (D1). First step dt = 1/200 s,
    a dt ≤ 0 becomes 0.002 s; a repeated timestamp overwrites the map entry.
@@ -82,6 +84,7 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
   `roll_pitch_yaw_deg`). `save_result` and its reflectivity helpers in this file are not this region's (orchestrator),
   by function entries in `owners.toml`.
 - `src/domain/imu_kinematics.{h,cpp}`: rotation chains, gyro-bias removal, world-frame acceleration, rest test.
+- `src/domain/startup_gyro_bias.{h,cpp}`: `find_startup_gyro_bias`, the calm stretch the start-up bias comes from.
 - `src/domain/imu_sample.h`: `ImuSample`, `Imu`.
 - `src/infrastructure/recording_files.{h,cpp}`: `pair_recording_files`.
 - `src/infrastructure/recording_folder_source.{h,cpp}`: `RecordingFolderSource`, `load_imu` (CSV with header, or the
@@ -97,8 +100,8 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
   -sf="*recording_files_test.cpp,*orientation_test.cpp,*fusion_orientation_test.cpp,*imu_kinematics_test.cpp,*window_cut_test.cpp"`
   - `recording_files_test`: pairing in sorted order, missing middle / last partner, too few files; the xy filter drops
     (0, 0, 0) returns.
-  - `orientation_test` (`-tc="orientation*"`): first convention set, the gain, the start-up bias in deg/s, time steps
-    and one node per timestamp, and a turn during the filter's start-up integrated, not zeroed (D1).
+  - `orientation_test` (`-tc="orientation*"`): first convention set, the gain, the start-up bias in deg/s, the next
+    calm stretch within 5 s after a start that moves, time steps and one node per timestamp, and a turn during the filter's start-up integrated, not zeroed (D1).
   - `fusion_orientation_test`: the adapter equals Fusion with the public settings through the start-up.
   - `imu_kinematics_test`: `exp_so3`, bias removal, `world_acceleration`, `is_window_stationary`.
   - `window_cut_test` (`-tc="window hand-off*"`): chaining keeps the rotation between windows, the predicted guess keeps
@@ -108,7 +111,10 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
   AHRS or the window cut shows only in the 44_short run of `python tools/step_checks.py` (and the orchestrator's full
   runs).
 - **Log lines that are the region's:** per chunk `total - filter = kept` and `(points with 0 timestamp: n)`; `GYRO
-  BIAS` and `start-up gyro bias: movement ...`; `number of poses`; `window slice n dropped`; `silent events: windows
+  BIAS`; `start-up gyro bias: movement in the first N IMU samples (variance ...) and no calm ones in the first 5 s,
+  bias set to 0` (warning), `start-up gyro bias: movement in the first N IMU samples (variance ...), taken from the
+  calm ones after X s (variance ...)` (info), `start-up gyro bias: N IMU samples, startup_gyro_bias_nr_samples = M,
+  bias set to 0` (warning); `number of poses`; `window slice n dropped`; `silent events: windows
   dropped for too few points`; with `log_stage_timing` the times of `load_data`, `calculate_trajectory`,
   `compute_step_1`.
 - **No row of its own** in the per-term table, the `window noise` line or the window verdict. The verdict's bend
@@ -121,6 +127,10 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
   sample: cut from −10 s for a window grid identical to the full run (`tools/README.md`).
 
 ## Known flaws
+
+- **The start-up bias can take a turn for the offset** (2026-12-26, not fixed). A slow, even turn after a shaky first
+  second has a low variance, so it passes the gate and its median is taken as the bias; there is no limit on the
+  bias's size.
 
 - **The L2 lever arm has the wrong sign** (found 2026-12-11, recorded as a weakness by the user's decision 2026-12-21, not
   fixed). `load_data` adds `lidar_imu_lever_arm_*` to every point, so the setting must be the negative of the IMU's
@@ -191,6 +201,13 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Experiments
 
+- **2026-12-26** Start-up bias from the next calm second within 5 s (main commit 43ed7b6c). A handheld garage walk
+  (291 windows, first-second variance 6.65, above the gate 5): bias before 0, now (-0.377, 0.466, -0.555) °/s from
+  the 2nd second; windows marked "bias high" 61 -> 6; 16 loops both; largest loop correction 2 -> 1 cm; the path is
+  the same after a rigid turn of about 0.2 deg (median 2 mm, at most 1.7 cm). The map is not visibly better. Step
+  checks all hold (856 C++ tests, 766 tool tests); the full 44 (35 files) and 44_short (11 files) bit-identical
+  (their starts are never calm within 5 s, the bias stays 0); Livox 3 differs by at most 7 mm (median below 0.5 mm)
+  because of the calculation in double, accepted by the user; new Livox 3 baseline (df4afe4a).
 - **2026-11-19** `gyro_scale_x/y/z` added (change `gyro-scale-correction`, branch commit 0c49c59): defaults bit-identical
   (step checks; 44_short differs only in the saved settings file's new section). The Livox gyro reads yaw about 0.4 %
   low (stage 8, `livox4-passage-and-flyaway` tasks 3.5 / 3.11); confirmation runs of the Livox value are task 2 of the

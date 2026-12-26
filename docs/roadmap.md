@@ -25,16 +25,19 @@ Now (2026-12-24): I3 is done but for 10.9's docs (below). The guide is a static 
 
 Since 2026-12-25: the merge of two clouds (`merge-two-clouds`) and a fix of the loop closure's fit (`loop-fit-far-from-origin`) are on master (6e705b27). The merge's missed warning is fixed after them (b9e9ed60). The ten smaller fixes are merged and pushed (070d14c2, check register bd0b10d4; step checks passed). The review of the pushed merge found five points; two are fixed and on master (fa3eae46, check register d2fe20af): two results whose points have different fields are joined without `scan_lio_merged.laz` (the log says so), and the poses are checked as written before a merged result is kept (a failed save leaves no half-finished folder). For that last merge all unit tests passed (855); the step checks were skipped on the user's word. Decided by the user 2026-12-25: the pairs are fitted once, as marked, an error when they do not fit, no second pairing. Next: the user's own two scans (by 30 December); the guide's part on merging is written. The calendar below is brought forward.
 
+Since 2026-12-26: the user's test of the merge with two scans of their own worked; the plan is archived when the user says so. A fix of the start-up gyro bias is on master: after a shaky first second the next calm one within 5 s is used.
+
 ## In work now
 
-Updated with every step that starts or ends (the user, 2026-12-19). As of 2026-12-25.
+Updated with every step that starts or ends (the user, 2026-12-19). As of 2026-12-26.
 
 | Work | Branch or place | State | Next |
 |---|---|---|---|
+| Start-up gyro bias: after a shaky first second the next calm one within 5 s is used (`fix/2026-12-25-startup-bias`) | master | done: merged to master 2026-12-26; step checks all hold (856 C++ tests, 766 tool tests); the full 44 and 44_short bit-identical, Livox 3 at most 7 mm (new baseline). On the user's garage walk: windows marked "bias high" 61 -> 6, the map not visibly better | - |
 | Ten smaller fixes | master (merged 070d14c2, pushed; check register bd0b10d4) | done 2026-12-25; step checks passed | - |
 | Two read-only checks: the loop closure's registration (fitting) code, pulled forward from P16; P17 part (a), the whole code | read-only, no branch | both done: the fitting check found the fault of the fitting fix below; P17 (a)'s ranked list went to the user | items 10 and 3 of [the list](#p17-the-ranked-list-of-the-code-check), chosen by the user, are done (next row) |
-| P17 (b), items 10 and 3 of [the list](#p17-the-ranked-list-of-the-code-check) | merged and pushed (`refactor/2026-12-25-odometry-file`) | done 2026-12-25, on master: 855 unit tests and 766 tool tests passed, the step checks all hold, the full 44 (35 files, one map rebuild), Livox 3 (36) and 44_short (11) bit-identical | item 6 after the user's merge test, asked again |
-| Merging two separate scans into one map (`merge-two-clouds`) | master (6e705b27, pushed) | on master since 2026-12-25; the user tried it and the merge worked. The missed warning "not held along" is fixed (b9e9ed60). Two of the five points of the review are fixed on master (fa3eae46, check register d2fe20af; all 855 unit tests passed, step checks skipped on the user's word); the pairs are fitted once, as marked (the user, 2026-12-25). The guide's part on merging is written | the test with the user's own two scans (needed by 30 December) |
+| P17 (b), items 10 and 3 of [the list](#p17-the-ranked-list-of-the-code-check) | merged and pushed (`refactor/2026-12-25-odometry-file`) | done 2026-12-25, on master: 855 unit tests and 766 tool tests passed, the step checks all hold, the full 44 (35 files, one map rebuild), Livox 3 (36) and 44_short (11) bit-identical | the merge test is done (2026-12-26); item 6 is asked again before it starts |
+| Merging two separate scans into one map (`merge-two-clouds`) | master (6e705b27, pushed) | on master since 2026-12-25; the user tried it and the merge worked. The missed warning "not held along" is fixed (b9e9ed60). Two of the five points of the review are fixed on master (fa3eae46, check register d2fe20af; all 855 unit tests passed, step checks skipped on the user's word); the pairs are fitted once, as marked (the user, 2026-12-25). The guide's part on merging is written. The user's test with two scans of their own worked (2026-12-26) | archive the plan, when the user says so |
 | The loop closure's fit corrects the heading at any distance from the map's origin (`loop-fit-far-from-origin`, archived 2026-12-25) | master (6e705b27, pushed) | done 2026-12-25. New baselines: 44 at most 0.10 m, loops 91 -> 92; Livox 3 at most 6 mm; 44_short unchanged. Same odometry, before and after: forest, loops used 12 -> 24, up to 2.38 m; recording 9, 11 -> 11 loops, up to 0.37 m, almost all along the passage | - |
 | The rotation point moves with the red cross in the live preview (`per-term-probes` 10.6r, part of I3) | master (merged 365fa2e2, pushed) | done 2026-12-21; first built following the mouse, corrected by the user: the cursor is the red cross | the user's look in a live run |
 | An export of a place waits while a run goes (`per-term-probes` 10.6k, part of I3) | master (merged ff530377, pushed; check register 5724ed39) | done 2026-12-23: results, marked sections, spot passes and exports wait for scan processing and go on while it is paused (design D42) | - |
@@ -84,8 +87,8 @@ On 25 December the work is about five days ahead of the calendar of the 24th: th
 | 15-24 | I3 the result view in the UI (7-8.5 days with the overview, the levels of detail and the Analysis menu in the result view, dropped 2026-12-24); done 2026-12-24 but for 10.9's screenshots, see the I3 row | |
 | 24-25 | all done: I4 (I5 is done inside P16, after 9 January); the four fixes from its review and six smaller ones; the two read-only checks; the merge of two scans with its tidying up (planned for 26-30 December), except one item, task 1.3 of `merge-two-clouds` (the places' code apart from the window's, one rule for what waits), still open and not needed for the merge; the guide's part on merging (planned for 3-5 January) | the full 44 |
 | 26-27 Dec | D2 and D3 done on 25 December (pulled forward from 3-5 January); P17 (b), items 10 and 3, pulled forward (the user, 2026-12-25) and done on 25 December | |
-| 28-30 Dec | the user's two scans, needed by 30 December; as soon as they are there, the look with them starts | |
-| 31 Dec - 2 Jan | the user's look with the two scans, and fixes | |
+| 28-30 Dec | the user's two scans, needed by 30 December: the test with them worked on 26 December | |
+| 31 Dec - 2 Jan | the user's look with the two scans, and fixes (the test is done, 26 December) | |
 | 3-5 Jan | the user's screenshots for the guide; otherwise free | |
 | 6-7 Jan | the last check of the version presented; version 0.2.0 | |
 | 8 Jan | reserve, nothing changed | |
@@ -158,7 +161,7 @@ complete. The sizes are the reviewer's rough estimates for a developer.
 | 3 | The odometry's main file (`run_odometry.cpp`): computing, logging and measuring mixed in about 1,750 lines | changes are hard to check | 2 days | done 2026-12-25, no number changed |
 | 4 | Settings: the rules about them are kept in about seven places | two of those had already drifted apart, a real fault (fixed) | 2+ days | after 9 January, with P5 |
 | 5 | Map matching: the same cell-matching rule exists four times | a change in one is easily missed in the others | up to 1 day | after 9 January, with P16 |
-| 6 | Saving: the window and the command line each have their own code for it | every new output has to be built twice | 1 day | after the user's merge test; the user is asked again before it starts |
+| 6 | Saving: the window and the command line each have their own code for it | every new output has to be built twice | 1 day | the merge test is done (2026-12-26); the user is asked again before it starts |
 | 7 | Window: each processing is tied to a tab, and opening results works in several ways | gets in the way of the batch box | 2 days | after 9 January, only with the batch box |
 | 8 | Passage fit: about 600 lines of check code sit inside the stage | changes have to be made twice | 1 day | after 9 January, when the passage fit is changed again |
 | 9 | Blind passages: found by the same rule in three places | one setting changes only one of them | hours | after 9 January, with P16 |
