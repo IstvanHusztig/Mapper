@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 899 cases (7 should_fail, 42 skip), 6855 assertions, 766 python tests
-# assertions by macro: CHECK 4891, CHECK_FALSE 647, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1234, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 164 of them in asserting helpers; 405 calls of helpers, 2554 values, 1217 loop lines, 3393 number lines; 109 built files; 2467 python assertions
+# totals: 940 cases (7 should_fail, 42 skip), 7088 assertions, 766 python tests
+# assertions by macro: CHECK 5060, CHECK_FALSE 696, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 8, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1244, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 167 of them in asserting helpers; 427 calls of helpers, 2568 values, 1230 loop lines, 3451 number lines; 112 built files; 2467 python assertions
 # python lines by kind: assert 2489, call 122, conditional 2, default 110, guarded 108, loop 164, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -15,6 +15,9 @@
   built: solve_snapshot_file_test.cpp
   built: run_reporting_test.cpp
   built: recording_files_test.cpp
+  built: remote_scans_test.cpp
+  built: scan_copier_test.cpp
+  built: scan_downloader_test.cpp
   built: utf8_paths_test.cpp
   built: disk_point_store_test.cpp
   built: toml_config_repository_test.cpp
@@ -1978,9 +1981,13 @@
   number: draw() :: tab_type_dropdown(look, {0.0f, 0.0f, 170.0f, 54.0f}, book, request)
   number: draw() :: row_end_ = tab_strip(look, {0.0f, 54.0f, 1280.0f, 32.0f}, book, request).x
   value: TabRow :: float row_end_ = 0.0f
+  default: click_for() :: defaults of (PanelStage &stage, const ViewArea &area, const std::function<void(const Look &, Request &)> &draw, const std::function<bool(const Request &)> &wanted, float step = 40.0f)
   loop: click_for() :: for (float y = area.y + 6.0f; y < area.y + area.height; y += 12.0f)
-  loop: click_for() :: for (float x = area.x + 20.0f; x < area.x + area.width; x += 40.0f)
+  loop: click_for() :: for (float x = area.x + 20.0f; x < area.x + area.width; x += step)
   loop: click_for() :: for (const bool down : {true, false})
+  loop: connected_view() :: for (const char *name : {"cave", "forest", "unfinished"})
+  number: connected_view() :: row.scan.files = {{"lidar0001.laz", 5000000}}
+  number: connected_view() :: view.state.rows[2].scan.problem = "It was interrupted"
 
 [case] tests/gui_panel_test.cpp :: tab row: the x of a tab asks to close that tab, and not to bring it to the front
   markers: -
@@ -2084,6 +2091,46 @@
   assert: CHECK(clicked([](const Request &r) { return r.look_at && r.look_at->x() == 3.0f; }))
   assert: CHECK_FALSE(clicked([](const Request &r) { return r.save_merge; }))
   assert: CHECK(clicked([](const Request &r) { return r.discard_merge; }))
+
+[case] tests/gui_panel_test.cpp :: downloader panel: the ticks, Start, the folder button and Disconnect ask for what they say; an unfinished scan can't be ticked
+  markers: -
+  value: const ViewArea area{0.0f, 0.0f, 900.0f, 420.0f}
+  number: [asked] return click_for(stage, area, draw, [&](const Request &r) {...}, 15.0f)
+  loop: for (const std::size_t row : {std::size_t(0), std::size_t(1)})
+  assert: CHECK(asked([&](const DownloadRequest &d) { return d.download && d.download->row == row && d.download->on; }))
+  assert: CHECK(asked([&](const DownloadRequest &d) { return d.process && d.process->row == row && d.process->on; }))
+  assert: CHECK_FALSE(asked([](const DownloadRequest &d) { return (d.download && d.download->row == 2) || (d.process && d.process->row == 2); }))
+  assert: CHECK_FALSE(asked([](const DownloadRequest &d) { return d.start; }))
+  number: view.state.rows[0].download = view.state.rows[0].process = true
+  assert: CHECK(asked([](const DownloadRequest &d) { return d.start; }))
+  assert: CHECK_FALSE(asked([](const DownloadRequest &d) { return d.download && d.download->row == 0; }))
+  assert: CHECK(asked([](const DownloadRequest &d) { return d.pick_destination; }))
+  assert: CHECK(asked([](const DownloadRequest &d) { return d.disconnect; }))
+  assert: CHECK(asked([](const DownloadRequest &d) { return d.list_again; }))
+
+[case] tests/gui_panel_test.cpp :: downloader panel: while the scans are copied only Stop can be pressed
+  markers: -
+  number: view.state.rows[0].download = true
+  number: view.state.number = view.state.of = 1
+  number: view.state.bytes = 1000000
+  number: view.state.all = 5000000
+  number: view.state.bytes_per_s = 2e6
+  value: const ViewArea area{0.0f, 0.0f, 900.0f, 420.0f}
+  assert: CHECK(click_for(stage, area, draw, [](const Request &r) { return r.downloads.stop; }))
+  assert: CHECK_FALSE(click_for(stage, area, draw, [](const Request &r) { const DownloadRequest &d = r.downloads; return d.start || d.download || d.process || d.disconnect || d.list_again || d.pick_destination; }))
+
+[case] tests/gui_panel_test.cpp :: downloader panel: the login asks to connect once host, user and password are there; another key has to be accepted
+  markers: -
+  value: const ViewArea area{0.0f, 0.0f, 1000.0f, 420.0f}
+  assert: CHECK_FALSE(click_for(stage, area, draw, connect))
+  assert: CHECK(click_for(stage, area, draw, [](const Request &r) { return r.downloads.pick && r.downloads.pick->host == "one.local"; }))
+  assert: CHECK(click_for(stage, area, draw, connect))
+  assert: CHECK_FALSE(click_for(stage, area, draw, connect))
+  assert: CHECK(click_for(stage, area, draw, connect))
+  assert: CHECK(click_for(stage, area, draw, [](const Request &r) { return r.downloads.forget_password; }))
+  assert: CHECK_FALSE(click_for(stage, area, draw, [](const Request &r) { return r.downloads.connect || r.downloads.pick || r.downloads.forget_password; }))
+  assert: CHECK_FALSE(click_for(stage, area, draw, connect))
+  assert: CHECK(click_for(stage, area, draw, [](const Request &r) { return r.downloads.accept_key; }))
 
 [file] tests/gui_picking_test.cpp
   value: constexpr float width = 800.0f, height = 600.0f
@@ -2856,6 +2903,21 @@
   assert: CHECK(book.front().title == "Processing-MyPointcloud")
   assert: CHECK(book.find(result)->title == "Results-lio_result_0")
   assert: CHECK(book.front().title == "Processing")
+
+[case] tests/gui_tab_book_test.cpp :: tab book: there is one Downloader tab: asked for again, by + or in the dropdown, it comes to the front
+  markers: -
+  assert: CHECK_FALSE(book.has(downloader_tab_type))
+  assert: CHECK(book.choose_type(downloader_tab_type))
+  assert: CHECK(book.has(downloader_tab_type))
+  assert: CHECK(book.front().id == downloader)
+  assert: CHECK(book.add() == downloader)
+  assert: CHECK(book.tabs().size() == 2)
+
+[case] tests/gui_tab_book_test.cpp :: tab book: a tab opened behind is marked new and leaves the one in front
+  markers: -
+  assert: CHECK(book.front().id == first)
+  assert: CHECK(book.find(behind)->marked_new)
+  assert: CHECK(book.find(behind)->title == "Processing-cave")
 
 [file] tests/gui_tab_closing_test.cpp
 
@@ -5944,6 +6006,17 @@
 
 [file] tests/main.cpp
   conditional: #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+
+[file] tests/memory_scanner.h
+  value: MemoryScanner :: Folder :: std::int64_t modified_s = 0
+  number: list() :: entries.push_back({name, true, 0, scan.modified_s})
+  number: list() :: entries.push_back({"lidar0001.laz", false, 5, 1})
+  loop: list() :: for (const auto &[name, content] : scan_at(folder.substr(root.size() + 1)).files)
+  number: list() :: entries.push_back({name, false, content.size(), 0})
+  value: open() :: const auto &files = scan_at(path.substr(root.size() + 1, slash - root.size() - 1)).files
+  value: open() :: const auto file = files.find(path.substr(slash + 1))
+  value: MemoryScanner :: Reader :: static constexpr std::size_t most = 1000
+  value: MemoryScanner :: Reader :: std::size_t at = 0
 
 [file] tests/merged_result_test.cpp
   value: Warnings :: int count = 0
@@ -9812,6 +9885,86 @@
   assert: CHECK(l.reflectivity_range_ref_m == 5.0)
   assert: CHECK(l.reflectivity_response == "fitted")
 
+[file] tests/remote_scans_test.cpp
+  default: finished() :: defaults of (const std::string &number, std::int64_t modified_s, const std::string &began = "1796640401000000000")
+  number: finished() :: return {modified_s, {{"lidar" + number + ".laz", std::string(300, 'l')}, {"imu" + number + ".csv", std::string(20, 'i')}, {"timing" + number + ".json", "{\"zero\": 1, \"epoch_offset_ns\": " + began + ", \"span_s\": 12}"}, {"packets" + number + ".bin", std::string(500, 'p')}, {"packetstate" + number + ".tsv", std::string(500, 's')}}}
+
+[case] tests/remote_scans_test.cpp :: remote scans: a finished scan gives its three files, the newest scan first, with when it began
+  markers: -
+  number: scanner.scans["a"] = finished("0001", 100)
+  number: scanner.scans["Barlang bejárat"] = finished("0002", 200, "1796640999000000000")
+  number: scanner.scans[".hidden"] = finished("0003", 300)
+  assert: REQUIRE(scans.size() == 2)
+  assert: CHECK(scans[0].name == "Barlang bejárat")
+  assert: CHECK(scans[0].can_be_fetched())
+  assert: CHECK(scans[0].began_ns == 1796640999000000000)
+  assert: REQUIRE(scans[0].files.size() == 3)
+  assert: CHECK(scans[0].files[0].name == "timing0002.json")
+  assert: CHECK(scans[0].files[1] == RemoteFile{"imu0002.csv", 20})
+  assert: CHECK(scans[0].files[2] == RemoteFile{"lidar0002.laz", 300})
+  assert: CHECK(scans[0].bytes() == 320 + scans[0].files[0].size)
+  assert: CHECK(scans[1].name == "a")
+
+[case] tests/remote_scans_test.cpp :: remote scans: a scan that is recorded, interrupted or incomplete can't be fetched and says why
+  markers: -
+  value: const RemoteEntry folder{"s", true, 0, 1}
+  number: [file] return RemoteEntry{name, false, 10, 0}
+  assert: CHECK_FALSE(judge_scan(folder, {file("lidar0001.laz"), file("imu0001.csv"), file("points_temp0001.bin")}).can_be_fetched())
+  assert: CHECK_FALSE(judge_scan(folder, {file("lidar0001.laz.tmp"), file("imu0001.csv")}).can_be_fetched())
+  assert: CHECK_FALSE(judge_scan(folder, {file("lidar0001.laz")}).can_be_fetched())
+  assert: CHECK_FALSE(judge_scan(folder, {}).can_be_fetched())
+  assert: CHECK_FALSE(judge_scan(folder, {file("lidar0001.laz"), file("imu0001.csv"), file("lidar0002.laz")}).can_be_fetched())
+  assert: CHECK(old.can_be_fetched())
+  assert: CHECK(old.files.size() == 2)
+  assert: CHECK_FALSE(old.began_ns)
+
+[case] tests/remote_scans_test.cpp :: remote scans: when a scan began is read from its timing file, or not at all
+  markers: -
+  assert: CHECK(began_of("{\n \"epoch_offset_ns\" : 1796640401123456789,\n") == 1796640401123456789)
+  assert: CHECK_FALSE(began_of("{\"epoch_offset_ns\": null}"))
+  assert: CHECK_FALSE(began_of("{\"epoch_offset_ns\":"))
+  assert: CHECK_FALSE(began_of("{}"))
+
+[case] tests/remote_scans_test.cpp :: remote scans: a recording is seen while its files grow, until it is saved
+  markers: -
+  number: scanner.scans["old"] = finished("0001", 100)
+  number: scanner.scans["left over"] = {50, {{"points_temp0000.bin", "xx"}}}
+  assert: CHECK_FALSE(watch.look(scanner, 0))
+  assert: CHECK_FALSE(watch.look(scanner, 3))
+  number: scan = {200, {{"points_temp0002.bin", "x"}}}
+  assert: CHECK(watch.look(scanner, 13))
+  assert: CHECK(watch.look(scanner, 23))
+  assert: CHECK(watch.look(scanner, 33))
+  number: scan.modified_s = 210
+  assert: CHECK(watch.look(scanner, 80))
+  number: scan = finished("0002", 220)
+  assert: CHECK_FALSE(watch.look(scanner, 90))
+
+[case] tests/remote_scans_test.cpp :: remote scans: a recording that is already going is seen at the second look, and one that broke off is let go
+  markers: -
+  number: scanner.scans["new"] = {200, {{"points_temp0002.bin", "x"}}}
+  number: watch.look(scanner, 0)
+  assert: CHECK(watch.look(scanner, 3))
+  assert: CHECK(watch.look(scanner, 60))
+  assert: CHECK_FALSE(watch.look(scanner, 70))
+
+[case] tests/remote_scans_test.cpp :: remote scans: a recording with the sensor covered is seen by its IMU file
+  markers: -
+  number: scanner.scans["new"] = {200, {{"points_temp0002.bin", "x"}, {"imu0002.csv", "i"}}}
+  number: scanner.scans["old"] = finished("0001", 100)
+  number: watch.look(scanner, 0)
+  loop: for (int k = 1; k <= 20; k++)
+  assert: CHECK(watch.look(scanner, 10.0 * k))
+  assert: CHECK_FALSE(watch.look(scanner, 270))
+  assert: CHECK_FALSE(watch.look(scanner, 280))
+
+[case] tests/remote_scans_test.cpp :: remote scans: a look lists only the root and what changed
+  markers: -
+  loop: for (int i = 0; i < 20; ++i)
+  number: watch.look(scanner, 0)
+  assert: CHECK_FALSE(watch.look(scanner, 10))
+  assert: CHECK(scanner.listed == std::vector<std::string>{scanner.root})
+
 [file] tests/report_command_test.cpp
   loop: made_up() :: for (int k = 1; k <= 12; k++)
   number: made_up() :: w.time_s = 0.4 * (k - 1)
@@ -12134,6 +12287,332 @@
   assert: CHECK(partial.record_note.find(dir.parent_path().string()) == std::string::npos)
   value: const SavedResult relative = read_saved_result(fs::path(".") / dir.filename(), SavedResultOptions{0.01, 0.01, 1000}, nullptr, logger)
   assert: CHECK(relative.record_note == partial.record_note)
+
+[file] tests/scan_copier_test.cpp
+  loop: Copying() :: for (int i = 0; i < 120000; ++i)
+  number: Copying() :: points.emplace_back(0.001 * (i % 977), 0.002 * (i % 1013), 0.0005 * (i % 509))
+  number: Copying() :: times.push_back(1e-5 * i)
+  assert: Copying() :: REQUIRE(exportLaz(file.string(), points, std::vector<unsigned short>(points.size(), 7), times))
+  number: add() :: scanner.scans[name] = {100, {{"lidar0007.laz", laz}, {"imu0007.csv", std::string(5000, 'i')}, {"timing0007.json", "{\"epoch_offset_ns\": " + began + "}"}, {"packets0007.bin", "diagnostics"}}}
+  default: scan() :: defaults of (const std::string &name = "dLidar-scan-0007")
+  assert: scan() :: FAIL("no such scan")
+  default: copy() :: defaults of (const RemoteScan &s, const CopyHooks &hooks = {})
+
+[case] tests/scan_copier_test.cpp :: scan copier: the three files arrive as they are on dLidar, and nothing else
+  markers: -
+  value: std::uint64_t reported = 0
+  call: c.scan()
+  assert: CHECK(copy == c.destination / "dLidar-scan-0007")
+  assert: CHECK(content(copy / "lidar0007.laz") == c.laz)
+  assert: CHECK(content(copy / "imu0007.csv") == std::string(5000, 'i'))
+  assert: CHECK(fs::exists(copy / "timing0007.json"))
+  assert: CHECK_FALSE(fs::exists(copy / "packets0007.bin"))
+  assert: CHECK(c.folders() == 1)
+  assert: CHECK(reported == scan.bytes())
+
+[case] tests/scan_copier_test.cpp :: scan copier: an interrupted copy goes on where it stopped, also when the scan was renamed on dLidar
+  markers: -
+  value: int reads = 0
+  call: c.scan()
+  number: [before_read] if (++reads == 40)
+  assert: CHECK_THROWS_AS(c.copy(before), RemoteError)
+  assert: CHECK(fs::exists(c.destination / "dLidar-scan-0007.part"))
+  assert: CHECK_FALSE(fs::exists(c.destination / "dLidar-scan-0007"))
+  assert: CHECK_FALSE(copy_already_there(before, c.destination))
+  call: c.scan("Entrance")
+  assert: CHECK(bytes_to_copy(scan, c.destination) < scan.bytes())
+  assert: CHECK(copy == c.destination / "Entrance")
+  assert: CHECK(content(copy / "lidar0007.laz") == c.laz)
+  assert: REQUIRE(c.scanner.opened.size() == 1)
+  assert: CHECK_FALSE(c.scanner.opened.front().ends_with("@0"))
+  assert: CHECK(c.folders() == 1)
+
+[case] tests/scan_copier_test.cpp :: scan copier: a scan already there is not copied again, and another of the same name overwrites nothing
+  markers: -
+  call: c.scan()
+  assert: CHECK(copy_already_there(scan, c.destination) == first)
+  assert: CHECK(bytes_to_copy(scan, c.destination) == 0)
+  assert: CHECK(c.copy(scan) == first)
+  assert: CHECK(c.scanner.opened.empty())
+  call: c.scan()
+  assert: CHECK_FALSE(copy_already_there(other, c.destination))
+  assert: CHECK(c.copy(other) == c.destination / "dLidar-scan-0007 (2)")
+  assert: CHECK(content(first / "timing0007.json") != content(c.destination / "dLidar-scan-0007 (2)" / "timing0007.json"))
+
+[case] tests/scan_copier_test.cpp :: scan copier: a point cloud cut off on dLidar is found and gets no final folder
+  markers: -
+  number: c.laz.resize(c.laz.size() / 2)
+  assert: CHECK_THROWS_AS(c.copy(c.scan()), CopyError)
+  call: c.scan()
+  assert: CHECK_FALSE(fs::exists(c.destination / "dLidar-scan-0007"))
+
+[case] tests/scan_copier_test.cpp :: scan copier: the checkpoint can end a copy, which leaves only its part
+  markers: -
+  call: c.scan()
+  assert: CHECK_THROWS_AS(c.copy(scan, {{}, [] { throw Stopped{}; }}), Stopped)
+  assert: CHECK_FALSE(copy_already_there(scan, c.destination))
+  assert: CHECK(fs::exists(c.copy(scan) / "lidar0007.laz"))
+
+[case] tests/scan_copier_test.cpp :: scan copier: dLidar's names become folder names that Windows takes
+  markers: -
+  assert: CHECK(safe_folder_name("dLidar-scan-0007") == "dLidar-scan-0007")
+  assert: CHECK(safe_folder_name("Barlang bejárat") == "Barlang bejárat")
+  assert: CHECK(safe_folder_name("a:b*c?\"<>|\\/d") == "a_b_c_______d")
+  assert: CHECK(safe_folder_name("entrance. ") == "entrance")
+  assert: CHECK(safe_folder_name("..") == "scan")
+  assert: CHECK(safe_folder_name("con") == "_con")
+  assert: CHECK(safe_folder_name("Com1.old") == "_Com1.old")
+  assert: CHECK(safe_folder_name("combine") == "combine")
+  assert: CHECK(safe_folder_name("x.part") == "x.part_")
+
+[file] tests/scan_downloader_test.cpp
+  value: Station :: std::atomic<int> logins{0}
+  number: laz_bytes() :: header->version_major = 1
+  number: laz_bytes() :: header->version_minor = 2
+  number: laz_bytes() :: header->header_size = 227
+  number: laz_bytes() :: header->offset_to_point_data = 227
+  number: laz_bytes() :: header->point_data_format = 1
+  number: laz_bytes() :: header->point_data_record_length = 28
+  number: laz_bytes() :: header->number_of_point_records = 2000
+  number: laz_bytes() :: header->x_scale_factor = header->y_scale_factor = header->z_scale_factor = 0.001
+  number: laz_bytes() :: laszip_open_writer(writer, file.string().c_str(), 1)
+  loop: laz_bytes() :: for (int k = 0; k < 2000; k++)
+  number: laz_bytes() :: point->X = k * 7
+  number: laz_bytes() :: point->Y = k * k % 1000
+  loop: until() :: for (int k = 0; k < 500 && !flag; k++)
+  number: until() :: std::this_thread::sleep_for(std::chrono::milliseconds(10))
+  loop: Desk() :: for (int k = 1; k <= 3; k++)
+  value: add_scan() :: const std::string began = "{\"epoch_offset_ns\": " + std::to_string(1000 + k) + "}"
+  number: services() :: [this](const std::string &) {...}, passwords, 0.0, 0.0
+  default: connect() :: defaults of (const std::string &password = "right", std::optional<HostKey> known = std::nullopt)
+  loop: row() :: for (std::size_t k = 0; k < rows.size(); k++)
+  assert: row() :: FAIL("no such scan")
+  number: row() :: return 0
+  loop: until() :: for (int k = 0; k < 500; k++, std::this_thread::sleep_for(std::chrono::milliseconds(10)))
+
+[case] tests/scan_downloader_test.cpp :: scan downloader: connecting lists the scans, newest first, and the password is only in the store
+  markers: -
+  assert: CHECK(state.link == Link::Connected)
+  assert: REQUIRE(state.rows.size() == 3)
+  assert: CHECK(state.rows[0].scan.name == "scan-3")
+  assert: CHECK(desk.passwords->kept.at("pi@dlidar") == "right")
+  assert: CHECK(desk.log.text.find("right") == std::string::npos)
+  assert: CHECK(desk.downloader->state().link == Link::Connected)
+  assert: CHECK_FALSE(desk.downloader->password_stored("dlidar", "pi"))
+
+[case] tests/scan_downloader_test.cpp :: scan downloader: a wrong password is said and not stored
+  markers: -
+  assert: CHECK(desk.downloader->state().link == Link::Off)
+  assert: CHECK_FALSE(desk.downloader->state().error.empty())
+  assert: CHECK(desk.passwords->kept.empty())
+
+[case] tests/scan_downloader_test.cpp :: scan downloader: the stored password is not sent to a dLidar whose key is not known here
+  markers: -
+  assert: CHECK(desk.downloader->state().link == Link::Off)
+  assert: CHECK_FALSE(desk.downloader->state().error.empty())
+  assert: CHECK(desk.station.given.empty())
+  assert: CHECK(desk.downloader->state().link == Link::Connected)
+  assert: CHECK(desk.station.given.size() == 1)
+
+[case] tests/scan_downloader_test.cpp :: scan downloader: another key than the known one gets no password until it is accepted
+  markers: -
+  assert: CHECK(desk.downloader->state().link == Link::OtherKey)
+  assert: CHECK(desk.station.given.empty())
+  assert: CHECK(desk.downloader->state().link == Link::Connected)
+  assert: CHECK(desk.downloader->state().key == desk.station.key)
+
+[case] tests/scan_downloader_test.cpp :: scan downloader: Process ticks Download and locks it
+  markers: -
+  number: d.set_process(0, true)
+  assert: CHECK(d.state().rows[0].download)
+  number: d.set_download(0, false)
+  assert: CHECK(d.state().rows[0].download)
+  number: d.set_process(0, false)
+  assert: CHECK(d.state().rows[0].download)
+  number: d.set_download(0, false)
+  assert: CHECK_FALSE(d.state().rows[0].download)
+
+[case] tests/scan_downloader_test.cpp :: scan downloader: the ticked scans are copied, those to process are handed over once, in the table's order
+  markers: -
+  call: desk.row("scan-1")
+  call: desk.row("scan-3")
+  assert: CHECK(d.state().error == "")
+  assert: CHECK(d.take_to_process() == std::vector<fs::path>{desk.destination / "scan-3", desk.destination / "scan-1"})
+  assert: CHECK(d.take_to_process().empty())
+  assert: CHECK(d.state().rows[desk.row("scan-1")].on_pc)
+  call: desk.row("scan-1")
+  assert: CHECK_FALSE(d.state().rows[desk.row("scan-1")].process)
+  call: desk.row("scan-1")
+  assert: CHECK_FALSE(fs::exists(desk.destination / "scan-2"))
+  call: desk.row("scan-1")
+  assert: CHECK(d.take_to_process() == std::vector<fs::path>{desk.destination / "scan-1"})
+  assert: CHECK(desk.station.scanner.opened.size() == opened)
+
+[case] tests/scan_downloader_test.cpp :: scan downloader: one scan that fails is named, the others go on
+  markers: -
+  loop: for (std::size_t k = 0; k < 3; k++)
+  assert: CHECK(d.take_to_process().size() == 2)
+  assert: CHECK_FALSE(d.state().rows[desk.row("scan-2")].error.empty())
+  call: desk.row("scan-2")
+  assert: CHECK(d.state().rows[desk.row("scan-1")].error.empty())
+  call: desk.row("scan-1")
+
+[case] tests/scan_downloader_test.cpp :: scan downloader: a lost connection processes nothing; Start connects again and goes on
+  markers: -
+  call: desk.row("scan-1")
+  value: int reads = 0
+  number: [before_read] if (++reads == 3)
+  assert: CHECK(d.state().link == Link::Lost)
+  assert: CHECK(d.state().copying == Copying::No)
+  assert: CHECK(d.take_to_process().empty())
+  assert: CHECK(d.state().rows.size() == 3)
+  assert: CHECK(d.state().link == Link::Connected)
+  assert: CHECK(d.take_to_process().size() == 1)
+  assert: CHECK(desk.station.logins == 2)
+
+[case] tests/scan_downloader_test.cpp :: scan downloader: a scan copied before the connection was lost is processed after the next Start
+  markers: -
+  call: desk.row("scan-3")
+  call: desk.row("scan-1")
+  assert: REQUIRE(lost)
+  assert: CHECK(d.take_to_process().empty())
+  assert: CHECK(d.state().rows[desk.row("scan-3")].on_pc)
+  call: desk.row("scan-3")
+  assert: CHECK(d.state().rows[desk.row("scan-3")].process)
+  call: desk.row("scan-3")
+  assert: CHECK(d.take_to_process() == std::vector<fs::path>{desk.destination / "scan-3", desk.destination / "scan-1"})
+  assert: CHECK(file.find("scan-3") == std::string::npos)
+  assert: CHECK_FALSE((row.download || row.process))
+
+[case] tests/scan_downloader_test.cpp :: scan downloader: disconnected while it connects, a new connection is not disturbed by the old one
+  markers: -
+  assert: REQUIRE(SlowAnswer::until(slow.asked))
+  assert: CHECK(d.state().link == Link::Off)
+  assert: CHECK(d.state().link == Link::Connected)
+  assert: CHECK(d.state().error.empty())
+  assert: CHECK(desk.station.given == std::vector<std::string>{"right"})
+
+[case] tests/scan_downloader_test.cpp :: scan downloader: disconnected while the copying waits, it is off and does not copy
+  markers: -
+  number: d.set_process(0, true)
+  assert: CHECK(desk.until([](const DownloaderState &s) { return s.copying == Copying::ScanIsProcessed; }))
+  assert: CHECK(d.state().link == Link::Off)
+  assert: CHECK(d.state().copying == Copying::No)
+  assert: CHECK(d.take_to_process().empty())
+
+[case] tests/scan_downloader_test.cpp :: scan downloader: listed again twice while the connection is lost, the second listing does nothing
+  markers: -
+  assert: REQUIRE(SlowAnswer::until(slow.asked))
+  assert: CHECK(d.state().link == Link::Lost)
+  assert: CHECK(d.state().rows.size() == 3)
+
+[case] tests/scan_downloader_test.cpp :: scan downloader: while a scan is processed the copying waits; stopped, nothing is processed
+  markers: -
+  number: d.set_process(0, true)
+  assert: CHECK(desk.until([](const DownloaderState &s) { return s.copying == Copying::ScanIsProcessed; }))
+  assert: CHECK_FALSE(d.working())
+  assert: CHECK_FALSE(fs::exists(desk.destination / "scan-3"))
+  assert: CHECK(d.take_to_process().size() == 1)
+  call: desk.row("scan-1")
+  assert: CHECK(desk.until([](const DownloaderState &s) { return s.copying == Copying::ScanIsProcessed; }))
+  assert: CHECK(d.state().copying == Copying::No)
+  assert: CHECK(d.take_to_process().empty())
+
+[case] tests/scan_downloader_test.cpp :: scan downloader: Start says what is missing
+  markers: -
+  assert: CHECK(start_blocked(state) == "Connect to dLidar first")
+  number: state.rows.resize(1)
+  assert: CHECK(start_blocked(state) == "Tick a scan first")
+  number: state.rows[0].download = true
+  assert: CHECK(start_blocked(state) == "Choose a destination folder first")
+  assert: CHECK(start_blocked(state).empty())
+
+[case] tests/scan_downloader_test.cpp :: dlidar search: the announced folder is used only below the login's home, and the name without the service
+  markers: -
+  assert: CHECK(folder_announced("PointCloudDump") == "PointCloudDump")
+  assert: CHECK(folder_announced("data/scans") == "data/scans")
+  loop: for (const char *path : {"", "/etc", "..", "../other", "scans/../../etc", "scans/..", "~root", "a\\b"})
+  assert: CHECK(folder_announced(path) == "PointCloudDump")
+  assert: CHECK(station_name("Cave one._dlidar._tcp.local") == "Cave one")
+
+[case] tests/scan_downloader_test.cpp :: dlidar search: another version of the rules than 1 needs a newer dMapper; none announced does not
+  markers: -
+  assert: CHECK_FALSE(newer_rules("1"))
+  assert: CHECK_FALSE(newer_rules(""))
+  assert: CHECK(newer_rules("2"))
+  assert: CHECK(newer_rules("10"))
+
+[case] tests/scan_downloader_test.cpp :: downloader tab: a known key is kept per host, and replaced when another one was accepted
+  markers: -
+  assert: CHECK_FALSE(known_key("", "one"))
+  assert: CHECK(known_key(keys, "one") == first)
+  assert: CHECK(known_key(keys, "two") == second)
+  assert: CHECK(known_key(keys, "one") == second)
+  assert: CHECK(known_key(keys, "two") == second)
+  assert: CHECK(with_known_key(keys, "one", second).size() == keys.size())
+
+[case] tests/scan_downloader_test.cpp :: downloader tab: what is needed to connect again is in the settings, the password is not; a closed tab ends the connection
+  markers: -
+  assert: CHECK(tab.form().password.empty())
+  assert: CHECK(settings.host == "dlidar")
+  assert: CHECK(settings.user == "pi")
+  assert: CHECK(known_key(settings.known_keys, "dlidar") == desk.station.key)
+  assert: CHECK(tab.holds() == "dlidar")
+  assert: CHECK(tab.holds().empty())
+  assert: CHECK(tab.view().password_stored)
+  assert: CHECK_FALSE(tab.view().password_stored)
+
+[case] tests/scan_downloader_test.cpp :: downloader tab: a click on a dLidar found connects with the stored password, and without one only fills in its host
+  markers: -
+  assert: CHECK(click(found) == Link::Off)
+  assert: CHECK(tab.form().host == "dlidar")
+  assert: CHECK(desk.station.given.empty())
+  assert: CHECK(click(found) == Link::Connected)
+  assert: CHECK(tab.holds() == "dlidar")
+  assert: CHECK(desk.station.given.size() == 2)
+  assert: CHECK(click(newer) == Link::Off)
+  assert: CHECK(click(found) == Link::OtherKey)
+  assert: CHECK(desk.station.given.size() == 2)
+
+[case] tests/scan_downloader_test.cpp :: downloader tab: a click on a dLidar sends neither a password typed for another one nor a stored one without its key
+  markers: -
+  assert: [click] CHECK(tab.form().password.empty())
+  call: click()
+  assert: CHECK_FALSE(tab.view().password_stored)
+  assert: CHECK(desk.station.given.empty())
+  call: click()
+  assert: CHECK(desk.station.given == std::vector<std::string>{"right"})
+
+[case] tests/scan_downloader_test.cpp :: downloader tab: closed while it connects, the settings keep the host and the user
+  markers: -
+  assert: REQUIRE(SlowAnswer::until(slow.asked))
+  assert: CHECK(tab.view().state.link == Link::Off)
+  assert: CHECK(settings.host == "dlidar")
+  assert: CHECK(settings.user == "pi")
+  assert: CHECK(settings.known_keys.empty())
+  assert: CHECK(desk.station.given.empty())
+
+[case] tests/scan_downloader_test.cpp :: downloader tab: spaces around the host are taken off, so that its key is known the next time
+  markers: -
+  assert: CHECK(tab.form().host == "dlidar")
+  assert: CHECK(settings.host == "dlidar")
+  assert: CHECK(known_key(settings.known_keys, "dlidar") == desk.station.key)
+  assert: CHECK(desk.downloader->state().link == Link::OtherKey)
+  assert: CHECK(desk.station.given.size() == 1)
+
+[case] tests/scan_downloader_test.cpp :: downloads to process: each gets a Processing tab behind, the first one runs and the next waits
+  markers: -
+  number: model.downloader().set_process(0, true)
+  number: model.downloader().set_process(2, true)
+  assert: CHECK_FALSE(follower.update())
+  assert: CHECK(follower.update())
+  assert: REQUIRE(tabs.tabs().size() == 3)
+  assert: CHECK(tabs.front().id == front)
+  assert: CHECK(tabs.tabs()[1].title == "Processing-scan-3")
+  assert: CHECK(tabs.tabs()[2].title == "Processing-scan-1")
+  assert: CHECK(model.run_tab() == tabs.tabs()[1].id)
+  assert: CHECK(model.status_of(tabs.tabs()[2].id).state == RunState::Queued)
+  assert: CHECK_FALSE(follower.update())
 
 [file] tests/scan_to_map_test.cpp
   default: room() :: defaults of (const Eigen::Vector3d &offset = grid_offset)
