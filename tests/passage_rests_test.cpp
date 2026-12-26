@@ -1,7 +1,10 @@
 #include <doctest/doctest.h>
 
+#include "memory_point_store.h"
+#include "odometry_pipeline.h"
 #include "passage_rests.h"
 #include "recording_folder_source.h"
+#include "serial_executor.h"
 #include "truth_statistics.h"
 
 #include <algorithm>
@@ -10,6 +13,7 @@
 #include <fstream>
 #include <functional>
 #include <iomanip>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -91,6 +95,47 @@ namespace
         }
         return m / n;
     }
+
+    // a recording of these IMU samples and one point, for OdometryPipeline::load
+    struct ImuOnlySource : RecordingSource
+    {
+        explicit ImuOnlySource(Imu samples) : imu(std::move(samples)) {}
+        bool open(Logger &) override { return true; }
+        std::size_t chunk_count() const override { return 1; }
+        Imu read_imu(std::size_t, const ImuCalibration &, Logger &) override { return imu; }
+        std::vector<Point3Di> read_points(std::size_t, const PointFilter &, Logger &) override
+        {
+            Point3Di p;
+            p.timestamp = imu.back().timestamps.first;
+            p.point = Eigen::Vector3d(3.0, 0.0, 0.0);
+            return {p};
+        }
+        Imu imu;
+    };
+
+    struct NoPreview : PreviewSink
+    {
+        void calibration_validation(const std::vector<Point3Di> &, std::size_t, Logger &) override {}
+        void window_cloud(std::size_t, const std::vector<Eigen::Vector3d> &, const std::vector<unsigned short> &, const std::vector<double> &) override {}
+        std::string location() const override { return ""; }
+    };
+
+    struct NullProgress : ProgressReporter
+    {
+        void stage_started(RunStage) override {}
+        void progress(std::size_t, std::size_t) override {}
+        void checkpoint() override {}
+    };
+
+    // keeps the gyro [deg/s] the orientation filter is given
+    struct GyroSeen : OrientationEstimator
+    {
+        explicit GyroSeen(std::vector<Eigen::Vector3d> &g) : gyro(g) {}
+        void reset(AxesConvention, float) override {}
+        void update(const Eigen::Vector3f &gyro_deg_s, const Eigen::Vector3f &, float) override { gyro.push_back(gyro_deg_s.cast<double>()); }
+        Eigen::Quaternionf orientation() const override { return Eigen::Quaternionf::Identity(); }
+        std::vector<Eigen::Vector3d> &gyro;
+    };
 } // namespace
 
 TEST_CASE("passage rests: two rests with a drifting bias: each rest's mean, linear between the rests' middles")
@@ -98,7 +143,8 @@ TEST_CASE("passage rests: two rests with a drifting bias: each rest's mean, line
     // corrected_gyro with two rests: w = clip((t - mid0) / (mid1 - mid0), 0, 1), bias = m0 (1 - w) + m1 w
     Signal s;
     s.rest = [](double t) { return t <= 6.0 || t >= 26.0; };
-    s.bias = [](double t) { return Eigen::Vector3d(0.01, -0.02, 0.005) + Eigen::Vector3d(0.004, 0.002, -0.006) * (t / 32.0); };
+    // the return type is named: the sum itself is an Eigen expression that refers to its two vectors, gone after the return
+    s.bias = [](double t) -> Eigen::Vector3d { return Eigen::Vector3d(0.01, -0.02, 0.005) + Eigen::Vector3d(0.004, 0.002, -0.006) * (t / 32.0); };
     Imu imu = make_imu(s);
     const Imu before = imu;
 
@@ -313,6 +359,49 @@ TEST_CASE("passage rests: the rests are found and averaged on the gyro before gy
         largest = std::max(largest, (imu[j].gyro.cast<double>() - expected).cwiseAbs().maxCoeff());
     }
     CHECK(largest < 1e-6);
+}
+
+TEST_CASE("passage rests: the load removes the gyro's bias once, by the rests or by the start-up step, never by both")
+{
+    // the first second stands 0.29 deg/s off the rest's mean, calm enough for the start-up step to take it for a bias
+    Signal s;
+    s.rest = [](double t) { return t <= 6.0; };
+    s.bias = [](double t) { return Eigen::Vector3d(t < 1.0 ? 0.016 : 0.01, -0.02, 0.005); };
+    OdometryConfig config;
+    config.use_remove_imu_bias_from_first_stationary_scan = true;
+    config.startup_gyro_bias_nr_samples = 200;
+    SUBCASE("by the rests") { config.gyro_bias_from_rests = true; }
+    SUBCASE("by the start-up step") { config.gyro_bias_from_rests = false; }
+
+    LinesLogger log;
+    NullProgress progress;
+    std::vector<Eigen::Vector3d> seen;
+    RunInputs inputs{std::make_unique<ImuOnlySource>(make_imu(s)), std::make_unique<MemoryPointStore>(), std::make_unique<NoPreview>()};
+    RunServices services{std::make_unique<GyroSeen>(seen), std::make_unique<SerialExecutor>(), {}};
+    OdometryPipeline pipeline(config, log, progress, std::move(inputs), std::move(services));
+    pipeline.load(); // what follows the orientation step has no points to work with
+    REQUIRE(seen.size() == pipeline.imu.size());
+    REQUIRE(seen.size() == 6400);
+
+    // what the orientation filter was not given of the samples as they stand after the rests' correction [deg/s]
+    Eigen::Vector3d removed = Eigen::Vector3d::Zero(), first_second = Eigen::Vector3d::Zero();
+    for (std::size_t j = 0; j < seen.size(); j++)
+    {
+        const Eigen::Vector3d kept = pipeline.imu[j].gyro.cast<double>() * 180.0 / PI;
+        removed = removed.cwiseMax((kept - seen[j]).cwiseAbs());
+        if (j < 200)
+            first_second += seen[j] / 200.0;
+    }
+    if (config.gyro_bias_from_rests)
+    {
+        CHECK(removed.maxCoeff() < 1e-4);
+        CHECK(mean_gyro(pipeline.imu, 0.0, 6.0).cwiseAbs().maxCoeff() < 1e-4); // and the rests' correction was made
+    }
+    else
+    {
+        CHECK(removed.x() == doctest::Approx(0.016 * 180.0 / PI).epsilon(0.05));
+        CHECK(first_second.cwiseAbs().maxCoeff() < 0.05);
+    }
 }
 
 // Task 3.2 of passage-fit-stage: recording 9's IMU, dMapper's rests against the chain's (rests.csv and the corrected

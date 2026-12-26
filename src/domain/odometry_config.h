@@ -343,7 +343,8 @@ struct OdometryConfig
     bool use_remove_imu_bias_from_first_stationary_scan = true;
     // start-up gyro bias: the per-axis median of the first N IMU samples (set N for the sensor's IMU rate, about 1 s of
     // data); when their summed per-axis variance is above the gate or the median above 2 deg/s in size on an
-    // axis (movement), of the first N calm ones after them within 5 s of the start, else 0 (startup_gyro_bias.h)
+    // axis (movement), of the first N calm ones after them within 5 s of the start, else 0 (startup_gyro_bias.h).
+    // Not taken with gyro_bias_from_rests, which has removed the bias already
     int startup_gyro_bias_nr_samples = 1000;
     double startup_gyro_bias_max_variance_deg2_s2 = 5.0;
 

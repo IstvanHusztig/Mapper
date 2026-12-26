@@ -166,5 +166,6 @@ target_include_directories(
           ${EXTERNAL_LIBRARIES_DIRECTORY}/imgui
           ${EIGEN3_INCLUDE_DIR})
 add_dependencies(lidar_odometry_tests gui_panel_tests) # built whenever the tests are
+add_dependencies(lidar_odometry_tests ${CMD_NAME}) # run by tests/run_log_test.cpp and tests/utf8_paths_test.cpp
 add_test(NAME gui_panel_tests COMMAND gui_panel_tests)
 dmapper_utf8(gui_panel_tests)
