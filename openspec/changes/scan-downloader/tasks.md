@@ -25,5 +25,5 @@
 - [x] 5.1 Structure review (its four faults fixed), C++ tests, step checks
 - [ ] 5.2 The user's look with their own dLidar: download, download with processing and the one-click connect worked
   (2026-12-26); a dropped Wi-Fi was tried only in the tests
-- [ ] 5.3 The user's decision, merge to master
+- [x] 5.3 The user's decision, merge to master (2026-12-27)
 - [x] 5.4 Roadmap, guide page and CLAUDE.md (sonetd)
