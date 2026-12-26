@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 895 cases (7 should_fail, 42 skip), 6829 assertions, 766 python tests
-# assertions by macro: CHECK 4875, CHECK_FALSE 647, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1224, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 163 of them in asserting helpers; 403 calls of helpers, 2546 values, 1207 loop lines, 3379 number lines; 109 built files; 2467 python assertions
+# totals: 896 cases (7 should_fail, 42 skip), 6833 assertions, 766 python tests
+# assertions by macro: CHECK 4879, CHECK_FALSE 647, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1224, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 163 of them in asserting helpers; 403 calls of helpers, 2549 values, 1211 loop lines, 3385 number lines; 109 built files; 2467 python assertions
 # python lines by kind: assert 2489, call 122, conditional 2, default 110, guarded 108, loop 164, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -6648,6 +6648,26 @@
   value: [no more samples than the window: no bias is removed] Imu imu = still_imu(200, bias)
   number: f.bias_samples = 200
   assert: [no more samples than the window: no bias is removed] CHECK(e.updates.back().gyro_deg_s.z() == doctest::Approx(bias.z() * rad_to_deg).epsilon(1e-6))
+
+[case] tests/orientation_test.cpp :: orientation: after a start that moves, the bias comes from the next calm samples within 5 s
+  markers: -
+  value: const Eigen::Vector3f bias(0.01f, -0.02f, 0.03f)
+  value: [moving at first: the median of the next calm samples is removed] Imu imu = still_imu(1200, bias)
+  loop: [moving at first: the median of the next calm samples is removed] for (int i = 0; i < 1200; i++)
+  number: if (i < 400)
+  number: imu[i].gyro.x() = i % 2 ? 1.0f : -1.0f
+  number: if (i >= 600)
+  number: f.bias_samples = 200
+  assert: [moving at first: the median of the next calm samples is removed] CHECK(e.updates[500].gyro_deg_s.norm() < 1e-6f)
+  loop: [moving at first: the median of the next calm samples is removed] for (int k = 0; k < 3; k++)
+  assert: [moving at first: the median of the next calm samples is removed] CHECK(e.updates.back().gyro_deg_s[k] == doctest::Approx(-bias[k] * rad_to_deg).epsilon(1e-6))
+  value: [calm only after more than 5 s: no bias is removed] Imu imu = still_imu(1600, bias)
+  loop: [calm only after more than 5 s: no bias is removed] for (int i = 0; i < 1000; i++)
+  number: imu[i].gyro.x() = i % 2 ? 1.0f : -1.0f
+  number: f.bias_samples = 200
+  assert: [calm only after more than 5 s: no bias is removed] CHECK(e.updates.back().gyro_deg_s.y() == doctest::Approx(bias.y() * rad_to_deg).epsilon(1e-6))
+  loop: [calm only after more than 5 s: no bias is removed] for (int i = 800; i < 1000; i++)
+  assert: [calm only after more than 5 s: no bias is removed] CHECK(e2.updates.back().gyro_deg_s.norm() < 1e-6f)
 
 [case] tests/orientation_test.cpp :: orientation: the gain stays at ahrs_gain, also while the acceleration is away from 1 g
   markers: -
