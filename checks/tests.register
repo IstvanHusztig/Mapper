@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 898 cases (7 should_fail, 42 skip), 6849 assertions, 766 python tests
-# assertions by macro: CHECK 4887, CHECK_FALSE 647, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1232, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 164 of them in asserting helpers; 405 calls of helpers, 2553 values, 1216 loop lines, 3386 number lines; 109 built files; 2467 python assertions
+# totals: 899 cases (7 should_fail, 42 skip), 6855 assertions, 766 python tests
+# assertions by macro: CHECK 4891, CHECK_FALSE 647, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1234, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 164 of them in asserting helpers; 405 calls of helpers, 2554 values, 1217 loop lines, 3393 number lines; 109 built files; 2467 python assertions
 # python lines by kind: assert 2489, call 122, conditional 2, default 110, guarded 108, loop 164, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -7359,6 +7359,8 @@
   number: make_imu() :: sample.timestamps = {s.t_first + t, 0.0}
   loop: make_imu() :: for (int k = 0; k < 3; k++)
   value: mean_gyro() :: int n = 0
+  number: chunk_count() :: return 1
+  number: read_points() :: p.point = Eigen::Vector3d(3.0, 0.0, 0.0)
 
 [case] tests/passage_rests_test.cpp :: passage rests: two rests with a drifting bias: each rest's mean, linear between the rests' middles
   markers: -
@@ -7481,6 +7483,22 @@
   value: double largest = 0.0
   loop: for (std::size_t j = 0; j < imu.size(); j++)
   assert: CHECK(largest < 1e-6)
+
+[case] tests/passage_rests_test.cpp :: passage rests: the load removes the gyro's bias once, by the rests or by the start-up step, never by both
+  markers: -
+  number: [rest] return t <= 6.0
+  number: [bias] return Eigen::Vector3d(t < 1.0 ? 0.016 : 0.01, -0.02, 0.005)
+  number: config.startup_gyro_bias_nr_samples = 200
+  assert: REQUIRE(seen.size() == pipeline.imu.size())
+  assert: REQUIRE(seen.size() == 6400)
+  loop: for (std::size_t j = 0; j < seen.size(); j++)
+  value: const Eigen::Vector3d kept = pipeline.imu[j].gyro.cast<double>() * 180.0 / PI
+  number: if (j < 200)
+  number: first_second += seen[j] / 200.0
+  assert: CHECK(removed.maxCoeff() < 1e-4)
+  assert: CHECK(mean_gyro(pipeline.imu, 0.0, 6.0).cwiseAbs().maxCoeff() < 1e-4)
+  assert: CHECK(removed.x() == doctest::Approx(0.016 * 180.0 / PI).epsilon(0.05))
+  assert: CHECK(first_second.cwiseAbs().maxCoeff() < 0.05)
 
 [case] tests/passage_rests_test.cpp :: passage rests: recording 9 against the chain
   markers: skip
