@@ -113,13 +113,15 @@ namespace
         if (n > 0 && imu_data.size() > n)
         {
             bias = find_startup_gyro_bias(imu_data, n, max_variance_deg2_s2);
+            std::ostringstream movement;
+            movement << "start-up gyro bias: movement in the first " << n << " IMU samples (variance " << bias.start_variance
+                     << " deg^2/s^2, limit " << max_variance_deg2_s2 << "; turn " << bias.start_turn_deg_s << " deg/s, limit "
+                     << startup_gyro_bias_max_deg_s << ")";
             if (!bias.first_sample)
-                log_warning(logger) << "start-up gyro bias: movement in the first " << n << " IMU samples (variance " << bias.start_variance
-                                    << " deg^2/s^2 > " << max_variance_deg2_s2 << ") and no calm ones in the first "
-                                    << startup_gyro_bias_search_s << " s, bias set to 0";
+                log_warning(logger) << movement.str() << " and no calm ones in the first " << startup_gyro_bias_search_s
+                                    << " s, bias set to 0";
             else if (*bias.first_sample > 0)
-                log_info(logger) << "start-up gyro bias: movement in the first " << n << " IMU samples (variance " << bias.start_variance
-                                 << " deg^2/s^2 > " << max_variance_deg2_s2 << "), taken from the calm ones after "
+                log_info(logger) << movement.str() << ", taken from the calm ones after "
                                  << imu_data[*bias.first_sample].timestamps.first - imu_data.front().timestamps.first << " s (variance "
                                  << bias.variance << ")";
         }
