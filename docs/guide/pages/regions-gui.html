@@ -43,7 +43,7 @@
 <main>
 <p class="crumbs">For developers · Chapter 12, <a href="../code.html">How the code is built</a> · Region: gui</p>
 <h1 id="region-gui">Region: gui</h1>
-<p>The window <code>dMapper.exe</code> and the result view: the run panel, the tabs, the toolbar, the log, the 3D view and everything a person does with a saved result (places to check, notes, full-density sections, export, merging two results). A region of its own since 2026-12-23 (the user's decision; one job, not to be split for its size).</p>
+<p>The window <code>dMapper.exe</code> and the result view: the run panel, the tabs, the toolbar, the log, the 3D view and everything a person does with a saved result (places to check, notes, full-density sections, export, merging two results), and the Downloader tab (scans fetched from a dLidar). A region of its own since 2026-12-23 (the user's decision; one job, not to be split for its size).</p>
 <h2 id="contract">Contract</h2>
 <p>The window and the result view: they show a run and a saved result as they are, take the user's input, and never change a number of the processing.</p>
 <p><b>Takes</b></p>
@@ -51,16 +51,19 @@
 <li>From the orchestrator: <code>OdometryPipeline</code> with its ports, the settings and their refusals, <code>ProgressReporter</code>, the settings list and its descriptions (<code>setting_list</code>), <code>setting_file</code> for saving an edit.</li>
 <li>A saved result folder (<code>lio_result_&lt;n&gt;</code> or a CLI output folder): the trajectory, the window record, the parameters file and the chunk clouds.</li>
 <li>The user's mouse, keys and dialogs.</li>
+<li>A dLidar's scans, through <code>RemoteLogin</code> / <code>PasswordStore</code> and the network search (the Downloader).</li>
 </ul>
 <p><b>Gives</b></p>
 <ul>
 <li>The window, the live preview and the trajectory while a run goes, the result view, its places and notes (<code>places_to_check.json</code> in the result folder), the overview (<code>overview/overview.bin</code> in the result folder), a place exported as LAZ, the session log file, the window's own settings (<code>%APPDATA%\dMapper\app_settings.toml</code>).</li>
+<li>Scans copied into the destination folder, each in a folder of its own, and a Processing tab, started, for each ticked for processing, once all downloads have ended. Nothing on dLidar is written; the password goes only to Windows' password store.</li>
 <li>Two open results merged into one new result folder (<code>merged_result_&lt;n&gt;</code>, change <code>merge-two-clouds</code>), written by <code>src/infrastructure/merged_result.*</code> (orchestrator) after the user's look at a preview tab; the two results are only read. The fit is <code>src/domain/cloud_merge.*</code> (back-end).</li>
 </ul>
 <p><b>What the others rely on</b></p>
 <ul>
 <li>For the same input and settings a run started in the window gives the same result as the command line's.</li>
 <li>The preview and the trajectory read a run's windows only inside <code>GuiProgress::read_finished_windows</code>, only during the odometry; during a run the window draws at most about 10 frames per second, because a slower run would change results through <code>real_time_threshold_seconds</code>. Idle it draws nothing.</li>
+<li>While a run computes the Downloader's copying waits (<code>hold_others</code>), and <code>continue_run</code> waits until it has stopped.</li>
 <li>While a run computes nothing is read from disk for the result view and no place is exported (an open, a section, a spot's passes and an export wait); they go on while the run is paused and has come to its checkpoint, has ended or its tab was closed (D42).</li>
 <li>The view's logic is free of ImGui, GLFW and GL (<code>lo_gui_view_model</code>, built with the infrastructure's include directories only), so tests reach it.</li>
 </ul>
@@ -69,8 +72,9 @@
 <li><code>src/main_gui.cpp</code>, <code>src/presentation/gui/**</code> (the app and frame loop, the panels, the view-model, tabs, run queue and follower, renderer, scene, camera, picking and surface placing, preview, themes, shortcuts, settings).</li>
 <li>The result view's logic: <code>src/application/cloud_cubes.*</code>, <code>full_density.*</code>, <code>overview_thinning.*</code>, <code>place_notes.*</code>, <code>result_places.*</code>, <code>saved_result.*</code>; <code>src/infrastructure/overview_file.*</code>, <code>place_export.*</code>, <code>place_notes_file.*</code>, <code>saved_result_folder.*</code>.</li>
 <li>The merge's window side: <code>cloud_merger.*</code> (its thread; waits while a run computes), <code>merge_choice.*</code> (what the dialog offers and says), <code>merge_follower.*</code> (the preview tab), <code>panels/merge_panels.cpp</code>; test <code>gui_merge_test.cpp</code>.</li>
+<li>The Downloader (change <code>scan-downloader</code>): <code>scan_downloader.*</code> (state and its thread: connect, list, copy, wait; no ImGui), <code>downloader_tab.*</code> (login, found dLidars, known keys, the panel's requests), <code>download_follower.*</code> (the Processing tabs after the downloads), <code>panels/downloader_panel.cpp</code>; <code>TabBook</code> keeps one Downloader tab; app settings <code>[downloader]</code> (never the password). Test <code>tests/scan_downloader_test.cpp</code>.</li>
 <li>Tests: <code>tests/gui_*_test.cpp</code> (<code>gui_panel_test.cpp</code> is the program <code>gui_panel_tests</code>), <code>cloud_cubes_test.cpp</code>, <code>full_density_test.cpp</code>, <code>overview_thinning_test.cpp</code>, <code>place_notes_test.cpp</code>, <code>result_places_test.cpp</code>, <code>saved_result_test.cpp</code>.</li>
-<li>Not owned, though close: the report of a run (<code>report_*</code>), the settings, their list and descriptions, the command line (orchestrator); <code>tools/render_bench/</code> (verification, although it compiles <code>renderer.cpp</code>); the loader's use of the <code>ResultSink</code>'s files (orchestrator).</li>
+<li>Not owned, though close: the report of a run (<code>report_*</code>), the settings, their list and descriptions, the command line (orchestrator); <code>tools/render_bench/</code> (verification, although it compiles <code>renderer.cpp</code>); the loader's use of the <code>ResultSink</code>'s files (orchestrator); the Downloader's <code>src/application/remote_*</code>, <code>src/infrastructure/{sftp_scanner,scan_copier,windows_password_store,dlidar_search}.*</code>, their tests <code>remote_scans_test.cpp</code>, <code>scan_copier_test.cpp</code>, and <code>3rdparty/libssh2</code>, <code>tools/dlidar_check</code> (orchestrator).</li>
 </ul>
 <h2 id="decided-by-the-user">Decided by the user</h2>
 <p>Do not undo any of these without a new decision.</p>
@@ -88,6 +92,7 @@
 <li><b>Closing a running tab</b> (2026-12-23): a countdown with Cancel, then the run stops and nothing of it is kept.</li>
 <li><b>One recording</b> (2026-12-23): one laz and one IMU csv in a folder of its own; more is an error with their number.</li>
 <li><b>The card</b> (2026-12-23, D40, D41): a sentence or two, numbers in the result's files, no "why".</li>
+<li><b>Downloader</b> (2026-12-26, <code>scan-downloader</code>): three columns Download, Process, Recording name; the password only in Windows' password store; a click on a dLidar found connects with the stored password; processing starts only after all chosen downloads have ended.</li>
 <li><b>No levels:</b> no "simple" / "advanced" switch in the result view (design D28, 2026-12-14).</li>
 </ul>
 <h2 id="how-to-check-your-work">How to check your work</h2>

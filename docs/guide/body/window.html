@@ -4,10 +4,10 @@
 <h2 id="window">The parts of the window</h2>
 <div class="table-wrap"><table>
 <tr><th>Part</th><th>What is there</th></tr>
-<tr><td>Upper left corner</td><td>The type that <b>+</b> adds: <b>Processing</b> or <b>Results</b>. An empty tab in front changes to it too.</td></tr>
+<tr><td>Upper left corner</td><td>The type that <b>+</b> adds: <b>Processing</b>, <b>Results</b> or <b>Downloader</b>. An empty tab in front changes to it too.</td></tr>
 <tr><td>Toolbar, at the top</td><td><b>Panel</b>, <b>Log</b>, <b>Reset</b>, <b>Ortho</b>, <b>Cloud</b>, <b>Trajectory</b>, <b>Cube</b>, <b>Point cloud</b>, <b>Analysis</b>, <b>Light</b> or <b>Dark</b>, the menu button, and the window's buttons. Drag its empty part to move the window.</td></tr>
 <tr><td>Row of tabs, under the toolbar</td><td>One tab per processing or result, each with a close button, and <b>+</b> at the end.</td></tr>
-<tr><td>Left panel</td><td><b>PROCESSING</b> in a Processing tab, <b>RESULT</b> in a Results tab. <b>Panel</b> shows or hides it.</td></tr>
+<tr><td>Left panel</td><td><b>PROCESSING</b> in a Processing tab, <b>RESULT</b> in a Results tab. <b>Panel</b> shows or hides it. A Downloader tab has none: its table takes the place of the view.</td></tr>
 <tr><td>View, in the middle</td><td>The point cloud and the path. The view cube is in its upper right corner.</td></tr>
 <tr><td>Log, at the bottom</td><td>The messages. <b>Log</b> shows or hides it.</td></tr>
 <tr><td>Status bar, at the very bottom</td><td>The number of points, the picked node, what is being processed and how many wait, the settings file, the version.</td></tr>
@@ -15,7 +15,7 @@
 <p>How to move in the view and colour the cloud is in <a href="result.html#move">Looking at a result</a>.</p>
 
 <h2 id="tabs">Tabs</h2>
-<p>Click <b>+</b> to open a new tab of the type chosen in the upper left corner. A <b>Processing</b> tab has its own settings and recording. A <b>Results</b> tab holds one opened result.</p>
+<p>Click <b>+</b> to open a new tab of the type chosen in the upper left corner. A <b>Processing</b> tab has its own settings and recording. A <b>Results</b> tab holds one opened result. The <b>Downloader</b> tab, of which there is one at most, <a href="first-steps.html#downloader">gets scans from dLidar</a>.</p>
 
 <h2 id="processing">Processing</h2>
 <h3>Parameters</h3>
@@ -36,7 +36,8 @@
 <li>opening a result ("Waiting for scan processing."),</li>
 <li>the points of marked sections and spots,</li>
 <li>exports ("An export waits for scan processing."),</li>
-<li>merging two results.</li>
+<li>merging two results,</li>
+<li>copying scans from dLidar.</li>
 </ul>
 <p>They go on when the processing is paused, has ended, or its tab was closed. A result that is still loading does not hold up the window: Start, or closing its tab, takes effect at once.</p>
 

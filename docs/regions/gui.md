@@ -4,7 +4,8 @@
 > [dMapper docs](../README.md) › Region knowledge files · [All documents](../README.md) · [Regions](README.md)
 
 The window `dMapper.exe` and the result view: the run panel, the tabs, the toolbar, the log, the 3D view and everything a
-person does with a saved result (places to check, notes, full-density sections, export, merging two results). A region of its own since
+person does with a saved result (places to check, notes, full-density sections, export, merging two results), and the
+Downloader tab (scans fetched from a dLidar). A region of its own since
 2026-12-23 (the user's decision; one job, not to be split for its size).
 
 ## Contract
@@ -18,11 +19,15 @@ number of the processing.
 - A saved result folder (`lio_result_<n>` or a CLI output folder): the trajectory, the window record, the parameters file
   and the chunk clouds.
 - The user's mouse, keys and dialogs.
+- A dLidar's scans, through `RemoteLogin` / `PasswordStore` and the network search (the Downloader).
 
 **Gives**
 - The window, the live preview and the trajectory while a run goes, the result view, its places and notes
   (`places_to_check.json` in the result folder), the overview (`overview/overview.bin` in the result folder), a place
   exported as LAZ, the session log file, the window's own settings (`%APPDATA%\dMapper\app_settings.toml`).
+- Scans copied into the destination folder, each in a folder of its own, and a Processing tab, started, for each ticked for
+  processing, once all downloads have ended. Nothing on dLidar is written; the password goes only to Windows' password
+  store.
 - Two open results merged into one new result folder (`merged_result_<n>`, change `merge-two-clouds`), written by
   `src/infrastructure/merged_result.*` (orchestrator) after the user's look at a preview tab; the two results are only
   read. The fit is `src/domain/cloud_merge.*` (back-end).
@@ -32,6 +37,7 @@ number of the processing.
 - The preview and the trajectory read a run's windows only inside `GuiProgress::read_finished_windows`, only during the
   odometry; during a run the window draws at most about 10 frames per second, because a slower run would change results
   through `real_time_threshold_seconds`. Idle it draws nothing.
+- While a run computes the Downloader's copying waits (`hold_others`), and `continue_run` waits until it has stopped.
 - While a run computes nothing is read from disk for the result view and no place is exported (an open, a section, a
   spot's passes and an export wait); they go on while the run is paused and has come to its checkpoint, has ended or its
   tab was closed (D42).
@@ -47,12 +53,18 @@ number of the processing.
   `saved_result_folder.*`.
 - The merge's window side: `cloud_merger.*` (its thread; waits while a run computes), `merge_choice.*` (what the dialog
   offers and says), `merge_follower.*` (the preview tab), `panels/merge_panels.cpp`; test `gui_merge_test.cpp`.
+- The Downloader (change `scan-downloader`): `scan_downloader.*` (state and its thread: connect, list, copy, wait; no
+  ImGui), `downloader_tab.*` (login, found dLidars, known keys, the panel's requests), `download_follower.*` (the
+  Processing tabs after the downloads), `panels/downloader_panel.cpp`; `TabBook` keeps one Downloader tab; app settings
+  `[downloader]` (never the password). Test `tests/scan_downloader_test.cpp`.
 - Tests: `tests/gui_*_test.cpp` (`gui_panel_test.cpp` is the program `gui_panel_tests`), `cloud_cubes_test.cpp`,
   `full_density_test.cpp`, `overview_thinning_test.cpp`, `place_notes_test.cpp`, `result_places_test.cpp`,
   `saved_result_test.cpp`.
 - Not owned, though close: the report of a run (`report_*`), the settings, their list and descriptions, the command line
   (orchestrator); `tools/render_bench/` (verification, although it compiles `renderer.cpp`); the loader's use of the
-  `ResultSink`'s files (orchestrator).
+  `ResultSink`'s files (orchestrator); the Downloader's `src/application/remote_*`,
+  `src/infrastructure/{sftp_scanner,scan_copier,windows_password_store,dlidar_search}.*`, their tests
+  `remote_scans_test.cpp`, `scan_copier_test.cpp`, and `3rdparty/libssh2`, `tools/dlidar_check` (orchestrator).
 
 ## Decided by the user
 
@@ -100,6 +112,9 @@ Do not undo any of these without a new decision.
 - **Closing a running tab** (2026-12-23): a countdown with Cancel, then the run stops and nothing of it is kept.
 - **One recording** (2026-12-23): one laz and one IMU csv in a folder of its own; more is an error with their number.
 - **The card** (2026-12-23, D40, D41): a sentence or two, numbers in the result's files, no "why".
+- **Downloader** (2026-12-26, `scan-downloader`): three columns Download, Process, Recording name; the password only in
+  Windows' password store; a click on a dLidar found connects with the stored password; processing starts only after all
+  chosen downloads have ended.
 - **No levels:** no "simple" / "advanced" switch in the result view (design D28, 2026-12-14).
 
 ## How to check your work

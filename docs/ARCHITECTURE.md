@@ -56,6 +56,9 @@ infrastructure and UI at the edge, and all source dependencies pointing inward.
   `std::atomic<float>` progress and pause flags.
 - `OrientationEstimator`: AHRS (Fusion) behind an interface.
 - `ParallelExecutor`: hides TBB (see Decisions).
+- `RemoteScanner`, `RemoteLogin`, `PasswordStore` (`src/application/remote_scanner.h`, `remote_login.h`): list and
+  read a dLidar's scans, log in to it, keep its password. Adapters `SftpScanner` and `WindowsPasswordStore`; used by the
+  window's Downloader.
 
 ## 4. Problems in today's code this addresses
 

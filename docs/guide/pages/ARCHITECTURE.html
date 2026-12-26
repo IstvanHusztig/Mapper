@@ -80,6 +80,7 @@
 <li><code>ProgressReporter</code> / <code>Logger</code>: replace <code>std::cout</code> (about 100 calls in the pipeline) and the <code>std::atomic&lt;float&gt;</code> progress and pause flags.</li>
 <li><code>OrientationEstimator</code>: AHRS (Fusion) behind an interface.</li>
 <li><code>ParallelExecutor</code>: hides TBB (see Decisions).</li>
+<li><code>RemoteScanner</code>, <code>RemoteLogin</code>, <code>PasswordStore</code> (<code>src/application/remote_scanner.h</code>, <code>remote_login.h</code>): list and read a dLidar's scans, log in to it, keep its password. Adapters <code>SftpScanner</code> and <code>WindowsPasswordStore</code>; used by the window's Downloader.</li>
 </ul>
 <h2 id="4-problems-in-todays-code-this-addresses">4. Problems in today's code this addresses</h2>
 <ul>
