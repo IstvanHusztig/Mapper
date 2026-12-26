@@ -3,7 +3,8 @@
 ## 1. Tidying up (no number changes)
 - [x] 1.1 The result folder's file names in one place
 - [x] 1.2 A tab's view that can hold two clouds, each with its placement
-- [ ] 1.3 The places' code apart from the window's; one rule for what waits during scan processing
+- [ ] 1.3 The places' code apart from the window's; one rule for what waits during scan processing (open when archived,
+  2026-12-26: only a tidy-up, not needed for the merge)
 
 ## 2. The merge without the window
 - [x] 2.1 Start position and checks of the pairs, tested (D1)
@@ -24,6 +25,7 @@
   saved without the merged cloud when the two results' points have different fields; the poses checked before it is kept
 
 ## 4. Check
-- [ ] 4.1 The user's two scans, the user's look
-- [ ] 4.2 Structure review, step checks, the user's decision, merge to master
+- [x] 4.1 The user's two scans, the user's look (2026-12-26: the merge worked)
+- [x] 4.2 Structure review, step checks, the user's decision, merge to master (6e705b27, 2026-12-25; the pairs fitted once:
+  fa3eae46, its step checks skipped on the user's word)
 - [x] 4.3 The guide's part on merging (sonetd)

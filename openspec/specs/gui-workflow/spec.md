@@ -310,3 +310,14 @@ the per-term table on, the saved result SHALL also hold `window_terms.csv` and `
 #### Scenario: A parameter file that asks for diagnostics
 - **WHEN** the loaded file has `log_window_terms = true` and the option is off in the GUI
 - **THEN** the run computes no table and the log says that the file's setting was ignored
+
+### Requirement: The merge starts from the Point cloud menu
+The window SHALL offer "Merge cloud..." in the toolbar's Point cloud menu, with a dialog that stays open while tabs are switched, and a preview that is saved or discarded.
+
+#### Scenario: One result open
+- **WHEN** fewer than two results are open
+- **THEN** the item is grey and says why
+
+#### Scenario: Scan processing
+- **WHEN** a scan is being processed
+- **THEN** the merge waits and goes on after it

@@ -139,10 +139,10 @@ Do not undo any of these without a new decision.
   Resume, so a large recording could run short. A section's limit (half) and the overview's (a quarter) come from the free memory
   at the time of reading, not from what the run still needs. To do: measure when a large recording is processed anyway.
 
-- **Merge, limits** (`openspec/changes/merge-two-clouds/design.md`): cloud 2 moves as one rigid piece, neither map is
+- **Merge, limits** (`openspec/changes/archive/2026-12-26-merge-two-clouds/design.md`): cloud 2 moves as one rigid piece, neither map is
   bent; the common place is not found without marks; a smooth passage does not hold the position along it (warned, the
   marks decide); spots under 5 m apart hardly give the heading (warned), under 1.5 m not at all (refused); a merged
-  result cannot be replayed from. Clouds meeting in several places: roadmap M4. Not yet tried on two separate scans.
+  result cannot be replayed from. Clouds meeting in several places: roadmap M4. The user's test with two separate scans worked (2026-12-26).
 
 ## To split in the first job
 
