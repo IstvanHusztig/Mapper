@@ -143,8 +143,8 @@ TEST_CASE("orientation: the gyroscope goes in degrees, with the bias of the firs
     SUBCASE("a gate below the samples' variance rejects the bias as movement")
     {
         Imu imu = still_imu(400, bias);
-        for (int i = 0; i < 200; i += 2)
-            imu[i].gyro.z() += 0.05f; // +2.9 deg/s every other sample: summed variance about 2
+        for (int i = 0; i < 200; i += 3)
+            imu[i].gyro.z() += 0.05f; // +2.9 deg/s every third sample: summed variance about 1.8, the median untouched
         ImuTrajectory trajectory;
         Flags f;
         f.remove_bias = true;

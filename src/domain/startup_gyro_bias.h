@@ -25,6 +25,7 @@ struct StartupGyroBias
 };
 
 // Looks at stretches of nr_samples samples, one after the other from the first sample on, and takes the first one whose
-// summed variance is at most max_variance and whose median is at most startup_gyro_bias_max_deg_s in size on every axis. The first stretch is always looked at, a later one only when it ends within
-// startup_gyro_bias_search_s of the first sample. A stretch must be followed by at least one more sample.
+// summed variance is at most max_variance and whose median is at most startup_gyro_bias_max_deg_s in size on every axis.
+// The first stretch is always looked at, a later one only when it ends within startup_gyro_bias_search_s of the first
+// sample. A stretch must be followed by at least one more sample.
 StartupGyroBias find_startup_gyro_bias(const Imu &imu, std::size_t nr_samples, double max_variance);
