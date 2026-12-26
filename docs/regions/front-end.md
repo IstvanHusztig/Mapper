@@ -207,7 +207,12 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 - **2026-12-26** Size limit of 2 deg/s per axis on the start-up bias (branch `fix/2026-12-26-startup-bias-limit`): a
   stretch whose median is above it counts as movement, the first one too, so a slow, even turn above it is no longer
   taken for the bias. The start-up biases measured so far on the Mid-360S are at most 0.56 deg/s per axis (Livox 3
-  and the user's two garage scans). No run results yet.
+  and the user's two garage scans). Code commits 0e3a46ae, 4d9fd29c. 857 C++ tests and 766 tool tests passed; step
+  checks: replays, guards and 44_short (11 files) bit-identical; full Livox 3 bit-identical (36 files, bias -0.132,
+  -0.510, 0.058 °/s from the first second, as before). The full 44 was not run: its start is never calm within 5 s,
+  so its bias is 0 either way. With the user's word, one test's input changed ("a gate below the samples' variance
+  rejects the bias as movement", `tests/orientation_test.cpp`): shaking every second sample moved the median itself
+  to 4.6 °/s; now every third.
 - **2026-12-26** Start-up bias from the next calm second within 5 s (main commit 43ed7b6c). A handheld garage walk
   (291 windows, first-second variance 6.65, above the gate 5): bias before 0, now (-0.377, 0.466, -0.555) °/s from
   the 2nd second; windows marked "bias high" 61 -> 6; 16 loops both; largest loop correction 2 -> 1 cm; the path is
