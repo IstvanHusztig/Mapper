@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 896 cases (7 should_fail, 42 skip), 6833 assertions, 766 python tests
-# assertions by macro: CHECK 4879, CHECK_FALSE 647, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1224, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 163 of them in asserting helpers; 403 calls of helpers, 2549 values, 1211 loop lines, 3385 number lines; 109 built files; 2467 python assertions
+# totals: 897 cases (7 should_fail, 42 skip), 6835 assertions, 766 python tests
+# assertions by macro: CHECK 4881, CHECK_FALSE 647, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1224, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 163 of them in asserting helpers; 403 calls of helpers, 2553 values, 1215 loop lines, 3386 number lines; 109 built files; 2467 python assertions
 # python lines by kind: assert 2489, call 122, conditional 2, default 110, guarded 108, loop 164, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -6638,7 +6638,7 @@
   loop: [a window of 200 samples (1 s at a 200 Hz IMU): only those samples set the bias] for (int k = 0; k < 3; k++)
   assert: [a window of 200 samples (1 s at a 200 Hz IMU): only those samples set the bias] CHECK(e.updates.back().gyro_deg_s[k] == doctest::Approx(-bias[k] * rad_to_deg).epsilon(1e-6))
   value: [a gate below the samples' variance rejects the bias as movement] Imu imu = still_imu(400, bias)
-  loop: [a gate below the samples' variance rejects the bias as movement] for (int i = 0; i < 200; i += 2)
+  loop: [a gate below the samples' variance rejects the bias as movement] for (int i = 0; i < 200; i += 3)
   number: imu[i].gyro.z() += 0.05f
   number: f.bias_samples = 200
   number: f.bias_gate = 1.0
@@ -6668,6 +6668,20 @@
   assert: [calm only after more than 5 s: no bias is removed] CHECK(e.updates.back().gyro_deg_s.y() == doctest::Approx(bias.y() * rad_to_deg).epsilon(1e-6))
   loop: [calm only after more than 5 s: no bias is removed] for (int i = 800; i < 1000; i++)
   assert: [calm only after more than 5 s: no bias is removed] CHECK(e2.updates.back().gyro_deg_s.norm() < 1e-6f)
+
+[case] tests/orientation_test.cpp :: orientation: a slow, even turn at the start is not taken for the bias
+  markers: -
+  value: const Eigen::Vector3f bias(0.01f, -0.02f, 0.03f)
+  value: const float turn = 0.1f
+  number: f.bias_samples = 200
+  loop: [held still after the turn: the bias comes from there, whichever way the turn went] for (const float way : { 1.0f, -1.0f })
+  value: [held still after the turn: the bias comes from there, whichever way the turn went] Imu imu = still_imu(1200, bias)
+  loop: [held still after the turn: the bias comes from there, whichever way the turn went] for (int i = 0; i < 400; i++)
+  assert: [held still after the turn: the bias comes from there, whichever way the turn went] CHECK(e.updates.back().gyro_deg_s.norm() < 1e-6f)
+  value: [turning for more than 5 s: no bias is removed] Imu imu = still_imu(1600, bias)
+  loop: [turning for more than 5 s: no bias is removed] for (int i = 0; i < 1100; i++)
+  loop: [turning for more than 5 s: no bias is removed] for (int k = 0; k < 3; k++)
+  assert: [turning for more than 5 s: no bias is removed] CHECK(e.updates.back().gyro_deg_s[k] == doctest::Approx(bias[k] * rad_to_deg).epsilon(1e-6))
 
 [case] tests/orientation_test.cpp :: orientation: the gain stays at ahrs_gain, also while the acceleration is away from 1 g
   markers: -
