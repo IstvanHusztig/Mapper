@@ -1,21 +1,17 @@
 #include "gui_view_model.h"
 
 #include "recording_files.h"
-#include "iteration_table_csv.h"
 
 #include "folder_inputs.h"
-#include "folder_passage_report.h"
-#include "folder_result_sink.h"
 #include "place_notes_file.h"
 #include "planned_stages.h"
+#include "run_outputs.h"
 #include "run_services.h"
 #include "saved_result_folder.h"
 #include "setting_file.h"
 #include "setting_list.h"
 #include "settings_refusals.h"
 #include "toml_config_repository.h"
-#include "window_record_file.h"
-#include "window_term_csv.h"
 
 #include <algorithm>
 #include <cmath>
@@ -29,13 +25,6 @@ namespace fs = std::filesystem;
 
 namespace
 {
-    // the per-term tables of a run, until its result folder is made
-    struct KeptTerms : WindowTermSink
-    {
-        std::vector<WindowTermRecord> records;
-        void write(const WindowTermRecord &record) override { records.push_back(record); }
-    };
-
     // the settings of a file over the built-in defaults, as the CLI reads them: a setting the file doesn't name must not
     // keep the value an earlier file gave it. False, with the setup as it was, if it can't be read; why then says it.
     bool read_parameters(const std::string &file, ProcessingSetup &setup, std::string &why, Logger &logger)
@@ -84,17 +73,6 @@ namespace
             row += (row.empty() ? "" : ", ") + name;
         return row;
     }
-
-    // the record of a run (write_window_record), until its result folder is made
-    struct KeptRecord : WindowRecordSink
-    {
-        std::optional<WindowRecord> record;
-        bool write(const WindowRecord &r, std::string &) override
-        {
-            record = r;
-            return true;
-        }
-    };
 }
 
 GuiViewModel::GuiViewModel(std::function<void()> run_changed) : run_changed_(std::move(run_changed))
@@ -433,8 +411,6 @@ void GuiViewModel::end_run(RunStatus status)
 
 void GuiViewModel::end_cancelled()
 {
-    pipeline_.set_window_terms(nullptr); // their records are gone
-    pipeline_.set_window_record(nullptr);
     if (const std::error_code error = run_folder_.stopped())
         log_warning(log_) << "The stopped run's folder could not be deleted: " << error.message();
     log_info(log_) << "The run was stopped; nothing was saved";
@@ -446,8 +422,7 @@ void GuiViewModel::keep_failed_run()
     const fs::path folder = run_folder_.failed();
     if (folder.empty())
         return;
-    TomlConfigRepository config_repository;
-    FolderResultSink(folder, config_repository, log_).parameters(run_config_, pipeline_.state.paths, run_setup_->preferences);
+    save_run_settings(folder, run_config_, pipeline_.state.paths, run_setup_->preferences, log_);
     log_info(log_) << "The failed run's log is in " << folder.string();
 }
 
@@ -481,10 +456,34 @@ void GuiViewModel::end_with_error(const std::string &error)
         end_cancelled();
         return;
     }
-    pipeline_.set_window_terms(nullptr); // its records are gone
-    pipeline_.set_window_record(nullptr);
     keep_failed_run();
     end_run({RunState::Failed, "The run stopped with an error: " + error});
+}
+
+GuiViewModel::SavedRun GuiViewModel::run_and_save()
+{
+    // odometry + post-processing (loop closure, passage fit, consistency), the same stages as the CLI
+    RunOutputs outputs(run_config_, run_log_);
+    outputs.attach(pipeline_);
+    if (!run_config_.write_window_record) // an app settings file saved before it was on by default keeps it off
+        log_info(run_log_) << "Window record: off (Analysis menu); no section of this result can be replayed from it";
+    const auto start = std::chrono::system_clock::now();
+    const double paused_before = progress_.paused_seconds(); // while the recording was read
+    SavedRun saved;
+    saved.odometry_complete = pipeline_.run_odometry();
+    outputs.odometry_ran();
+    pipeline_.post_process();
+    const std::chrono::duration<double> wall = std::chrono::system_clock::now() - start;
+    saved.elapsed_seconds = wall.count() - (progress_.paused_seconds() - paused_before);
+
+    // the next free lio_result_<n> in the recording's folder
+    progress_.checkpoint();
+    saved.folder = run_folder_.begin_result();
+    outputs.use_folder(saved.folder);
+    const std::string missing = outputs.save(run_setup_->preferences, saved.elapsed_seconds);
+    if (!missing.empty())
+        throw std::runtime_error("The result is not complete, this could not be saved: " + missing);
+    return saved;
 }
 
 void GuiViewModel::process()
@@ -499,61 +498,19 @@ void GuiViewModel::process()
             return;
         }
 
-        // odometry + post-processing (loop closure, passage fit, consistency), the same stages as the CLI
-        KeptTerms terms;
-        pipeline_.set_window_terms(run_config_.log_window_terms ? &terms : nullptr);
-        KeptRecord record;
-        pipeline_.set_window_record(run_config_.write_window_record ? &record : nullptr);
-        if (!run_config_.write_window_record) // an app settings file saved before it was on by default keeps it off
-            log_info(run_log_) << "Window record: off (Analysis menu); no section of this result can be replayed from it";
-        const auto start = std::chrono::system_clock::now();
-        const double paused_before = progress_.paused_seconds(); // while the recording was read
-        const bool odometry_complete = pipeline_.run_all();
-        const std::chrono::duration<double> wall = std::chrono::system_clock::now() - start;
-        const double elapsed_seconds = wall.count() - (progress_.paused_seconds() - paused_before);
-
-        // writes the run to the next free lio_result_<n> in the recording's folder; every file closed before the run
-        // reports it is over (the threading check of 2026-12-17: the window may close at once, ending the program)
-        progress_.checkpoint();
-        const fs::path folder = run_folder_.begin_result();
-        {
-            TomlConfigRepository config_repository;
-            FolderResultSink sink(folder, config_repository, run_log_);
-            FolderPassageReport passage_report(folder); // use_passage_fit: the stage's tables, passage_*.csv
-            const std::string missing = pipeline_.save(sink, run_setup_->preferences, elapsed_seconds, &passage_report);
-            if (!missing.empty())
-                throw std::runtime_error("The result is not complete, this could not be saved: " + missing);
-
-            pipeline_.set_window_record(nullptr);
-            if (record.record)
-            {
-                FolderWindowRecordSink record_files(folder, run_config_); // record_<date-time>/ in the result folder
-                std::string why;
-                if (!record_files.write(*record.record, why))
-                    log_warning(run_log_) << "The window record could not be written: " << why;
-            }
-
-            pipeline_.set_window_terms(nullptr);
-            FolderWindowTermSink term_files(folder, "", &run_config_); // window_terms.csv, window_features.csv, probe_rows.csv
-            for (const WindowTermRecord &record : terms.records)
-                term_files.write(record);
-            save_iteration_table(folder, "", pipeline_.state.window_iterations, run_log_);
-            if (!term_files.ok())
-                log_warning(run_log_) << "The per-term table " << term_files.terms_file().string() << " could not be written";
-        }
-
+        const SavedRun saved = run_and_save();
         if (progress_.cancelled()) // while it was saved: the folder goes
             throw RunCancelled();
-        if (!odometry_complete)
+        if (!saved.odometry_complete)
         {
-            const std::string reason = "The odometry stopped before the end of the recording (see the log); what it reached is saved in " + folder.string();
+            const std::string reason = "The odometry stopped before the end of the recording (see the log); what it reached is saved in " + saved.folder.string();
             log_error(run_log_) << reason;
             run_folder_.finished();
-            end_run({RunState::Failed, reason, summary(folder, elapsed_seconds)});
+            end_run({RunState::Failed, reason, summary(saved.folder, saved.elapsed_seconds)});
             return;
         }
         run_folder_.finished();
-        end_run({RunState::Finished, "", summary(folder, elapsed_seconds)});
+        end_run({RunState::Finished, "", summary(saved.folder, saved.elapsed_seconds)});
     }
     catch (const RunCancelled &)
     {

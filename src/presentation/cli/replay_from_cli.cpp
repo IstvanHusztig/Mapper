@@ -5,12 +5,11 @@
 
 #include "console_reporting.h"
 #include "folder_inputs.h"
-#include "folder_passage_report.h"
-#include "folder_result_sink.h"
 #include "odometry_pipeline.h"
 #include "probe_rows_csv.h"
 #include "replay_command.h"
 #include "replay_poses_csv.h"
+#include "run_outputs.h"
 #include "run_services.h"
 #include "setting_list.h"
 #include "setting_reach.h"
@@ -106,10 +105,8 @@ namespace
             log_error(logger) << "passage_fit_strict: the passage stage failed (" << pipeline.state.passage_fit.error << "); nothing is saved";
             return false;
         }
-        TomlConfigRepository config_repository;
-        FolderResultSink sink(out, config_repository, logger);
-        FolderPassageReport passage_report(out);
-        const std::string missing = pipeline.save(sink, gui, std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(), &passage_report);
+        const std::string missing =
+            save_run_result(pipeline, out, gui, std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(), logger);
         if (!missing.empty())
         {
             log_error(logger) << "The result is not complete, this could not be saved: " << missing;

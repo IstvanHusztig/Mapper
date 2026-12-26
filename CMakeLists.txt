@@ -256,6 +256,7 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/sha256.cpp
   src/infrastructure/run_log_file.cpp
   src/infrastructure/run_folder.cpp
+  src/infrastructure/run_outputs.cpp
   src/infrastructure/disk_point_store.cpp
   src/infrastructure/folder_preview_sink.cpp
   src/infrastructure/laz_export.cpp

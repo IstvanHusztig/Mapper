@@ -183,6 +183,17 @@ private:
     };
 
     void process();
+    // what run_and_save leaves for the run's end
+    struct SavedRun
+    {
+        std::filesystem::path folder;
+        double elapsed_seconds = 0.0; // without the pauses
+        bool odometry_complete = false;
+    };
+    // on the worker thread, the recording loaded: the stages and the result. Every file is closed and nothing holds the
+    // pipeline any more when it returns: the window may close as soon as the run reports it is over (the threading check
+    // of 2026-12-17)
+    SavedRun run_and_save();
     // on the worker thread: the run was cancelled; its folder is deleted
     void end_cancelled();
     // on the worker thread: the recording can't be processed, the reason logged

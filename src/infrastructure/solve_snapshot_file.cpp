@@ -116,3 +116,24 @@ void FolderSolveSnapshotSink::write(const WindowSolveSnapshotRecord &r)
     else
         records_++;
 }
+
+void report_probe_snapshots(const OdometryConfig &config, const FolderSolveSnapshotSink &snapshots, Logger &logger)
+{
+    const bool asked = config.probe_snapshot_from_s >= 0.0 || config.probe_snapshot_to_s >= 0.0 || !config.probe_snapshot_stages.empty();
+    if (!asked)
+        return;
+    if (!snapshots.ok())
+        log_warning(logger) << "probe snapshots: " << snapshots.file().string() << " could not be written (" << snapshots.records()
+                            << " records written before)";
+    else if (snapshots.records() > 0)
+        log_info(logger) << "probe snapshots: " << snapshots.records() << " records in " << snapshots.file().string();
+    else
+    {
+        log_warning(logger) << "probe snapshots: none written: "
+                            << (!(config.probe_snapshot_from_s >= 0.0) || !(config.probe_snapshot_to_s >= config.probe_snapshot_from_s)
+                                    ? "probe_snapshot_from_s / _to_s is not a range (from >= 0, to >= from)"
+                                : !probe_snapshots_wanted(config.probe_snapshot_stages, 0.0, 0.0, "odometry")
+                                    ? "probe_snapshot_stages names no stage that writes snapshots (odometry)"
+                                    : "no window starts in the range");
+    }
+}

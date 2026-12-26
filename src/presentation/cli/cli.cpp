@@ -2,14 +2,12 @@
 
 #include "console_reporting.h"
 #include "folder_inputs.h"
-#include "folder_passage_report.h"
-#include "folder_result_sink.h"
 #include "format_time.h"
-#include "loop_closure_capture_file.h"
 #include "odometry_config.h"
 #include "odometry_pipeline.h"
 #include "odometry_snapshot_file.h"
 #include "run_log_file.h"
+#include "run_outputs.h"
 #include "run_services.h"
 #include "iteration_table_csv.h"
 #include "settings_refusals.h"
@@ -23,7 +21,6 @@
 #include "setting_reach.h"
 #include "window_noise_model.h"
 #include "solve_snapshot_file.h"
-#include "window_record_file.h"
 
 #include <chrono>
 #include <ctime>
@@ -38,28 +35,6 @@ namespace fs = std::filesystem;
 
 namespace
 {
-    // probe_snapshot_*: what was written, or, when a key is set and nothing was, why
-    void report_probe_snapshots(const OdometryConfig &config, const FolderSolveSnapshotSink &snapshots, Logger &logger)
-    {
-        const bool asked = config.probe_snapshot_from_s >= 0.0 || config.probe_snapshot_to_s >= 0.0 || !config.probe_snapshot_stages.empty();
-        if (!asked)
-            return;
-        if (!snapshots.ok())
-            log_warning(logger) << "probe snapshots: " << snapshots.file().string() << " could not be written (" << snapshots.records()
-                                << " records written before)";
-        else if (snapshots.records() > 0)
-            log_info(logger) << "probe snapshots: " << snapshots.records() << " records in " << snapshots.file().string();
-        else
-        {
-            log_warning(logger) << "probe snapshots: none written: "
-                                << (!(config.probe_snapshot_from_s >= 0.0) || !(config.probe_snapshot_to_s >= config.probe_snapshot_from_s)
-                                        ? "probe_snapshot_from_s / _to_s is not a range (from >= 0, to >= from)"
-                                    : !probe_snapshots_wanted(config.probe_snapshot_stages, 0.0, 0.0, "odometry")
-                                        ? "probe_snapshot_stages names no stage that writes snapshots (odometry)"
-                                        : "no window starts in the range");
-        }
-    }
-
     // the program's exit code once the result is saved: 1 when it is a part only, as the odometry stopped early or
     // something could not be saved (missing, else empty)
     int exit_code_of_run(bool odometry_complete, const std::string &missing, Logger &logger)
@@ -83,7 +58,7 @@ namespace
     };
 
     // the run itself; saved: whether it came to its result. The exit code.
-    int process_recording(const CliRun &run, TomlConfigRepository &config_repository, Logger &logger, ProgressReporter &progress, bool &saved);
+    int process_recording(const CliRun &run, Logger &logger, ProgressReporter &progress, bool &saved);
 }
 
 int run_cli(int argc, char *argv[])
@@ -112,10 +87,10 @@ int run_cli(int argc, char *argv[])
     TeeLogger logger(reporter, log_file);
     StagesInLog progress(reporter, log_file);
     bool saved = false;
-    const auto save_settings = [&] { FolderResultSink(run.output, config_repository, logger).parameters(run.config, run.paths, run.gui); };
+    const auto save_settings = [&] { save_run_settings(run.output, run.config, run.paths, run.gui, logger); };
     try
     {
-        const int code = process_recording(run, config_repository, logger, progress, saved);
+        const int code = process_recording(run, logger, progress, saved);
         if (!saved)
             save_settings();
         return code;
@@ -144,7 +119,7 @@ bool load_recording(OdometryPipeline &pipeline, const std::string &recording, Lo
     return false;
 }
 
-int process_recording(const CliRun &run, TomlConfigRepository &config_repository, Logger &logger, ProgressReporter &progress, bool &saved)
+int process_recording(const CliRun &run, Logger &logger, ProgressReporter &progress, bool &saved)
 {
     const OdometryConfig &config = run.config;
     std::chrono::time_point<std::chrono::system_clock> start, end;
@@ -161,28 +136,11 @@ int process_recording(const CliRun &run, TomlConfigRepository &config_repository
     }
 
     OdometryPipeline pipeline(config, logger, progress, make_folder_inputs(input_file_names, logger), make_run_services(), run.paths);
-    FolderWindowCaptureSink capture(run.output, config);
-    pipeline.set_window_capture(&capture);
-    FolderLoopClosureCaptureSink loop_closure_capture(run.output, config); // capture_loop_closure: loop_closure_capture.bin
-    pipeline.set_loop_closure_capture(&loop_closure_capture);
-    FolderWindowTermSink terms(run.output, "", &config); // log_window_terms: window_terms.csv, window_features.csv, probe_rows.csv in the output folder
-    if (config.log_window_terms)
-        pipeline.set_window_terms(&terms);
-    FolderSolveSnapshotSink snapshots(run.output, config); // probe_snapshot_*: solve_snapshots.bin in the output folder
-    pipeline.set_solve_snapshots(&snapshots);
-    FolderWindowRecordSink record(run.output, config); // write_window_record: record_<date-time>/ in the output folder
     if (!load_recording(pipeline, run.recording, logger))
         return 1;
     log_info(logger) << "step_1_done";
-    if (config.write_window_record && run.snapshot.empty())
-    {
-        // reserved once the recording is loaded and only where the odometry runs: a load that fails or a run from a
-        // snapshot left an empty record folder before (master review 2026-12-13)
-        record.reserve(); // before the odometry starts (per-term-probes D14)
-        pipeline.set_window_record(&record);
-    }
-    else if (config.write_window_record)
-        log_info(logger) << "write_window_record: no record, the odometry comes from the snapshot";
+    RunOutputs outputs(config, logger, run.output);
+    outputs.attach(pipeline, run.snapshot.empty());
 
     bool odometry_complete = true;
     if (!run.snapshot.empty())
@@ -199,18 +157,7 @@ int process_recording(const CliRun &run, TomlConfigRepository &config_repository
     else
     {
         odometry_complete = pipeline.run_odometry();
-        save_iteration_table(run.output, "", pipeline.state.window_iterations, logger);
-        warn_if_not_written(terms, logger);
-        report_probe_snapshots(config, snapshots, logger);
-        if (config.save_odometry_snapshot)
-        {
-            const fs::path file = fs::path(run.output) / "odometry_snapshot.bin";
-            std::string why;
-            if (write_odometry_snapshot(file, pipeline.snapshot(), config, why))
-                log_info(logger) << "odometry snapshot written to " << file.string();
-            else
-                log_error(logger) << "odometry snapshot not written: " << why;
-        }
+        outputs.odometry_ran();
     }
     pipeline.post_process();
     if (config.passage_fit_strict && pipeline.state.passage_fit.status == "failed")
@@ -226,9 +173,7 @@ int process_recording(const CliRun &run, TomlConfigRepository &config_repository
               << std::ctime(&end_time)
               << "Elapsed time: " << formatTime(elapsed_seconds.count()).c_str() << "s\n";
 
-    FolderResultSink sink(run.output, config_repository, logger);
-    FolderPassageReport passage_report(run.output); // use_passage_fit: the stage's tables, passage_*.csv
-    const std::string missing = pipeline.save(sink, run.gui, elapsed_seconds.count(), &passage_report);
+    const std::string missing = outputs.save(run.gui, elapsed_seconds.count());
     saved = true;
     return exit_code_of_run(odometry_complete, missing, logger);
 }
