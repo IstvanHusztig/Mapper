@@ -143,8 +143,8 @@ TEST_CASE("orientation: the gyroscope goes in degrees, with the bias of the firs
     SUBCASE("a gate below the samples' variance rejects the bias as movement")
     {
         Imu imu = still_imu(400, bias);
-        for (int i = 0; i < 200; i += 2)
-            imu[i].gyro.z() += 0.05f; // +2.9 deg/s every other sample: summed variance about 2
+        for (int i = 0; i < 200; i += 3)
+            imu[i].gyro.z() += 0.05f; // +2.9 deg/s every third sample: summed variance about 1.8, the median untouched
         ImuTrajectory trajectory;
         Flags f;
         f.remove_bias = true;
@@ -210,6 +210,38 @@ TEST_CASE("orientation: after a start that moves, the bias comes from the next c
         ImuTrajectory trajectory2;
         const RecordingEstimator e2 = run(imu, trajectory2, f);
         CHECK(e2.updates.back().gyro_deg_s.norm() < 1e-6f);
+    }
+}
+
+TEST_CASE("orientation: a slow, even turn at the start is not taken for the bias")
+{
+    const Eigen::Vector3f bias(0.01f, -0.02f, 0.03f); // [rad/s]
+    const float turn = 0.1f;                          // [rad/s], 5.7 deg/s, as steady as a sensor at rest
+    Flags f;
+    f.remove_bias = true;
+    f.bias_samples = 200;
+
+    SUBCASE("held still after the turn: the bias comes from there, whichever way the turn went")
+    {
+        for (const float way : { 1.0f, -1.0f })
+        {
+            Imu imu = still_imu(1200, bias);
+            for (int i = 0; i < 400; i++)
+                imu[i].gyro.z() += way * turn;
+            ImuTrajectory trajectory;
+            const RecordingEstimator e = run(imu, trajectory, f);
+            CHECK(e.updates.back().gyro_deg_s.norm() < 1e-6f);
+        }
+    }
+    SUBCASE("turning for more than 5 s: no bias is removed")
+    {
+        Imu imu = still_imu(1600, bias);
+        for (int i = 0; i < 1100; i++)
+            imu[i].gyro.z() += turn;
+        ImuTrajectory trajectory;
+        const RecordingEstimator e = run(imu, trajectory, f);
+        for (int k = 0; k < 3; k++)
+            CHECK(e.updates.back().gyro_deg_s[k] == doctest::Approx(bias[k] * rad_to_deg).epsilon(1e-6));
     }
 }
 

@@ -42,8 +42,9 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
      L2 calibration.
 2. `calculate_trajectory`: `ImuTrajectory` (`window.h`, a `std::map` from IMU time to (4×4 pose, unix time)), one
    orientation per IMU sample, translation zero. The gyro goes to the filter in deg/s minus the start-up bias
-   (`find_startup_gyro_bias`): the per-axis median of the first `startup_gyro_bias_nr_samples` samples if their
-   summed variance is at most `startup_gyro_bias_max_variance_deg2_s2`; else of the first calm stretch of as many
+   (`find_startup_gyro_bias`): the per-axis median of the first `startup_gyro_bias_nr_samples` samples if calm: their
+   summed variance is at most `startup_gyro_bias_max_variance_deg2_s2` and that median is at most 2 deg/s on every
+   axis (`startup_gyro_bias_max_deg_s`, not a setting); else of the first calm stretch of as many
    samples, taken back to back, that ends within 5 s of the first sample (`startup_gyro_bias_search_s`, not a
    setting; an info line); none calm, or no more samples than the stretch: 0 (a warning). Computed in double. The gain is `ahrs_gain` throughout, after Fusion's own
    3 s ramp from 10 (`FusionAhrs.c:22–27, 94–120`). The adapter (`FusionOrientationEstimator::update`) calls
@@ -111,9 +112,10 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
   AHRS or the window cut shows only in the 44_short run of `python tools/step_checks.py` (and the orchestrator's full
   runs).
 - **Log lines that are the region's:** per chunk `total - filter = kept` and `(points with 0 timestamp: n)`; `GYRO
-  BIAS`; `start-up gyro bias: movement in the first N IMU samples (variance ...) and no calm ones in the first 5 s,
-  bias set to 0` (warning), `start-up gyro bias: movement in the first N IMU samples (variance ...), taken from the
-  calm ones after X s (variance ...)` (info), `start-up gyro bias: N IMU samples, startup_gyro_bias_nr_samples = M,
+  BIAS`; `start-up gyro bias: movement in the first N IMU samples (variance V deg^2/s^2, limit L;
+  turn T deg/s, limit 2) and no calm ones in the first 5 s, bias set to 0` (warning), `start-up gyro bias: movement in
+  the first N IMU samples (variance V deg^2/s^2, limit L; turn T deg/s, limit 2), taken from the calm ones after X s
+  (variance ...)` (info), `start-up gyro bias: N IMU samples, startup_gyro_bias_nr_samples = M,
   bias set to 0` (warning); `number of poses`; `window slice n dropped`; `silent events: windows
   dropped for too few points`; with `log_stage_timing` the times of `load_data`, `calculate_trajectory`,
   `compute_step_1`.
@@ -128,9 +130,10 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
 
 ## Known flaws
 
-- **The start-up bias can take a turn for the offset** (2026-12-26, not fixed). A slow, even turn after a shaky first
-  second has a low variance, so it passes the gate and its median is taken as the bias; there is no limit on the
-  bias's size.
+- **The start-up bias can take a slow turn for the offset** (2026-12-26, partly fixed). A slow, even turn has a low
+  variance; one below 2 deg/s on every axis also passes the size limit and its median is taken as the bias (error at
+  most 2 deg/s per axis; the gyro bias estimate during the walk can correct it). A sensor whose real bias is above
+  2 deg/s on an axis starts with bias 0 and a warning, and the estimate during the walk has to find it.
 
 - **The L2 lever arm has the wrong sign** (found 2026-12-11, recorded as a weakness by the user's decision 2026-12-21, not
   fixed). `load_data` adds `lidar_imu_lever_arm_*` to every point, so the setting must be the negative of the IMU's
@@ -201,6 +204,15 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Experiments
 
+- **2026-12-26** Size limit of 2 deg/s per axis on the start-up bias (branch `fix/2026-12-26-startup-bias-limit`): a
+  stretch whose median is above it counts as movement, the first one too, so a slow, even turn above it is no longer
+  taken for the bias. The start-up biases measured so far on the Mid-360S are at most 0.56 deg/s per axis (Livox 3
+  and the user's two garage scans). Code commits 0e3a46ae, 4d9fd29c. 857 C++ tests and 766 tool tests passed; step
+  checks: replays, guards and 44_short (11 files) bit-identical; full Livox 3 bit-identical (36 files, bias -0.132,
+  -0.510, 0.058 °/s from the first second, as before). The full 44 was not run: its start is never calm within 5 s,
+  so its bias is 0 either way. With the user's word, one test's input changed ("a gate below the samples' variance
+  rejects the bias as movement", `tests/orientation_test.cpp`): shaking every second sample moved the median itself
+  to 4.6 °/s; now every third.
 - **2026-12-26** Start-up bias from the next calm second within 5 s (main commit 43ed7b6c). A handheld garage walk
   (291 windows, first-second variance 6.65, above the gate 5): bias before 0, now (-0.377, 0.466, -0.555) °/s from
   the 2nd second; windows marked "bias high" 61 -> 6; 16 loops both; largest loop correction 2 -> 1 cm; the path is

@@ -143,9 +143,9 @@
 <tr><th>Parameter</th><th>Value</th><th>Meaning</th></tr>
 <tr><td>ahrs_gain</td><td class="val">0.05</td><td>How strongly the accelerometer pulls roll and pitch toward gravity. Higher corrects faster but lets hand accelerations tilt the estimate. It stays constant for the whole recording.</td></tr>
 <tr><td>fusionConventionNwu / Enu / Ned</td><td class="val">NWU</td><td>Axis convention of the IMU data. The recorder must write NWU (x forward, y left, z up), as the shipped settings expect. Exactly one must be true.</td></tr>
-<tr><td>use_remove_imu_bias_from_first_stationary_scan</td><td class="val">true</td><td>Subtract the median gyro of a calm stretch at the start of the recording: the first <code>startup_gyro_bias_nr_samples</code> samples, or, if those are too shaky, a later stretch within the first 5 s. Without a calm stretch nothing is subtracted.</td></tr>
+<tr><td>use_remove_imu_bias_from_first_stationary_scan</td><td class="val">true</td><td>Subtract the median gyro of a calm stretch at the start of the recording: the first <code>startup_gyro_bias_nr_samples</code> samples, or, if those are too shaky or turning by more than 2 °/s, a later stretch within the first 5 s. Without a calm stretch nothing is subtracted.</td></tr>
 <tr><td>startup_gyro_bias_nr_samples</td><td class="val">1000</td><td>The start-up gyro bias is the per-axis median of N IMU samples. Set N to about 1 s of the sensor's IMU rate (e.g. 200 for a 200 Hz IMU).</td></tr>
-<tr><td>startup_gyro_bias_max_variance_deg2_s2</td><td class="val">5.0 (°/s)²</td><td>If the summed per-axis gyro variance of N samples is above this value, they count as movement and the next N samples are looked at. If no calm stretch ends within 5 s of the start, the bias is 0 (the log says so).</td></tr>
+<tr><td>startup_gyro_bias_max_variance_deg2_s2</td><td class="val">5.0 (°/s)²</td><td>If the summed per-axis gyro variance of N samples is above this value, they count as movement and the next N samples are looked at. So do N samples whose median is above 2 °/s on any axis (a fixed limit). If no calm stretch ends within 5 s of the start, the bias is 0 (the log says so).</td></tr>
 </table></div>
 
 <h2 id="p-calibration">[sensor_calibration]</h2>

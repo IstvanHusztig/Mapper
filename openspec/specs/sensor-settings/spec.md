@@ -21,7 +21,7 @@ When a setting is missing from the TOML, its built-in default SHALL apply as bef
 - **THEN** both runs complete with that sensor's values, and no code change or rebuild is needed between them
 
 ### Requirement: Start-up gyro bias window and gate are settings
-When the start-up stationary bias is enabled (`use_remove_imu_bias_from_first_stationary_scan`), it SHALL be estimated from a stretch of `startup_gyro_bias_nr_samples` IMU samples, as the per-axis median. A stretch is movement when the summed per-axis variance of its samples exceeds `startup_gyro_bias_max_variance_deg2_s2`. The first stretch, from the first sample, SHALL be used when it is not movement; otherwise the next stretches, back to back, SHALL be looked at and the first one that is not movement and ends within 5 s of the first sample SHALL be used. When there is none, the bias SHALL be zero. The defaults SHALL be 1000 samples and 5.0 deg²/s². When the recording has no more IMU samples than the window, the bias SHALL be zero.
+When the start-up stationary bias is enabled (`use_remove_imu_bias_from_first_stationary_scan`), it SHALL be estimated from a stretch of `startup_gyro_bias_nr_samples` IMU samples, as the per-axis median. A stretch is movement when the summed per-axis variance of its samples exceeds `startup_gyro_bias_max_variance_deg2_s2`, or when its per-axis median is above 2 deg/s on any axis (a fixed limit, not a setting), so that a slow, even turn is not taken for the bias. The first stretch, from the first sample, SHALL be used when it is not movement; otherwise the next stretches, back to back, SHALL be looked at and the first one that is not movement and ends within 5 s of the first sample SHALL be used. When there is none, the bias SHALL be zero. The defaults SHALL be 1000 samples and 5.0 deg²/s². When the recording has no more IMU samples than the window, the bias SHALL be zero.
 
 #### Scenario: Defaults reproduce the previous behaviour
 - **WHEN** a recording is processed with settings that don't set the two keys, or that set them to 1000 and 5.0
@@ -30,6 +30,10 @@ When the start-up stationary bias is enabled (`use_remove_imu_bias_from_first_st
 #### Scenario: Movement at the start, calm later
 - **WHEN** the first stretch of samples is movement and a later stretch that ends within 5 s of the first sample is calm
 - **THEN** the start-up bias is the per-axis median of the first such calm stretch, and the log says after how many seconds it starts
+
+#### Scenario: Slow, even turn at the start
+- **WHEN** the first stretch of samples has a low variance and a median above 2 deg/s on an axis
+- **THEN** it is movement: the next stretches are looked at, and the log names the turn and its limit
 
 #### Scenario: No calm stretch within 5 s
 - **WHEN** every stretch that ends within 5 s of the first sample is movement

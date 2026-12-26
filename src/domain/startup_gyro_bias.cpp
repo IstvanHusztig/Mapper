@@ -63,12 +63,17 @@ StartupGyroBias find_startup_gyro_bias(const Imu &imu, std::size_t nr_samples, d
 
         GyroAxes axes = gyro_of(imu, begin, nr_samples);
         const double variance = summed_variance(axes);
+        const Eigen::Vector3d middle(median(axes[0]), median(axes[1]), median(axes[2]));
+        const double turn_deg_s = middle.cwiseAbs().maxCoeff();
         if (begin == 0)
+        {
             result.start_variance = variance;
-        if (variance > max_variance)
+            result.start_turn_deg_s = turn_deg_s;
+        }
+        if (variance > max_variance || turn_deg_s > startup_gyro_bias_max_deg_s)
             continue;
 
-        result.deg_s = Eigen::Vector3d(median(axes[0]), median(axes[1]), median(axes[2]));
+        result.deg_s = middle;
         result.first_sample = begin;
         result.variance = variance;
         break;
