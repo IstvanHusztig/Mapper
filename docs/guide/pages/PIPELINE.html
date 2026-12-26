@@ -175,6 +175,7 @@
 <li>It concatenates the windows into output chunks of 51 windows each, so the output has far fewer files than windows.</li>
 <li>It places each chunk's original points with the final poses, and hands everything to the <code>ResultSink</code>.</li>
 </ul></li>
+<li><b>The result folder:</b> what a run leaves there is gathered in one class for the window and the command line, <code>RunOutputs</code> (<code>src/infrastructure/run_outputs.cpp</code>). The command line writes what comes beside the result as the run goes; the window names its folder only when the result is saved.</li>
 <li><b>The GUI</b> draws the <code>poses</code> of every window as the trajectory. The live point-cloud preview places each finished window's stored points with its <code>poses</code>.</li>
 </ul>
 <h2 id="why-windows-at-all">Why windows at all</h2>
