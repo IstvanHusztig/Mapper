@@ -170,6 +170,49 @@ TEST_CASE("orientation: the gyroscope goes in degrees, with the bias of the firs
     }
 }
 
+TEST_CASE("orientation: after a start that moves, the bias comes from the next calm samples within 5 s")
+{
+    const Eigen::Vector3f bias(0.01f, -0.02f, 0.03f); // [rad/s]
+
+    SUBCASE("moving at first: the median of the next calm samples is removed")
+    {
+        Imu imu = still_imu(1200, bias);
+        for (int i = 0; i < 1200; i++)
+        {
+            if (i < 400)
+                imu[i].gyro.x() = i % 2 ? 1.0f : -1.0f; // the first two windows of 200 samples move
+            else if (i >= 600)
+                imu[i].gyro = Eigen::Vector3f::Zero(); // calm too, but later: must not set the bias
+        }
+        ImuTrajectory trajectory;
+        Flags f;
+        f.remove_bias = true;
+        f.bias_samples = 200;
+        const RecordingEstimator e = run(imu, trajectory, f);
+        CHECK(e.updates[500].gyro_deg_s.norm() < 1e-6f);
+        for (int k = 0; k < 3; k++)
+            CHECK(e.updates.back().gyro_deg_s[k] == doctest::Approx(-bias[k] * rad_to_deg).epsilon(1e-6));
+    }
+    SUBCASE("calm only after more than 5 s: no bias is removed")
+    {
+        Imu imu = still_imu(1600, bias); // 5 ms apart: samples 800-999 are the last window within 5 s
+        for (int i = 0; i < 1000; i++)
+            imu[i].gyro.x() = i % 2 ? 1.0f : -1.0f;
+        ImuTrajectory trajectory;
+        Flags f;
+        f.remove_bias = true;
+        f.bias_samples = 200;
+        const RecordingEstimator e = run(imu, trajectory, f);
+        CHECK(e.updates.back().gyro_deg_s.y() == doctest::Approx(bias.y() * rad_to_deg).epsilon(1e-6));
+
+        for (int i = 800; i < 1000; i++) // the same recording, calm in that last window
+            imu[i].gyro = bias;
+        ImuTrajectory trajectory2;
+        const RecordingEstimator e2 = run(imu, trajectory2, f);
+        CHECK(e2.updates.back().gyro_deg_s.norm() < 1e-6f);
+    }
+}
+
 TEST_CASE("orientation: the gain stays at ahrs_gain, also while the acceleration is away from 1 g")
 {
     Imu imu = still_imu(4, Eigen::Vector3f::Zero());

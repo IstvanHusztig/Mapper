@@ -9,6 +9,7 @@
 #include <mutex>
 #include <optional>
 #include "reflectivity.h"
+#include "startup_gyro_bias.h"
 #include <chrono>
 #include <memory>
 
@@ -103,6 +104,37 @@ namespace
         return { atan2f(q.w() * q.x() + q.y() * q.z(), half_minus_qy_squared - q.x() * q.x()) * to_deg, pitch * to_deg,
                  atan2f(q.w() * q.z() + q.x() * q.y(), half_minus_qy_squared - q.z() * q.z()) * to_deg };
     }
+
+    // The gyro's bias [deg/s] from the first calm samples of the recording, zero without any; says in the log which.
+    Eigen::Vector3d take_startup_gyro_bias(const Imu& imu_data, int nr_samples, double max_variance_deg2_s2, Logger& logger)
+    {
+        const size_t n = static_cast<size_t>(std::max(nr_samples, 0));
+        StartupGyroBias bias;
+        if (n > 0 && imu_data.size() > n)
+        {
+            bias = find_startup_gyro_bias(imu_data, n, max_variance_deg2_s2);
+            if (!bias.first_sample)
+                log_warning(logger) << "start-up gyro bias: movement in the first " << n << " IMU samples (variance " << bias.start_variance
+                                    << " deg^2/s^2 > " << max_variance_deg2_s2 << ") and no calm ones in the first "
+                                    << startup_gyro_bias_search_s << " s, bias set to 0";
+            else if (*bias.first_sample > 0)
+                log_info(logger) << "start-up gyro bias: movement in the first " << n << " IMU samples (variance " << bias.start_variance
+                                 << " deg^2/s^2 > " << max_variance_deg2_s2 << "), taken from the calm ones after "
+                                 << imu_data[*bias.first_sample].timestamps.first - imu_data.front().timestamps.first << " s (variance "
+                                 << bias.variance << ")";
+        }
+        else
+            log_warning(logger) << "start-up gyro bias: " << imu_data.size() << " IMU samples, startup_gyro_bias_nr_samples = "
+                                << nr_samples << ", bias set to 0";
+
+        log_info(logger) << "------------------";
+        log_info(logger) << "GYRO BIAS";
+        log_info(logger) << "bias_gyr_x [deg/s]: " << bias.deg_s.x();
+        log_info(logger) << "bias_gyr_y [deg/s]: " << bias.deg_s.y();
+        log_info(logger) << "bias_gyr_z [deg/s]: " << bias.deg_s.z();
+        log_info(logger) << "------------------";
+        return bias.deg_s;
+    }
 }
 
 void calculate_trajectory(
@@ -125,85 +157,16 @@ void calculate_trajectory(
 
     log_info(logger) << "start calculating trajectory..";
 
-    double bias_gyr_x = 0.0;
-    double bias_gyr_y = 0.0;
-    double bias_gyr_z = 0.0;
-
-    if (use_remove_imu_bias_from_first_stationary_scan)
-    {
-        const size_t n = static_cast<size_t>(std::max(startup_gyro_bias_nr_samples, 0));
-        if (n > 0 && imu_data.size() > n)
-        {
-            std::vector<double> gyr_x;
-            std::vector<double> gyr_y;
-            std::vector<double> gyr_z;
-
-            for (size_t i = 0; i < n; i++)
-            {
-                const auto& [timestamp_pair, gyr, acc] = imu_data[i];
-
-                gyr_x.push_back(gyr.x() * RAD_TO_DEG);
-                gyr_y.push_back(gyr.y() * RAD_TO_DEG);
-                gyr_z.push_back(gyr.z() * RAD_TO_DEG);
-            }
-
-            double mean_x = 0, mean_y = 0, mean_z = 0;
-            for (size_t i = 0; i < n; i++)
-            {
-                mean_x += gyr_x[i];
-                mean_y += gyr_y[i];
-                mean_z += gyr_z[i];
-            }
-            mean_x /= static_cast<double>(n);
-            mean_y /= static_cast<double>(n);
-            mean_z /= static_cast<double>(n);
-
-            double var_x = 0, var_y = 0, var_z = 0;
-            for (size_t i = 0; i < n; i++)
-            {
-                var_x += (gyr_x[i] - mean_x) * (gyr_x[i] - mean_x);
-                var_y += (gyr_y[i] - mean_y) * (gyr_y[i] - mean_y);
-                var_z += (gyr_z[i] - mean_z) * (gyr_z[i] - mean_z);
-            }
-            double total_variance = (var_x + var_y + var_z) / static_cast<double>(n);
-
-            if (total_variance > startup_gyro_bias_max_variance_deg2_s2)
-            {
-                log_warning(logger) << "start-up gyro bias: movement in the first " << n << " IMU samples (variance "
-                                    << total_variance << " deg^2/s^2 > " << startup_gyro_bias_max_variance_deg2_s2
-                                    << "), bias set to 0";
-                bias_gyr_x = 0.0;
-                bias_gyr_y = 0.0;
-                bias_gyr_z = 0.0;
-            }
-            else
-            {
-                std::nth_element(gyr_x.begin(), gyr_x.begin() + n / 2, gyr_x.end());
-                std::nth_element(gyr_y.begin(), gyr_y.begin() + n / 2, gyr_y.end());
-                std::nth_element(gyr_z.begin(), gyr_z.begin() + n / 2, gyr_z.end());
-                bias_gyr_x = gyr_x[n / 2];
-                bias_gyr_y = gyr_y[n / 2];
-                bias_gyr_z = gyr_z[n / 2];
-            }
-        }
-        else
-            log_warning(logger) << "start-up gyro bias: " << imu_data.size() << " IMU samples, startup_gyro_bias_nr_samples = "
-                                << startup_gyro_bias_nr_samples << ", bias set to 0";
-
-        log_info(logger) << "------------------";
-        log_info(logger) << "GYRO BIAS";
-        log_info(logger) << "bias_gyr_x [deg/s]: " << bias_gyr_x;
-        log_info(logger) << "bias_gyr_y [deg/s]: " << bias_gyr_y;
-        log_info(logger) << "bias_gyr_z [deg/s]: " << bias_gyr_z;
-        log_info(logger) << "------------------";
-    }
+    const Eigen::Vector3d gyro_bias = use_remove_imu_bias_from_first_stationary_scan
+        ? take_startup_gyro_bias(imu_data, startup_gyro_bias_nr_samples, startup_gyro_bias_max_variance_deg2_s2, logger)
+        : Eigen::Vector3d::Zero();
 
     for (const auto& [timestamp_pair, gyr, acc] : imu_data)
     {
         // the bias is a double, so each difference is a double, narrowed to float for the filter
-        const Eigen::Vector3f gyroscope(static_cast<float>(static_cast<float>(gyr.x() * RAD_TO_DEG) - bias_gyr_x),
-                                        static_cast<float>(static_cast<float>(gyr.y() * RAD_TO_DEG) - bias_gyr_y),
-                                        static_cast<float>(static_cast<float>(gyr.z() * RAD_TO_DEG) - bias_gyr_z));
+        const Eigen::Vector3f gyroscope(static_cast<float>(static_cast<float>(gyr.x() * RAD_TO_DEG) - gyro_bias.x()),
+                                        static_cast<float>(static_cast<float>(gyr.y() * RAD_TO_DEG) - gyro_bias.y()),
+                                        static_cast<float>(static_cast<float>(gyr.z() * RAD_TO_DEG) - gyro_bias.z()));
         // The gain stays at ahrs_gain throughout. A switch to 0 while |a| was outside 0.9-1.1 g used to be here; it never
         // took effect until the Fusion adapter fix (e41bd08), and once effective it made Livox 3's map worse (loop closure
         // corrected up to 1.48 m instead of 0.33 m, 2026-11-16), so it was removed.

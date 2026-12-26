@@ -193,6 +193,7 @@ add_library(lo_domain STATIC
   src/domain/reflectivity_response.cpp
   src/domain/settings_refusals.cpp
   src/domain/passage_rests.cpp
+  src/domain/startup_gyro_bias.cpp
   src/domain/cloud_registration.cpp
   src/domain/cloud_merge.cpp)
 target_include_directories(lo_domain PUBLIC
