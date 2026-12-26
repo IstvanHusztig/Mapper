@@ -125,8 +125,11 @@ bool OdometryPipeline::load()
     }
     {
         StepTiming timing(params, *logger_, "calculate_trajectory");
+        // with the rests' bias gone from the samples, the start-up step would only find how the hands moved, and take it
+        // from the whole walk (master review 2026-12-26)
+        const bool startup_bias = params.use_remove_imu_bias_from_first_stationary_scan && !params.gyro_bias_from_rests;
         calculate_trajectory(imu_trajectory, imu, params.fusionConventionNwu, params.fusionConventionEnu, params.fusionConventionNed,
-                             params.ahrs_gain, debug_, params.use_remove_imu_bias_from_first_stationary_scan,
+                             params.ahrs_gain, debug_, startup_bias,
                              params.startup_gyro_bias_nr_samples, params.startup_gyro_bias_max_variance_deg2_s2, *services_.orientation, *logger_);
     }
     StepTiming timing(params, *logger_, "compute_step_1");

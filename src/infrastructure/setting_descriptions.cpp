@@ -20,7 +20,7 @@ const std::map<std::string, std::string> descriptions = {
     {"fusionConventionEnu", "The IMU's axes are east, north, up. Switch on exactly one of the three conventions."},
     {"fusionConventionNed", "The IMU's axes are north, east, down. Switch on exactly one of the three conventions."},
     {"ahrs_gain", "How strongly gravity, as the accelerometer feels it, corrects the gyro's tilt. Small: the gyro is trusted more, and walking disturbs the tilt less."},
-    {"use_remove_imu_bias_from_first_stationary_scan", "Takes the gyro's offset from the first moments of the recording, when the sensor is held still."},
+    {"use_remove_imu_bias_from_first_stationary_scan", "Takes the gyro's offset from the first moments of the recording, when the sensor is held still. Not used with gyro_bias_from_rests, which takes the offset itself."},
     {"startup_gyro_bias_nr_samples", "How many IMU samples at the start that offset is taken from. The time they cover depends on the sensor's IMU rate. Set per sensor."},
     {"startup_gyro_bias_max_variance_deg2_s2", "If those samples vary more than this, or show a steady turn of more than 2 deg/s, the sensor was moving: the next calm ones within 5 s of the start are taken; if there are none, no offset is taken [deg\xC2\xB2/s\xC2\xB2]."},
     // lidar_odometry_control
