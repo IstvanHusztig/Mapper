@@ -137,3 +137,29 @@ TEST_CASE("tab book: a tab's name is its type and what it holds; the type alone 
     book.fill(run, "", "");
     CHECK(book.front().title == "Processing");
 }
+
+TEST_CASE("tab book: there is one Downloader tab: asked for again, by + or in the dropdown, it comes to the front")
+{
+    TabBook book;
+    const std::uint64_t first = book.front().id;
+    book.fill(first, "C:/data/walk", "walk");
+    CHECK_FALSE(book.has(downloader_tab_type));
+    CHECK(book.choose_type(downloader_tab_type));
+    const std::uint64_t downloader = book.add();
+    CHECK(book.has(downloader_tab_type));
+    book.bring_to_front(first);
+    book.choose_type(downloader_tab_type);
+    CHECK(book.front().id == downloader);
+    CHECK(book.add() == downloader);
+    CHECK(book.tabs().size() == 2);
+}
+
+TEST_CASE("tab book: a tab opened behind is marked new and leaves the one in front")
+{
+    TabBook book;
+    const std::uint64_t first = book.front().id;
+    const std::uint64_t behind = book.add_behind("Processing", "C:/data/cave", "cave");
+    CHECK(book.front().id == first);
+    CHECK(book.find(behind)->marked_new);
+    CHECK(book.find(behind)->title == "Processing-cave");
+}

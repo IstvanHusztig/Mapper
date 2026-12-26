@@ -6,6 +6,9 @@ add_executable(lidar_odometry_tests
   solve_snapshot_file_test.cpp
   run_reporting_test.cpp
   recording_files_test.cpp
+  remote_scans_test.cpp
+  scan_copier_test.cpp
+  scan_downloader_test.cpp
   utf8_paths_test.cpp
   disk_point_store_test.cpp
   toml_config_repository_test.cpp
@@ -153,6 +156,7 @@ add_executable(gui_panel_tests
   ${GUI}/widgets.cpp
   ${GUI}/panels/places_list.cpp
   ${GUI}/panels/merge_panels.cpp
+  ${GUI}/panels/downloader_panel.cpp
   ${GUI}/panels/run_panel.cpp
   ${GUI}/panels/stage_list.cpp
   ${GUI}/panels/tabs.cpp

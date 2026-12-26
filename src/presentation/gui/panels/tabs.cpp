@@ -20,7 +20,7 @@ void tab_type_dropdown(const Look &look, const ViewArea &area, const TabBook &ta
                 request.tab_type = type;
         ImGui::EndCombo();
     }
-    tooltip("What + opens: Processing (run a recording) or Results (look at a saved result). A tab still empty changes to it too");
+    tooltip("What + opens: Processing (run a recording), Results (look at a saved result) or Downloader (fetch scans from dLidar). A tab still empty changes to it too");
     ImGui::GetWindowDrawList()->AddLine(ImVec2(area.x, area.y + area.height - 1.0f), ImVec2(area.x + area.width, area.y + area.height - 1.0f), u32(t.border));
     ImGui::End();
 }

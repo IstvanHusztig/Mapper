@@ -63,6 +63,14 @@ struct OverviewDensity
 };
 OverviewDensity overview_density_of(const ResultViewOptions &options);
 
+// the Downloader's last login and where the scans go (change scan-downloader); never its password
+struct DownloaderSettings
+{
+    std::string host, user, destination;
+    std::string known_keys; // of the dLidars connected to before (downloader_tab.h)
+    bool operator==(const DownloaderSettings &) const = default;
+};
+
 struct AppSettings
 {
     ViewOptions view;
@@ -74,6 +82,7 @@ struct AppSettings
     float log_height = 170.0f; // at a screen's scale of 1
     // the window's log as a file (the user, 2026-12-17), UTF-8; empty: gui_log.txt beside the app settings
     std::string log_file;
+    DownloaderSettings downloader;
 
     bool operator==(const AppSettings &) const = default;
 };
