@@ -49,7 +49,7 @@
 <p><b>Takes</b> (from the orchestrator's <code>OdometryPipeline::post_process</code>, only with <code>[passage_fit] use_passage_fit</code>)</p>
 <ul>
 <li>The windows as the loop closure left them, the recording's points, the IMU, and <code>PassageStageOptions</code>. These include <code>protected_ranges</code>, the portions the loop closure listed (<code>loop_closure_skip_blind_edges</code>, back-end).</li>
-<li>The gyro bias from the rests is already taken off the gyro at load (<code>gyro_bias_from_rests</code>, <code>passage_rests</code>: inertial).</li>
+<li>The gyro bias from the rests is already taken off the gyro at load (<code>gyro_bias_from_rests</code>, <code>passage_rests</code>: inertial). Since the fix of 2026-12-26 (branch <code>fix/2026-12-26-rests-bias-once</code>) the start-up bias is no longer taken on top of it. The settings hash did not change: an odometry snapshot made before the fix with the rests on is still accepted by <code>--from-snapshot</code>, although its windows had a bias removed twice, and <code>--replay-from</code> of an older record made so is not expected to come out bit for bit.</li>
 </ul>
 <p><b>Gives</b></p>
 <ul>

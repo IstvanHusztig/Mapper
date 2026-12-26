@@ -17,6 +17,10 @@ laid on each other; a portion that cannot be shown to fit is not published.
 - The windows as the loop closure left them, the recording's points, the IMU, and `PassageStageOptions`. These include
   `protected_ranges`, the portions the loop closure listed (`loop_closure_skip_blind_edges`, back-end).
 - The gyro bias from the rests is already taken off the gyro at load (`gyro_bias_from_rests`, `passage_rests`: inertial).
+  Since the fix of 2026-12-26 (branch `fix/2026-12-26-rests-bias-once`) the start-up bias is no longer taken on top of
+  it. The settings hash did not change: an odometry snapshot made before the fix with the rests on is still accepted by
+  `--from-snapshot`, although its windows had a bias removed twice, and `--replay-from` of an older record made so is
+  not expected to come out bit for bit.
 
 **Gives**
 - The trajectory. The stations' placement of the stretches of portions that are to be fitted becomes the stage's base,

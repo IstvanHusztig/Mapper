@@ -46,7 +46,8 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
    summed variance is at most `startup_gyro_bias_max_variance_deg2_s2` and that median is at most 2 deg/s on every
    axis (`startup_gyro_bias_max_deg_s`, not a setting); else of the first calm stretch of as many
    samples, taken back to back, that ends within 5 s of the first sample (`startup_gyro_bias_search_s`, not a
-   setting; an info line); none calm, or no more samples than the stretch: 0 (a warning). Computed in double. The gain is `ahrs_gain` throughout, after Fusion's own
+   setting; an info line); none calm, or no more samples than the stretch: 0 (a warning). Computed in double. With `gyro_bias_from_rests` on,
+   `OdometryPipeline::load` skips this step: the rests' bias is already off the samples. The gain is `ahrs_gain` throughout, after Fusion's own
    3 s ramp from 10 (`FusionAhrs.c:22–27, 94–120`). The adapter (`FusionOrientationEstimator::update`) calls
    `FusionAhrsUpdate` with a zero magnetometer, so no heading reset during the ramp (D1). First step dt = 1/200 s,
    a dt ≤ 0 becomes 0.002 s; a repeated timestamp overwrites the map entry.
@@ -134,6 +135,11 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
   variance; one below 2 deg/s on every axis also passes the size limit and its median is taken as the bias (error at
   most 2 deg/s per axis; the gyro bias estimate during the walk can correct it). A sensor whose real bias is above
   2 deg/s on an axis starts with bias 0 and a warning, and the estimate during the walk has to find it.
+
+- **The start-up bias was removed on top of the rests' bias** (master review 2026-12-26, fixed on branch
+  `fix/2026-12-26-rests-bias-once`). With `gyro_bias_from_rests` on (of the settings files only
+  `settings/livox-vertical-passages.toml`), the start-up step took a second bias from samples whose right value was by
+  then 0, so it removed the hands' movement, about 0.04 deg/s on recording 9. The effect on a map is not measured.
 
 - **The L2 lever arm has the wrong sign** (found 2026-12-11, recorded as a weakness by the user's decision 2026-12-21, not
   fixed). `load_data` adds `lidar_imu_lever_arm_*` to every point, so the setting must be the negative of the IMU's
