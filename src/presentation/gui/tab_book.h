@@ -13,6 +13,8 @@
 // the tab types in the dropdown's order; the first is the window's first tab's. A type is one row: one more (Download) is one more
 // name here and one more panel in the window, nothing else.
 std::vector<std::string> default_tab_types();
+// one dLidar at a time (change scan-downloader): of this type there is one tab; asked for again, it comes to the front
+inline const std::string downloader_tab_type = "Downloader";
 
 struct Tab
 {
@@ -37,6 +39,8 @@ public:
     // the tab that was in front before the one in front now (none: nullopt)
     std::optional<std::uint64_t> before() const;
     const Tab *find(std::uint64_t id) const;
+    // a tab of this type is there
+    bool has(const std::string &type) const;
     // a tab of this type holding this key (a result's folder): it is not opened twice
     const Tab *find(const std::string &type, const std::string &key) const;
     // the same by the folder itself, however its path is written
@@ -61,6 +65,8 @@ public:
     // A finished run's result, from the tab that ran it (design D38): its own tab of the given type next to the run's,
     // marked new unless it is in front; a tab holding it already is used instead. The result's tab number.
     std::uint64_t add_result_of(std::uint64_t run_tab, const std::string &type, const std::string &key, const std::string &name);
+    // a tab that holds this already, marked new; the one in front stays (a scan the Downloader has copied)
+    std::uint64_t add_behind(const std::string &type, const std::string &key, const std::string &name);
     // that result can be looked at now: in front if the run's tab still is (the user was watching the run). True then
     bool result_ready(std::uint64_t run_tab, std::uint64_t result_tab);
 
@@ -68,6 +74,8 @@ private:
     std::size_t index_of(std::uint64_t id) const; // tabs_.size() if not there
     void make_front(std::uint64_t id);
 
+    // the Downloader's tab, if the chosen type is that and it is there; nullptr
+    const Tab *only_one() const;
     std::uint64_t insert(const Tab &tab, std::size_t at); // a new tab with the next number at this place
     std::vector<std::string> types_;
     std::string chosen_type_;

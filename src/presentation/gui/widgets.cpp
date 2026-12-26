@@ -330,19 +330,32 @@ bool icon_only_button(const Theme &t, const char *id, Icon icon, bool danger)
     return pressed;
 }
 
-bool text_field(const char *id, std::string &text)
+namespace
 {
-    const auto resize = [](ImGuiInputTextCallbackData *data) {
-        if (data->EventFlag == ImGuiInputTextFlags_CallbackResize)
-        {
-            auto *string = static_cast<std::string *>(data->UserData);
-            string->resize(static_cast<std::size_t>(data->BufTextLen));
-            data->Buf = string->data();
-        }
-        return 0;
-    };
-    ImGui::SetNextItemWidth(-FLT_MIN);
-    return ImGui::InputText(id, text.data(), text.capacity() + 1, ImGuiInputTextFlags_CallbackResize, resize, &text);
+    bool one_line_field(const char *id, std::string &text, float width, ImGuiInputTextFlags flags)
+    {
+        const auto resize = [](ImGuiInputTextCallbackData *data) {
+            if (data->EventFlag == ImGuiInputTextFlags_CallbackResize)
+            {
+                auto *string = static_cast<std::string *>(data->UserData);
+                string->resize(static_cast<std::size_t>(data->BufTextLen));
+                data->Buf = string->data();
+            }
+            return 0;
+        };
+        ImGui::SetNextItemWidth(width > 0.0f ? width : -FLT_MIN);
+        return ImGui::InputText(id, text.data(), text.capacity() + 1, flags | ImGuiInputTextFlags_CallbackResize, resize, &text);
+    }
+}
+
+bool text_field(const char *id, std::string &text, float width)
+{
+    return one_line_field(id, text, width, 0);
+}
+
+bool password_field(const char *id, std::string &text, float width)
+{
+    return one_line_field(id, text, width, ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue);
 }
 
 bool text_field_multiline(const char *id, std::string &text, ImVec2 size)

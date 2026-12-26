@@ -18,6 +18,8 @@
 #include "overview_thinning.h"
 #include "frame_schedule.h"
 #include "gui_view_model.h"
+#include "download_follower.h"
+#include "downloader_tab.h"
 #include "merge_follower.h"
 #include "panels/log_panel.h"
 #include "panels/panels.h"
@@ -112,6 +114,7 @@ namespace
         // ---- the tabs (design D38) ----
         bool results_in_front() const { return tabs_.front().type == results_type; }
         bool processing_in_front() const { return tabs_.front().type == processing_type; }
+        bool downloader_in_front() const { return tabs_.front().type == downloader_tab_type; }
         bool preview_in_front() const { return tabs_.front().type == MergeFollower::preview_type; }
         // ---- merging two results (merge-two-clouds) ----
         void draw_merge(const Look &look, const ViewArea &view, Request &request);
@@ -201,6 +204,7 @@ namespace
         void load_parameters_file();
         void pick_recording();
         void pick_saved_result();
+        void pick_destination(); // of the scans the Downloader copies
         void ask_export(const PlaceRequest &request); // its save dialog opens after the frame
         void save_exported_place();
         void start_run();
@@ -244,6 +248,11 @@ namespace
         RunView run_view_;
         RunFollower run_follower_{view_model_, run_view_, tabs_, results_type};
         MergeFollower merge_{view_model_, run_view_, tabs_, results_type};
+        DownloadFollower download_follower_{view_model_, run_follower_, tabs_, processing_type};
+        DownloaderTab downloads_{view_model_.downloader(), settings_.downloader, [this] {
+            run_changed_ = true;
+            glfwPostEmptyEvent();
+        }};
         MergeChoice merge_choice_;
         bool merge_open_ = false; // the dialog
         ViewArea merge_area_;     // where it is; empty when closed
@@ -278,7 +287,7 @@ namespace
         TbbExecutor placing_threads_;                   // the crosshair's points sorted on all cores
         int frames_drawn_ = 0;
         bool busy_ = false; // a frame is being drawn or a file dialog is open
-        enum class Dialog { None, Parameters, Recording, SavedResult, ExportPlace } dialog_ = Dialog::None;
+        enum class Dialog { None, Parameters, Recording, SavedResult, ExportPlace, Destination } dialog_ = Dialog::None;
     };
 
     App::App(GuiViewModel &view_model, GLFWwindow *window, std::atomic<bool> &run_changed, const fs::path &settings_file)
@@ -439,6 +448,7 @@ namespace
         follow_tabs();
         follow_closing();
         follow_merge(layout.view);
+        downloads_.update(tabs_.has(downloader_tab_type), downloader_in_front());
         draw_panels(look, layout, request);
         const Eigen::Matrix4f map_to_clip = camera_.projection(layout.view.width, layout.view.height) * camera_.view();
         choose_spacing(map_to_clip); // before the crosshair, which waits for a full frame
@@ -501,7 +511,7 @@ namespace
         FrameLayout l;
         l.width = static_cast<float>(width);
         l.height = static_cast<float>(height);
-        l.panel = run_panel_open_ || preview_in_front() ? std::min(px(320.0f), l.width * 0.6f) : 0.0f;
+        l.panel = (run_panel_open_ && !downloader_in_front()) || preview_in_front() ? std::min(px(320.0f), l.width * 0.6f) : 0.0f;
         l.tools = px(54.0f);
         l.tabs = px(32.0f);
         l.type = std::min(px(170.0f), l.width * 0.3f);
@@ -531,6 +541,8 @@ namespace
             result_panel(look, area, view_model_, places_session, places, settings_.result_view, request);
         else if (run_panel_open_ && processing_in_front())
             run_panel(look, area, view_model_, settings_.shortcuts, request);
+        else if (downloader_in_front())
+            downloader_panel(look, layout.view, downloads_.form(), downloads_.view(), request);
         else if (preview_in_front()) // also with the panels closed: it holds Save
             merge_preview_panel(look, area, view_model_.merger().state(), merge_.names(), request);
         apply_marks(request.places);
@@ -788,6 +800,8 @@ namespace
         const std::optional<NodeFacts> picked = picked_node_card(look, layout.view, map_to_clip);
         placing_crosshair(look, layout.view, map_to_clip, placing_);
         status_bar(look, {0.0f, layout.height - layout.status, layout.width, layout.status}, view_model_, scene.points(), picked ? &*picked : nullptr);
+        if (downloader_in_front()) // its panel lies over the view
+            return;
         draw_legends(look, layout.view);
         if (options_.view_cube)
         {
@@ -885,6 +899,7 @@ namespace
             open_result();
         act_on_tabs(request);
         act_on_merge(request);
+        downloads_.act(request.downloads);
         if (request.toggle_run_panel)
             run_panel_open_ = !run_panel_open_;
         if (request.toggle_log)
@@ -900,6 +915,8 @@ namespace
     // Results tab always (a result asked for during a run is read after it)
     void App::choose_dialog(const Request &request)
     {
+        if (request.downloads.pick_destination)
+            dialog_ = Dialog::Destination;
         const bool load_recording = view_input_.take(Action::LoadRecording) || request.load_recording; // taken in any case
         if (results_in_front())
         {
@@ -1218,6 +1235,8 @@ namespace
             pick_saved_result();
         else if (dialog_ == Dialog::ExportPlace)
             save_exported_place();
+        else if (dialog_ == Dialog::Destination)
+            pick_destination();
         else
             pick_recording();
         dialog_ = Dialog::None;
@@ -1259,6 +1278,13 @@ namespace
         }
         marks().leave(run_view_.result_session(), view_model_.result()); // a save still pending gets its last try (master review of 8a6793d2)
         view_model_.results().ask(tab, folder);
+    }
+
+    void App::pick_destination()
+    {
+        const std::string folder = mandeye::fd::SelectFolder("Copy the scans from dLidar into");
+        if (!folder.empty())
+            downloads_.form().destination = folder;
     }
 
     void App::ask_export(const PlaceRequest &request)
@@ -1417,7 +1443,8 @@ namespace
                 continue;
             const bool processing = tab.type == processing_type;
             tabs_.set_busy(tab.id, processing && run_follower_.run_to_take() && view_model_.run_tab() == tab.id);
-            const std::string holds = processing ? view_model_.recording_of(tab.id) : view_model_.results().folder(tab.id);
+            const bool downloads = tab.type == downloader_tab_type;
+            const std::string holds = downloads ? downloads_.holds() : processing ? view_model_.recording_of(tab.id) : view_model_.results().folder(tab.id);
             if (tab.key != holds)
                 tabs_.fill(tab.id, holds, short_name(holds));
         }
@@ -1471,6 +1498,8 @@ namespace
     bool App::follow_runs(bool visible)
     {
         const std::uint64_t from = tabs_.front().id;
+        if (download_follower_.update())
+            show_front_tab();
         const bool more = run_follower_.update(visible);
         switch_from(from);
         return more;
@@ -1557,6 +1586,7 @@ int run_gui()
     glfwDestroyWindow(window);
     view_model.exporter().close();
     view_model.merger().close();
+    view_model.downloader().close();
     view_model.clear_point_store();
     std::exit(0);
 }

@@ -18,6 +18,7 @@
 #include "run_folder.h"
 #include "run_log_file.h"
 #include "run_queue.h"
+#include "scan_downloader.h"
 
 #include <atomic>
 #include <chrono>
@@ -37,7 +38,7 @@ class GuiViewModel
 {
 public:
     // run_changed is called, on the run's worker thread or the caller's, whenever there is something new to show
-    explicit GuiViewModel(std::function<void()> run_changed = [] {});
+    explicit GuiViewModel(std::function<void()> run_changed = [] {}, ScanDownloader::Services dlidar = dlidar_services());
     ~GuiViewModel();
     GuiViewModel(const GuiViewModel &) = delete;
     GuiViewModel &operator=(const GuiViewModel &) = delete;
@@ -156,6 +157,8 @@ public:
     PlaceExporter &exporter() { return exporter_; }
     // merges two results; held while a run goes
     CloudMerger &merger() { return merger_; }
+    // fetches scans from a dLidar; held while a run goes
+    ScanDownloader &downloader() { return downloader_; }
 
 private:
     // the messages: to the console and the log panel, and the last error kept, to say why a recording couldn't be loaded
@@ -182,6 +185,9 @@ private:
         std::string last_error_;
     };
 
+    // what reads or writes beside the runs stops, or goes on
+    void hold_others();
+    void release_others();
     void process();
     // what run_and_save leaves for the run's end
     struct SavedRun
@@ -245,4 +251,5 @@ private:
     OpenedResults results_{log_, run_changed_, [this] { return !may_read(); }};
     PlaceExporter exporter_{log_, run_changed_};
     CloudMerger merger_{log_, run_changed_};
+    ScanDownloader downloader_;
 };

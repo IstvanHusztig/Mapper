@@ -14,6 +14,39 @@
 
 <div class="note" id="sensors"><b>Supported sensors</b>Any LiDAR with an IMU whose recorder writes <code>lidar*.laz</code> and <code>imu*.csv</code> as above: timestamps in ns, gyro in rad/s, acceleration in g, both streams on the same clock, and points and IMU in one Z-up NWU frame (x forward, y left, z up). Settings files for two sensors are shipped: <code>settings/l2-vertical.toml</code> (Unitree L2, vertical handheld mount, tuned) and <code>settings/livox-vertical.toml</code> (Livox Mid-360S, vertical handheld mount, provisional). Their hardware sheets are <code>settings/l2-hardware-specs.md</code> and <code>settings/livox-mid360s-hardware-specs.md</code>. <code>threshold_nr_poses</code> (the <a href="terms.html#t-window">window</a> length) and <code>handoff_tail_nodes</code> are counted in IMU samples, so they are set for the sensor's IMU rate: 360 and 30 at about 900 Hz, 180 and 15 at 500 Hz (the Mid-360S).</div>
 
+<h2 id="downloader">Get scans from dLidar</h2>
+<p>The <b>Downloader</b> tab copies scans from dLidar, the scanner, to this PC over the network. It can process them right after. dMapper only reads on dLidar: nothing there is changed or deleted.</p>
+
+<h3 id="downloader-connect">Connect</h3>
+<ol>
+<li>In the upper left corner, choose <b>Downloader</b> and click <b>+</b>. There is one Downloader tab at most.</li>
+<li>Under <b>Found in this network</b>, click your dLidar. If its password is stored, dMapper connects at once. If not, its host name is filled in.</li>
+<li>If your dLidar is not in the list, type its host name or IP address. An older dLidar does not announce itself: type its name.</li>
+<li>The first time, type the user name and the password. Click <b>Connect</b> or press Enter.</li>
+</ol>
+<ul>
+<li>The password is kept only in Windows' password store. Next time you can leave the field empty. <b>Forget</b>, beside <b>Connect</b>, removes it.</li>
+<li>If dLidar shows another key than before, no password is sent. It is another dLidar, or its card was written anew. Click <b>It is my dLidar, connect</b> only if you know why. Otherwise click <b>Cancel</b>.</li>
+<li>If a dLidar in the list needs a newer dMapper, a message says so. Update dMapper. A click on it does not connect.</li>
+</ul>
+
+<h3 id="downloader-copy">Copy and process</h3>
+<ol>
+<li>Tick <b>Download</b> for each scan to copy. The newest scan is first.</li>
+<li>Tick <b>Process</b> for each scan that dMapper should also process. This ticks <b>Download</b> too and locks it.</li>
+<li>At <b>Destination</b>, under the table, type a folder or pick one with the folder button.</li>
+<li>Click <b>Start</b>.</li>
+</ol>
+<ul>
+<li>A grey scan cannot be ticked, for example because it is not finished. Point at its name to see why. A scan marked <b>on this PC</b> is not copied again.</li>
+<li>Each scan gets a folder of its own in the destination, with the point cloud, the IMU file and the timing file. Nothing is overwritten: another scan of the same name gets a number behind its name.</li>
+<li>A folder ending in <code>.part</code> is not complete yet.</li>
+<li>Copying waits while dLidar records or saves a scan, and while a scan is processed on this PC. It then goes on by itself.</li>
+<li><b>Stop</b> ends the copying, and nothing is processed. What is copied stays, and the next <b>Start</b> goes on with it. The same after a lost connection. An old scan without a timing file starts again from the beginning.</li>
+<li>Closing the Downloader tab ends the connection and the copying.</li>
+</ul>
+<p>When <b>all</b> chosen downloads have ended, each scan ticked for processing gets a <b>Processing</b> tab of its own, with the default settings. They are processed one after the other, in the order of the table. A scan that could not be copied is named in the table, and the others go on.</p>
+
 <h2 id="processing">Process your recording</h2>
 <ol>
 <li>Start <code>dMapper.exe</code>. It needs OpenGL 3.3 or later. A <b>Processing</b> tab is in front.</li>

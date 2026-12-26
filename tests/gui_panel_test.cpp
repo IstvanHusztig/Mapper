@@ -203,11 +203,11 @@ TEST_CASE("panels: a Processing tab's and a Results tab's left panel are drawn, 
 namespace
 {
     // clicks all over an area until a click asks for something wanted; false: none does
-    bool click_for(PanelStage &stage, const ViewArea &area, const std::function<void(const Look &, Request &)> &draw, const std::function<bool(const Request &)> &wanted)
+    bool click_for(PanelStage &stage, const ViewArea &area, const std::function<void(const Look &, Request &)> &draw, const std::function<bool(const Request &)> &wanted, float step = 40.0f)
     {
         ImGuiIO &io = ImGui::GetIO();
         for (float y = area.y + 6.0f; y < area.y + area.height; y += 12.0f)
-            for (float x = area.x + 20.0f; x < area.x + area.width; x += 40.0f)
+            for (float x = area.x + 20.0f; x < area.x + area.width; x += step)
             {
                 io.AddMousePosEvent(x, y);
                 bool asked = wanted(stage.frame(draw)) || wanted(stage.frame(draw));
@@ -403,4 +403,102 @@ TEST_CASE("merge preview: Save, Discard and a pair to look at are asked for by t
     state.step = MergeState::Step::Saving;
     CHECK_FALSE(clicked([](const Request &r) { return r.save_merge; }));
     CHECK(clicked([](const Request &r) { return r.discard_merge; }));
+}
+
+namespace
+{
+    DownloaderView connected_view()
+    {
+        DownloaderView view;
+        view.state.link = DownloaderState::Link::Connected;
+        view.state.host = "dlidar.local";
+        view.state.destination = "C:/scans";
+        for (const char *name : {"cave", "forest", "unfinished"})
+        {
+            DownloadRow row;
+            row.scan.name = name;
+            row.scan.files = {{"lidar0001.laz", 5000000}};
+            view.state.rows.push_back(row);
+        }
+        view.state.rows[2].scan.problem = "It was interrupted";
+        return view;
+    }
+}
+
+TEST_CASE("downloader panel: the ticks, Start, the folder button and Disconnect ask for what they say; an unfinished scan can't be ticked")
+{
+    PanelStage stage;
+    DownloaderForm form;
+    DownloaderView view = connected_view();
+    const ViewArea area{0.0f, 0.0f, 900.0f, 420.0f};
+    const auto draw = [&](const Look &look, Request &r) { downloader_panel(look, area, form, view, r); };
+    const auto asked = [&](const std::function<bool(const DownloadRequest &)> &wanted) {
+        return click_for(stage, area, draw, [&](const Request &r) { return wanted(r.downloads); }, 15.0f);
+    };
+    for (const std::size_t row : {std::size_t(0), std::size_t(1)})
+    {
+        CHECK(asked([&](const DownloadRequest &d) { return d.download && d.download->row == row && d.download->on; }));
+        CHECK(asked([&](const DownloadRequest &d) { return d.process && d.process->row == row && d.process->on; }));
+    }
+    CHECK_FALSE(asked([](const DownloadRequest &d) { return (d.download && d.download->row == 2) || (d.process && d.process->row == 2); }));
+    CHECK_FALSE(asked([](const DownloadRequest &d) { return d.start; })); // nothing ticked
+    view.state.rows[0].download = view.state.rows[0].process = true;
+    CHECK(asked([](const DownloadRequest &d) { return d.start; }));
+    CHECK_FALSE(asked([](const DownloadRequest &d) { return d.download && d.download->row == 0; })); // locked by Process
+    CHECK(asked([](const DownloadRequest &d) { return d.pick_destination; }));
+    CHECK(asked([](const DownloadRequest &d) { return d.disconnect; }));
+    CHECK(asked([](const DownloadRequest &d) { return d.list_again; }));
+}
+
+TEST_CASE("downloader panel: while the scans are copied only Stop can be pressed")
+{
+    PanelStage stage;
+    DownloaderForm form;
+    DownloaderView view = connected_view();
+    view.state.rows[0].download = true;
+    view.state.copying = DownloaderState::Copying::Goes;
+    view.state.scan = "cave";
+    view.state.number = view.state.of = 1;
+    view.state.bytes = 1000000;
+    view.state.all = 5000000;
+    view.state.bytes_per_s = 2e6;
+    const ViewArea area{0.0f, 0.0f, 900.0f, 420.0f};
+    const auto draw = [&](const Look &look, Request &r) { downloader_panel(look, area, form, view, r); };
+    CHECK(click_for(stage, area, draw, [](const Request &r) { return r.downloads.stop; }));
+    CHECK_FALSE(click_for(stage, area, draw, [](const Request &r) {
+        const DownloadRequest &d = r.downloads;
+        return d.start || d.download || d.process || d.disconnect || d.list_again || d.pick_destination;
+    }));
+}
+
+TEST_CASE("downloader panel: the login asks to connect once host, user and password are there; another key has to be accepted")
+{
+    PanelStage stage;
+    DownloaderForm form;
+    DownloaderView view;
+    view.found = {{"Station one", "one.local", "PointCloudDump"}};
+    const ViewArea area{0.0f, 0.0f, 1000.0f, 420.0f};
+    const auto draw = [&](const Look &look, Request &r) { downloader_panel(look, area, form, view, r); };
+    const auto connect = [](const Request &r) { return r.downloads.connect; };
+    CHECK_FALSE(click_for(stage, area, draw, connect));
+    CHECK(click_for(stage, area, draw, [](const Request &r) { return r.downloads.pick && r.downloads.pick->host == "one.local"; }));
+    form.host = "one.local";
+    form.user = "pi";
+    form.password = "secret";
+    CHECK(click_for(stage, area, draw, connect));
+    form.password.clear();
+    CHECK_FALSE(click_for(stage, area, draw, connect));
+    view.password_stored = true;
+    CHECK(click_for(stage, area, draw, connect));
+    CHECK(click_for(stage, area, draw, [](const Request &r) { return r.downloads.forget_password; }));
+    view.state.link = DownloaderState::Link::Lost; // a copy that connects again by itself
+    view.state.copying = DownloaderState::Copying::Goes;
+    CHECK_FALSE(click_for(stage, area, draw, [](const Request &r) { return r.downloads.connect || r.downloads.pick || r.downloads.forget_password; }));
+    view.state.copying = DownloaderState::Copying::No;
+
+    view.state.link = DownloaderState::Link::OtherKey;
+    view.state.host = "one.local";
+    view.state.key = {"ecdsa-sha2-nistp256", "SHA256:x"};
+    CHECK_FALSE(click_for(stage, area, draw, connect));
+    CHECK(click_for(stage, area, draw, [](const Request &r) { return r.downloads.accept_key; }));
 }

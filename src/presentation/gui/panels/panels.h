@@ -3,6 +3,7 @@
 // The window's parts (presentation layer): each function draws one, within an ImGui frame, from the view-model and the
 // view's options, and returns what the user asked for. The places come from layout.h.
 
+#include "downloader_tab.h"
 #include "gui_view_model.h"
 #include "merge_choice.h"
 #include "node_facts.h"
@@ -62,6 +63,7 @@ struct Request
     bool merge_dialog = false;          // the Point cloud menu's Merge cloud...
     std::optional<MergeStart> merge;
     bool save_merge = false, discard_merge = false;
+    DownloadRequest downloads; // the Downloader's tab (scan-downloader)
     std::optional<Eigen::Vector3f> look_at; // a place in the view, moved there
 };
 
@@ -82,6 +84,8 @@ void tab_closing_box(const Look &look, const ViewArea &view, const TabClosing &c
 ViewArea merge_dialog(const Look &look, bool &open, MergeChoice &choice, const std::vector<MergeCloud> &clouds, const MergeState &state, Request &request);
 // the left panel of the preview's tab: the clouds with their colours, what the fit found, Save and Discard
 void merge_preview_panel(const Look &look, const ViewArea &area, const MergeState &state, const std::array<std::string, 2> &names, Request &request);
+// the Downloader's tab, in the view's place: the login, the scans, the destination, the progress
+void downloader_panel(const Look &look, const ViewArea &area, DownloaderForm &form, const DownloaderView &view, Request &request);
 // within the result panel: the places to check of the shown result, each in a box that opens and closes
 void places_list(const Look &look, Session &shown, const PlacesView &places, PlaceRequest &request);
 // the map's menu of marks on a right-clicked node (open: ImGui::OpenPopup(marks_menu_id)); what the user chose

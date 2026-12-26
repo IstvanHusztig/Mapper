@@ -721,6 +721,12 @@ python tools/term_probes.py &lt;query&gt; [query arguments] &lt;input&gt;... [--
 <tr><td>velocity chi2, all windows</td><td><code>velocity_chi2</code> finite</td><td>coverage, median, p95, largest</td></tr>
 <tr><td>velocity chi2, weak windows</td><td>the same and <code>information_ratio &lt; 0.45</code></td><td>the verdict's weak windows; 0.45 selects, it is not a limit</td></tr>
 </table></div>
+<h2 id="dlidar_check-the-connection-to-a-dlidar-without-the-window">dlidar_check: the connection to a dLidar without the window</h2>
+<p>A C++ program (<code>tools/dlidar_check/dlidar_check.cpp</code>, CMake target <code>dlidar_check</code>), to try the Downloader's connection (change <code>scan-downloader</code>) and to measure its speed. It saves nothing and writes nothing on dLidar.</p>
+<ul>
+<li><code>dlidar_check &lt;host&gt;</code>: who answers and the encryption agreed on; nothing is logged in.</li>
+<li><code>dlidar_check &lt;host&gt; &lt;user&gt;</code>: asks for the password in the console (hidden, not stored; it is never given on the command line), lists the scans and reads parts of the largest point cloud in several ways, about a minute, to measure the speed and how busy the processor is with it.</li>
+</ul>
 <h2 id="build_guidepy">build_guide.py</h2>
 <p>Builds the guide, a static website opened by a double click on <code>docs/index.html</code>, with its search index (<code>docs/guide/search-index.js</code>). Standard library only. What is edited and what is made of it is in the head of the file: chapters <code>docs/guide/body/&lt;chapter&gt;.html</code>, pages of their own <code>docs/guide/body/pages/&lt;name&gt;.html</code>, the <code>.md</code> pages (converted by <code>docs_markdown.py</code>, which reads the Markdown the pages use, not all of it), diagrams, and the map <code>docs/README.md</code> (chapter, page, what it is for). The search index is made by <code>docs_search.py</code>: every page cut into sections at its headings. Never edit a made file.</p>
 <p>python tools/build_guide.py            write the pages and the search index python tools/build_guide.py --check    exit 1 if a file is stale, a link leads nowhere or a page has no chapter</p>

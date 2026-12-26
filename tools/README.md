@@ -1411,6 +1411,13 @@ python tools/honesty_report.py <window_features.csv> [<window_features.csv> ...]
 | velocity chi2, all windows | `velocity_chi2` finite | coverage, median, p95, largest |
 | velocity chi2, weak windows | the same and `information_ratio < 0.45` | the verdict's weak windows; 0.45 selects, it is not a limit |
 
+## dlidar_check: the connection to a dLidar without the window
+
+A C++ program (`tools/dlidar_check/dlidar_check.cpp`, CMake target `dlidar_check`), to try the Downloader's connection (change `scan-downloader`) and to measure its speed. It saves nothing and writes nothing on dLidar.
+
+- `dlidar_check <host>`: who answers and the encryption agreed on; nothing is logged in.
+- `dlidar_check <host> <user>`: asks for the password in the console (hidden, not stored; it is never given on the command line), lists the scans and reads parts of the largest point cloud in several ways, about a minute, to measure the speed and how busy the processor is with it.
+
 ## build_guide.py
 
 Builds the guide, a static website opened by a double click on `docs/index.html`, with its search index (`docs/guide/search-index.js`). Standard library only. What is edited and what is made of it is in the head of the file: chapters `docs/guide/body/<chapter>.html`, pages of their own `docs/guide/body/pages/<name>.html`, the `.md` pages (converted by `docs_markdown.py`, which reads the Markdown the pages use, not all of it), diagrams, and the map `docs/README.md` (chapter, page, what it is for). The search index is made by `docs_search.py`: every page cut into sections at its headings. Never edit a made file.

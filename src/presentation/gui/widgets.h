@@ -75,8 +75,10 @@ void progress_bar(float share, const char *text);
 bool text_field_multiline(const char *id, std::string &text, ImVec2 size);
 // a frameless square button with an icon only, the height of a text field; danger: red when hovered
 bool icon_only_button(const Theme &theme, const char *id, Icon icon, bool danger = false);
-// a text field of one line over the whole width, editing a std::string
-bool text_field(const char *id, std::string &text);
+// a text field of one line, over the whole width unless one is given, editing a std::string
+bool text_field(const char *id, std::string &text, float width = 0.0f);
+// the same with its letters hidden; true when Enter was pressed in it
+bool password_field(const char *id, std::string &text, float width);
 // a button with an icon before its label; primary: larger, and filled unless it is disabled
 bool icon_button(const Theme &theme, const char *label, Icon icon, float width, bool primary = false, bool enabled = true);
 // a button that shows whether something is on

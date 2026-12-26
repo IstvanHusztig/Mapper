@@ -8,7 +8,7 @@
 
 std::vector<std::string> default_tab_types()
 {
-    return {"Processing", "Results"};
+    return {"Processing", "Results", downloader_tab_type};
 }
 
 TabBook::TabBook(std::vector<std::string> types) : types_(std::move(types))
@@ -41,6 +41,11 @@ const Tab *TabBook::find(std::uint64_t id) const
 {
     const std::size_t i = index_of(id);
     return i < tabs_.size() ? &tabs_[i] : nullptr;
+}
+
+bool TabBook::has(const std::string &type) const
+{
+    return std::any_of(tabs_.begin(), tabs_.end(), [&](const Tab &t) { return t.type == type; });
 }
 
 const Tab *TabBook::find(const std::string &type, const std::string &key) const
@@ -79,8 +84,19 @@ std::uint64_t TabBook::insert(const Tab &tab, std::size_t at)
     return t.id;
 }
 
+const Tab *TabBook::only_one() const
+{
+    const auto it = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab &t) { return t.type == downloader_tab_type; });
+    return chosen_type_ == downloader_tab_type && it != tabs_.end() ? &*it : nullptr;
+}
+
 std::uint64_t TabBook::add()
 {
+    if (const Tab *there = only_one())
+    {
+        make_front(there->id);
+        return front_;
+    }
     Tab tab;
     tab.type = chosen_type_;
     tab.title = tab.type;
@@ -102,6 +118,11 @@ bool TabBook::choose_type(const std::string &type)
     if (std::find(types_.begin(), types_.end(), type) == types_.end())
         return false;
     chosen_type_ = type;
+    if (const Tab *there = only_one())
+    {
+        make_front(there->id);
+        return true;
+    }
     if (Tab &tab = tabs_[index_of(front_)]; tab.empty())
     {
         tab.type = type;
@@ -172,6 +193,16 @@ std::uint64_t TabBook::add_result_of(std::uint64_t run_tab, const std::string &t
     if (id != front_) // the user is looking at it already: nothing to mark
         tabs_[index_of(id)].marked_new = true;
     return id;
+}
+
+std::uint64_t TabBook::add_behind(const std::string &type, const std::string &key, const std::string &name)
+{
+    Tab tab;
+    tab.type = type;
+    tab.key = key;
+    tab.title = title_of(tab, name);
+    tab.marked_new = true;
+    return insert(tab, tabs_.size());
 }
 
 bool TabBook::result_ready(std::uint64_t run_tab, std::uint64_t result_tab)

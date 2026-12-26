@@ -75,7 +75,8 @@ namespace
     }
 }
 
-GuiViewModel::GuiViewModel(std::function<void()> run_changed) : run_changed_(std::move(run_changed))
+GuiViewModel::GuiViewModel(std::function<void()> run_changed, ScanDownloader::Services dlidar)
+    : run_changed_(std::move(run_changed)), downloader_(std::move(dlidar), log_, run_changed_)
 {
     setups_[0] = std::make_unique<ProcessingSetup>();
 }
@@ -316,12 +317,26 @@ bool GuiViewModel::start_waiting_run()
     return true;
 }
 
-void GuiViewModel::begin_run(std::uint64_t tab)
+void GuiViewModel::hold_others()
 {
-    // nothing is read for a result while a run goes; the results shown stay, in their own tabs (design D38)
     results_.hold();
     exporter_.hold();
     merger_.hold();
+    downloader_.hold();
+}
+
+void GuiViewModel::release_others()
+{
+    results_.release();
+    exporter_.release();
+    merger_.release();
+    downloader_.release();
+}
+
+void GuiViewModel::begin_run(std::uint64_t tab)
+{
+    // nothing is read for a result while a run goes; the results shown stay, in their own tabs (design D38)
+    hold_others();
     // the last run's thread has nothing left to do
     wait_for_run();
     run_tab_ = tab;
@@ -353,9 +368,7 @@ bool GuiViewModel::open_next_result()
     results_.let_go_closed();
     if (results_held())
         return false;
-    results_.release();
-    exporter_.release();
-    merger_.release();
+    release_others();
     return results_.open_next();
 }
 
@@ -364,9 +377,7 @@ void GuiViewModel::resume_run()
     if (!progress_.paused())
         return;
     resuming_ = true;
-    results_.hold();
-    exporter_.hold();
-    merger_.hold();
+    hold_others();
     continue_run();
 }
 
@@ -381,7 +392,7 @@ void GuiViewModel::cancel_run()
 
 void GuiViewModel::continue_run()
 {
-    if (!resuming_ || results_.reading() || exporter_.progress().running || merger_.working())
+    if (!resuming_ || results_.reading() || exporter_.progress().running || merger_.working() || downloader_.working())
         return;
     resuming_ = false;
     progress_.set_paused(false);

@@ -150,6 +150,14 @@ add_subdirectory(${EXTERNAL_LIBRARIES_DIRECTORY}/oneTBB)
 
 add_subdirectory(${EXTERNAL_LIBRARIES_DIRECTORY}/Fusion/Fusion)
 
+# libssh2: the Downloader's connection to dLidar, with Windows' own encryption functions (3rdparty/libssh2/README_dMapper.md)
+file(GLOB SSH2_SOURCES ${EXTERNAL_LIBRARIES_DIRECTORY}/libssh2/src/*.c)
+list(REMOVE_ITEM SSH2_SOURCES ${EXTERNAL_LIBRARIES_DIRECTORY}/libssh2/src/blowfish.c) # included by bcrypt_pbkdf.c
+add_library(ssh2 STATIC ${SSH2_SOURCES})
+target_include_directories(ssh2 PUBLIC ${EXTERNAL_LIBRARIES_DIRECTORY}/libssh2/include)
+target_compile_definitions(ssh2 PRIVATE LIBSSH2_LIBRARY LIBSSH2_WINCNG LIBSSH2_ECDSA_WINCNG)
+target_link_libraries(ssh2 PUBLIC ws2_32 bcrypt crypt32)
+
 file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/settings/default_settings.toml"
      DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
 
@@ -243,6 +251,7 @@ add_library(lo_application STATIC
   src/application/report_command.cpp
   src/application/setting_reach.cpp
   src/application/replay_command.cpp
+  src/application/remote_scans.cpp
   src/application/replay_diff.cpp)
 target_include_directories(lo_application PUBLIC src/application)
 target_link_libraries(lo_application PUBLIC lo_domain)
@@ -289,6 +298,10 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/replay_poses_csv.cpp
   src/infrastructure/iteration_table_csv.cpp
   src/infrastructure/window_record_file.cpp
+  src/infrastructure/sftp_scanner.cpp
+  src/infrastructure/windows_password_store.cpp
+  src/infrastructure/dlidar_search.cpp
+  src/infrastructure/scan_copier.cpp
   src/infrastructure/console_reporting.cpp)
 target_include_directories(lo_infrastructure
   PUBLIC src/infrastructure
@@ -296,7 +309,10 @@ target_include_directories(lo_infrastructure
           ${EXTERNAL_LIBRARIES_DIRECTORY}/csv-parser
           ${LASZIP_INCLUDE_DIR}/LASzip/include
           ${EXTERNAL_LIBRARIES_DIRECTORY}/Fusion/Fusion)
-target_link_libraries(lo_infrastructure PUBLIC lo_application PRIVATE ${PLATFORM_LASZIP_LIB} Fusion ${PLATFORM_MISCELLANEOUS_LIBS})
+target_link_libraries(lo_infrastructure PUBLIC lo_application PRIVATE ${PLATFORM_LASZIP_LIB} Fusion ssh2 ${PLATFORM_MISCELLANEOUS_LIBS})
+if(WIN32)
+  target_link_libraries(lo_infrastructure PRIVATE dnsapi advapi32) # the search for dLidars, the password store
+endif()
 
 # the build's identity (git commit, uncommitted changes, configuration) for the results JSON: build_info.h, refreshed at
 # every build by cmake/build_info.cmake
@@ -332,6 +348,9 @@ add_library(lo_gui_view_model STATIC
   src/presentation/gui/cloud_merger.cpp
   src/presentation/gui/merge_choice.cpp
   src/presentation/gui/merge_follower.cpp
+  src/presentation/gui/scan_downloader.cpp
+  src/presentation/gui/downloader_tab.cpp
+  src/presentation/gui/download_follower.cpp
   src/presentation/gui/place_marks.cpp
   src/presentation/gui/spot_seen.cpp
   src/presentation/gui/card_words.cpp
@@ -384,6 +403,7 @@ set(SOURCES
   src/presentation/gui/panels/panels.h
   src/presentation/gui/panels/places_list.cpp
   src/presentation/gui/panels/merge_panels.cpp
+  src/presentation/gui/panels/downloader_panel.cpp
   src/presentation/gui/panels/run_panel.cpp
   src/presentation/gui/panels/stage_list.cpp
   src/presentation/gui/panels/toolbar.cpp
@@ -529,6 +549,18 @@ if(WIN32)
     TARGET render_bench
     POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_RUNTIME_DLLS:render_bench> $<TARGET_FILE_DIR:render_bench>
+    COMMAND_EXPAND_LISTS)
+endif()
+
+# tools/dlidar_check: the connection to a dLidar without the window (who answers, the scans, the speed)
+add_executable(dlidar_check tools/dlidar_check/dlidar_check.cpp)
+dmapper_utf8(dlidar_check)
+target_link_libraries(dlidar_check PRIVATE lo_infrastructure)
+if(WIN32)
+  add_custom_command(
+    TARGET dlidar_check
+    POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_RUNTIME_DLLS:dlidar_check> $<TARGET_FILE_DIR:dlidar_check>
     COMMAND_EXPAND_LISTS)
 endif()
 
