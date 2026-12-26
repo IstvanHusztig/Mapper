@@ -69,8 +69,6 @@ public:
     // the passage stage is caught here: the windows are the loop closure's again, state.passage_fit says "failed" with
     // the error, and the run goes on (the CLI ends it with exit 1 when passage_fit_strict is on)
     void post_process();
-    // run_odometry + post_process; returns run_odometry's result (post-processing runs regardless, as in the CLI)
-    bool run_all();
     // writes the result (session, trajectories, LAZ, parameters, results report) to the sink, and the passage stage's
     // tables to passage_report (kept in memory since the stage ran; null: not written)
     // empty when the whole result is saved, else what of it is missing

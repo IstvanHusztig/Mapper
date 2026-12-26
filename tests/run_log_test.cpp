@@ -20,6 +20,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <regex>
 #include <set>
 #include <sstream>
 #include <string>
@@ -87,6 +89,44 @@ namespace
                 else if (message.empty() || message.back() != '#')
                     message += '#';
             out.insert(message);
+        }
+        return out;
+    }
+
+    std::string replaced(std::string text, const std::string &what, const std::string &by)
+    {
+        for (std::size_t at = 0; (at = text.find(what, at)) != std::string::npos; at += by.size())
+            text.replace(at, what.size(), by);
+        return text;
+    }
+
+    // every file and folder of a result folder but the run's log, by its path without the date and time. Taken out of the
+    // texts: the folder's own path and name, dates with times, and how long the run took; everything else counts.
+    std::map<std::string, std::string> files_of_result(const fs::path &folder)
+    {
+        const std::regex date_time("[0-9]{4}-[0-9]{2}-[0-9]{2}[_T ][0-9]{2}[-:][0-9]{2}([-:][0-9]{2})?");
+        const std::regex elapsed("(\"elapsed[_ ]time[_ ]seconds\" *: *)[0-9.e+-]+");
+        const std::string in_json = replaced(folder.string(), "\\", "\\\\");
+        std::map<std::string, std::string> out;
+        for (const auto &e : fs::recursive_directory_iterator(folder))
+        {
+            const std::string name = fs::relative(e.path(), folder).generic_string();
+            if (name.starts_with(run_log_prefix))
+                continue;
+            if (e.is_directory())
+            {
+                out[std::regex_replace(name, date_time, "<time>") + "/"] = "";
+                continue;
+            }
+            std::string text = text_of(e.path());
+            const std::string kind = e.path().extension().string();
+            if (kind == ".json" || kind == ".csv" || kind == ".toml" || kind == ".mjs")
+            {
+                text = std::regex_replace(text, date_time, "<time>");
+                text = replaced(replaced(text, in_json, "<folder>"), folder.filename().string(), "<run>");
+                text = std::regex_replace(text, elapsed, "$1<s>");
+            }
+            CHECK(out.emplace(std::regex_replace(name, date_time, "<time>"), text).second); // one file of each kind
         }
         return out;
     }
@@ -408,3 +448,49 @@ TEST_CASE("run log: a run's result folder holds its log and can be reported on a
     CHECK(says(of_failed, "is the log of a run that did not finish"));
 #endif
 }
+
+#ifdef _WIN32
+TEST_CASE("run outputs: the window's result and the command line's are the same, file by file, with the tables asked for too")
+{
+    const Folder rec("outputs"), out("outputs_cmd");
+    REQUIRE(write_still_recording(rec.path));
+    wchar_t own[MAX_PATH];
+    REQUIRE(GetModuleFileNameW(nullptr, own, MAX_PATH) > 0);
+    const fs::path cmd = fs::path(own).parent_path() / "dMapper-cmd.exe";
+    if (!fs::exists(cmd))
+    {
+        MESSAGE("dMapper-cmd.exe not built beside the tests: the results are not compared");
+        return;
+    }
+    const fs::path settings = out.path / "settings.toml", result = out.path / "lio_result_7";
+    std::ofstream(settings, std::ios::binary) << "[loop_closure]\nuse_loop_closure = true\n[lidar_odometry_debug_info]\n"
+                                                 "log_window_terms = true\nlog_iteration_convergence = true\n";
+    GuiViewModel model;
+    AnalysisOptions analysis; // the window takes these from its Analysis menu, not from the file
+    analysis.window_terms = analysis.iteration_convergence = true;
+    model.set_analysis(analysis);
+    REQUIRE(model.load_parameters(settings.string()));
+    REQUIRE(model.pick_recording(rec.path.string()));
+    REQUIRE(model.start_run());
+    model.wait_for_run();
+    REQUIRE(model.status().state == RunState::Finished);
+    const std::string command = "\"\"" + cmd.string() + "\" \"" + rec.path.string() + "\" \"" + settings.string() + "\" \"" + result.string() + "\" >nul 2>&1\"";
+    REQUIRE(std::system(command.c_str()) == 0);
+
+    const auto window = files_of_result(rec.path / "lio_result_0"), line = files_of_result(result);
+    CHECK(window.contains("window_iterations.csv"));
+    CHECK(window.contains("probe_rows.csv"));
+    CHECK(window.contains("record_<time>/window_record.csv"));
+    for (const auto &[name, text] : line)
+    {
+        CAPTURE(name);
+        CHECK(window.contains(name));
+    }
+    for (const auto &[name, text] : window)
+    {
+        CAPTURE(name);
+        REQUIRE(line.contains(name));
+        CHECK((text == line.at(name)));
+    }
+}
+#endif

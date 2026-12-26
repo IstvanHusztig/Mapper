@@ -272,13 +272,6 @@ void OdometryPipeline::post_process()
     }
 }
 
-bool OdometryPipeline::run_all()
-{
-    const bool ok = run_odometry();
-    post_process();
-    return ok;
-}
-
 std::string OdometryPipeline::save(ResultSink &sink, const GuiPreferences &gui, double elapsed_seconds, PassageReport *passage_report)
 {
     std::string missing;

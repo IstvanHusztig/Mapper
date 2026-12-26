@@ -79,6 +79,7 @@ In more detail:
 - **`save_result`**:
   - It concatenates the windows into output chunks of 51 windows each, so the output has far fewer files than windows.
   - It places each chunk's original points with the final poses, and hands everything to the `ResultSink`.
+- **The result folder:** what a run leaves there is gathered in one class for the window and the command line, `RunOutputs` (`src/infrastructure/run_outputs.cpp`). The command line writes what comes beside the result as the run goes; the window names its folder only when the result is saved.
 - **The GUI** draws the `poses` of every window as the trajectory. The live point-cloud preview places each finished window's stored points with its `poses`.
 
 ## Why windows at all

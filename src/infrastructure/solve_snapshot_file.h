@@ -14,6 +14,7 @@
 //     uint32 motions, motions x float64[n]
 
 #include "odometry_config.h"
+#include "run_reporting.h"
 #include "solve_snapshot_sink.h"
 
 #include <filesystem>
@@ -41,3 +42,6 @@ private:
     bool failed_ = false;
     int records_ = 0;
 };
+
+// probe_snapshot_*: what was written, or, when a key is set and nothing was, why
+void report_probe_snapshots(const OdometryConfig &config, const FolderSolveSnapshotSink &snapshots, Logger &logger);
