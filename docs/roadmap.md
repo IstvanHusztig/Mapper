@@ -33,6 +33,7 @@ Updated with every step that starts or ends (the user, 2026-12-19). As of 2026-1
 
 | Work | Branch or place | State | Next |
 |---|---|---|---|
+| With `gyro_bias_from_rests` (the passage settings) the gyro bias is removed once: the start-up step is skipped. The one real fault of the master review of 2026-12-26 (`fa3eae46^1..d90afa5d`); the merge fixes, the shared saving code and the file split came out clean | `fix/2026-12-26-rests-bias-once` | done 2026-12-26, on master: 859 C++ tests and 766 tool tests passed, the step checks all hold (replays, guards and 44_short bit-identical). Results with the passage settings change slightly, the effect on a map is not measured. Settings without the rests are unchanged | a run of recording 9 (about 45 min) on the user's go |
 | Start-up gyro bias: after a shaky first second the next calm one within 5 s is used (`fix/2026-12-25-startup-bias`) | master | done: merged to master 2026-12-26; step checks all hold (856 C++ tests, 766 tool tests); the full 44 and 44_short bit-identical, Livox 3 at most 7 mm (new baseline). On the user's garage walk: windows marked "bias high" 61 -> 6, the map not visibly better. Second step: a stretch whose median is above 2 deg/s on an axis counts as movement too, done and on master (857 C++ tests, 766 tool tests passed; replays, guards, 44_short and Livox 3 bit-identical; the full 44 not run for this step, its bias stays 0) | - |
 | Ten smaller fixes | master (merged 070d14c2, pushed; check register bd0b10d4) | done 2026-12-25; step checks passed | - |
 | Two read-only checks: the loop closure's registration (fitting) code, pulled forward from P16; P17 part (a), the whole code | read-only, no branch | both done: the fitting check found the fault of the fitting fix below; P17 (a)'s ranked list went to the user | items 10 and 3 of [the list](#p17-the-ranked-list-of-the-code-check), chosen by the user, are done (next row) |
@@ -91,8 +92,8 @@ On 25 December the work is about five days ahead of the calendar of the 24th: th
 | 28-30 Dec | the user's two scans, needed by 30 December: the test with them worked on 26 December | |
 | 31 Dec - 2 Jan | the user's look with the two scans, and fixes (the test is done, 26 December) | |
 | 3-5 Jan | the user's screenshots for the guide; otherwise free | |
-| 6-7 Jan | the last check of the version presented; version 0.2.0 | |
-| 8 Jan | reserve, nothing changed | |
+| 6-7 Jan | the last check of the version released; the version number set to 27.1a (the build knows only numbers today, 0.1.0, so the letter needs a small code change, agreed with the user first) | |
+| 8 Jan | the release of dMapper 27.1a (the user, 2026-12-26: 27 from 2027, 1 = the first release, a = alpha) | |
 | 9 Jan | the presentation | |
 
 **Decided 2026-12-20 (the user):** first the replay-record branch (after the look at the node's card) and P8, then only I3
@@ -216,7 +217,7 @@ the loop's state. Order: I2 (the "where", text and CSV) → I10 → I11 → I3 �
 | ID | Step | Needs | Est. | Status |
 |---|---|---|---|---|
 | V1 | New baselines after P16 and P4b (manifests and baseline folders, the old ones kept with a date); map quality on the L2 recording's three inputs; the user's look at the clouds | P4b | 1 day | January, with P4 (the user, 2026-12-20) |
-| V2 | The year's freeze: every recording through the frozen code (the end runs, the passage recordings with the passage settings), the run and map checks, the one Debug build, the master review; the version raised to 0.2.0, since results changed (the user, 2026-12-08) | P2, P3, P5, U6; on the 26th only without P5 (the user's decision above) | 2-3 days | dropped for this year by the user (2026-12-24); in its place a last check of the version presented on 6-7 January, with version 0.2.0 |
+| V2 | The year's freeze: every recording through the frozen code (the end runs, the passage recordings with the passage settings), the run and map checks, the one Debug build, the master review; the version raised to 0.2.0, since results changed (the user, 2026-12-08) | P2, P3, P5, U6; on the 26th only without P5 (the user's decision above) | 2-3 days | dropped for this year by the user (2026-12-24); in its place a last check of the version released on 8 January, on 6-7 January, with version 27.1a (the user, 2026-12-26) |
 
 ## Track D: documentation (last)
 
