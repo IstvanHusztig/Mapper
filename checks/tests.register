@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 897 cases (7 should_fail, 42 skip), 6835 assertions, 766 python tests
-# assertions by macro: CHECK 4881, CHECK_FALSE 647, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1224, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 163 of them in asserting helpers; 403 calls of helpers, 2553 values, 1215 loop lines, 3386 number lines; 109 built files; 2467 python assertions
+# totals: 898 cases (7 should_fail, 42 skip), 6849 assertions, 766 python tests
+# assertions by macro: CHECK 4887, CHECK_FALSE 647, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1232, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 164 of them in asserting helpers; 405 calls of helpers, 2553 values, 1216 loop lines, 3386 number lines; 109 built files; 2467 python assertions
 # python lines by kind: assert 2489, call 122, conditional 2, default 110, guarded 108, loop 164, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -11052,6 +11052,10 @@
   conditional: #ifdef _WIN32
   conditional: #endif
   loop: messages_of() :: for (const char c : line.substr(9))
+  loop: replaced() :: for (std::size_t at = 0; (at = text.find(what, at)) != std::string::npos; at += by.size())
+  assert: files_of_result() :: CHECK(out.emplace(std::regex_replace(name, date_time, "<time>"), text).second)
+  conditional: #ifdef _WIN32
+  conditional: #endif
   conditional: #ifdef _WIN32
   conditional: #endif
 
@@ -11207,6 +11211,24 @@
   value: const RunResult of_failed = read_run_result(plain, std::nullopt, logs_in(failed)[0])
   assert: CHECK(says(of_failed, "is the log of a run that did not finish"))
   conditional: #endif
+
+[case] tests/run_log_test.cpp :: run outputs: the window's result and the command line's are the same, file by file, with the tables asked for too
+  markers: -
+  assert: REQUIRE(write_still_recording(rec.path))
+  assert: REQUIRE(GetModuleFileNameW(nullptr, own, MAX_PATH) > 0)
+  assert: REQUIRE(model.load_parameters(settings.string()))
+  assert: REQUIRE(model.pick_recording(rec.path.string()))
+  assert: REQUIRE(model.start_run())
+  assert: REQUIRE(model.status().state == RunState::Finished)
+  assert: REQUIRE(std::system(command.c_str()) == 0)
+  call: files_of_result(rec.path / "lio_result_0")
+  call: files_of_result(result)
+  assert: CHECK(window.contains("window_iterations.csv"))
+  assert: CHECK(window.contains("probe_rows.csv"))
+  assert: CHECK(window.contains("record_<time>/window_record.csv"))
+  assert: CHECK(window.contains(name))
+  assert: REQUIRE(line.contains(name))
+  assert: CHECK((text == line.at(name)))
 
 [file] tests/run_reporting_test.cpp
 
