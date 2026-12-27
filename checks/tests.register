@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 948 cases (7 should_fail, 42 skip), 7131 assertions, 766 python tests
-# assertions by macro: CHECK 5081, CHECK_FALSE 710, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 10, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1250, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 167 of them in asserting helpers; 433 calls of helpers, 2571 values, 1230 loop lines, 3460 number lines; 113 built files; 2467 python assertions
+# totals: 957 cases (7 should_fail, 42 skip), 7187 assertions, 766 python tests
+# assertions by macro: CHECK 5119, CHECK_FALSE 711, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 10, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1267, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 167 of them in asserting helpers; 433 calls of helpers, 2581 values, 1235 loop lines, 3475 number lines; 113 built files; 2467 python assertions
 # python lines by kind: assert 2489, call 122, conditional 2, default 110, guarded 108, loop 164, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -864,6 +864,21 @@
 [case] tests/consistency_test.cpp :: consistency: Consistency leaves a trajectory that is already right
   markers: should_fail
   call: check_truth()
+
+[case] tests/consistency_test.cpp :: consistency: a pass whose equations cannot be solved says so, leaves the poses and ends the step
+  markers: -
+  value: std::vector<Window> windows(1)
+  loop: for (int n = 0; n < 2; n++)
+  number: windows[0].poses.push_back(Eigen::Affine3d(Eigen::Translation3d(0.1 * n, 0.0, 0.0)))
+  number: windows[0].timestamps.push_back({0.1 * n, 0.1 * n})
+  number: windows[0].motion_model_poses = windows[0].poses
+  value: const std::vector<Eigen::Affine3d> before = windows[0].poses
+  number: store.save(PointSet::WindowIntermediate, 0, {})
+  value: int passes = 0
+  assert: CHECK(said == "The consistency step stopped at pass 1 of 3: its equations could not be solved. The map is as the stage before it left it.")
+  assert: CHECK(passes == 1)
+  loop: for (size_t n = 0; n < before.size(); n++)
+  assert: CHECK(windows[0].poses[n].matrix() == before[n].matrix())
 
 [file] tests/disk_point_store_test.cpp
   loop: sample_points() :: for (int i = 0; i < 5; i++)
@@ -3254,6 +3269,26 @@
   assert: CHECK(left == 2)
   assert: CHECK(logs == 1)
 
+[case] tests/gui_view_model_test.cpp :: gui view-model: a point cloud that cannot be opened fails the run with the file's name, and the window goes on
+  markers: -
+  assert: REQUIRE(write_still_recording(folder.path))
+  assert: REQUIRE(model.pick_recording(folder.path.string()))
+  assert: REQUIRE(model.start_run())
+  assert: CHECK(model.status().state == RunState::Failed)
+  assert: CHECK(model.status().reason.find("'lidar0000.laz' cannot be opened") != std::string::npos)
+  assert: CHECK(model.can_start())
+
+[case] tests/gui_view_model_test.cpp :: gui view-model: a point cloud that breaks off is processed as far as it goes, and the result card says so
+  markers: -
+  assert: REQUIRE(write_still_recording(folder.path))
+  number: fs::resize_file(folder.path / "lidar0000.laz", fs::file_size(folder.path / "lidar0000.laz") * 3 / 4)
+  assert: REQUIRE(model.pick_recording(folder.path.string()))
+  assert: REQUIRE(model.start_run())
+  assert: REQUIRE(model.status().state == RunState::Finished)
+  assert: REQUIRE(model.status().summary.has_value())
+  assert: REQUIRE(model.status().summary->warnings.size() == 1)
+  assert: CHECK(model.status().summary->warnings[0].find("'lidar0000.laz' breaks off") != std::string::npos)
+
 [case] tests/gui_view_model_test.cpp :: gui view-model: a saved run's summary says what was saved
   markers: -
   assert: REQUIRE(write_still_recording(folder.path))
@@ -3269,6 +3304,7 @@
   assert: CHECK(status.summary->elapsed_seconds > 0.0)
   assert: CHECK(status.summary->trajectory_length_m == model.run().state.total_length_of_calculated_trajectory)
   assert: CHECK(status.summary->loops_closed == 0)
+  assert: CHECK(status.summary->warnings.empty())
   assert: CHECK_FALSE(status.summary->passage_fit.ran)
   assert: CHECK(model.run().windows.size() > 10)
   assert: CHECK(status.summary->windows_judged == static_cast<int>(model.run().windows.size()))
@@ -5278,6 +5314,18 @@
   assert: REQUIRE(!report.not_used_blind.empty())
   assert: CHECK(logger.says("loop edge " + std::to_string(b.edge.i) + " -> " + std::to_string(b.edge.j) + " not used: blind stretch (segment " + std::to_string(b.touch.segment) + ", windows " + std::to_string(b.touch.first_window) + "-" + std::to_string(b.touch.last_window)))
   assert: CHECK(logger.says(" in the protected range " + std::to_string(ranges[0].first_window) + "-" + std::to_string(ranges[0].last_window) + " (portion 1)"))
+
+[case] tests/loop_closure_test.cpp :: loop closure blind edges: the protected range follows passage_fit_margin_s, and a replay counts it as a change
+  markers: -
+  value: const Recording r = loop_recording(2)
+  value: const std::vector<Window> weak = windows_with_weak_run(r, 28, 35)
+  loop: for (const double margin_s : {20.0, 25.0})
+  assert: REQUIRE(found.size() == expected.size())
+  loop: for (std::size_t k = 0; k < found.size(); k++)
+  assert: CHECK(found[k].t0 == expected[k].t0)
+  assert: CHECK(found[k].t1 == expected[k].t1)
+  assert: CHECK(loop_closure_replay_settings(captured, config).changed == std::vector<std::string>{"passage_fit_margin_s"})
+  assert: CHECK(loop_closure_replay_settings(captured, config).changed == std::vector<std::string>{"loop_closure_skip_blind_edges"})
 
 [case] tests/loop_closure_test.cpp :: loop closure blind edges: a stretch walked once protects no range, keeps its edges, and the result equals the setting off, bit for bit
   markers: -
@@ -7453,6 +7501,16 @@
   assert: CHECK(passage_range_windows(start, end, 1.0, 2.0) == std::pair<int, int>{1, 1})
   assert: CHECK(passage_range_windows(start, end, -5, 50) == std::pair<int, int>{0, 3})
 
+[case] tests/passage_portions_test.cpp :: passage portions: the margin of the settings widens the portions (passage_fit_margin_s)
+  markers: -
+  assert: CHECK(passage_portion_rule(20.0).portion_margin_s == PortionRule{}.portion_margin_s)
+  assert: CHECK(passage_portion_rule(12.0).end_handle_s == PortionRule{}.end_handle_s)
+  value: const std::vector<Window> windows = windows_along(out_and_back(0, 40, 0), {{25, 55}})
+  value: const std::vector<PassageProtectedRange> r = passage_protected_ranges(windows, passage_portion_rule(12.0))
+  assert: REQUIRE(r.size() == 1)
+  assert: CHECK(r[0].t0 == doctest::Approx(13.0))
+  assert: CHECK(r[0].t1 == doctest::Approx(67.0))
+
 [file] tests/passage_rests_test.cpp
   value: constexpr double PI = 3.14159265358979323846
   value: Signal :: double rate_hz = 200.0
@@ -9352,6 +9410,26 @@
   assert: CHECK(marks.apply(undo, session, std::nullopt, model.result()))
   assert: CHECK(session.places.empty())
 
+[case] tests/place_notes_test.cpp :: place notes: the notes a result cannot show are saved again, not lost
+  markers: -
+  number: here.first_window = 2
+  number: here.last_window = 3
+  number: gone.first_window = 40
+  number: gone.last_window = 41
+  value: Session session = ten_windows(100.0)
+  assert: REQUIRE(session.places.size() == 1)
+  assert: CHECK(session.places[0].id == "P2-3")
+  assert: REQUIRE(session.places_not_here.places.size() == 1)
+  assert: CHECK(add_place_at(session, 13, "Place at 0:13"))
+  assert: REQUIRE(again.places.size() == 3)
+  assert: CHECK(again.places[2].id == "P40-41")
+  assert: CHECK(again.places[2].first_window == 40)
+  assert: CHECK(again.places[2].last_window == 41)
+  assert: CHECK(again.places[2].title == "the doubled wall")
+  assert: CHECK(again.places[2].text == "seen from both sides")
+  assert: REQUIRE(place_notes_of(session).places.size() == 1)
+  assert: CHECK(place_notes_of(session).places[0].id == "P40-41")
+
 [file] tests/place_report_test.cpp
   loop: Marked() :: for (int k = 0; k < 10; k++)
   number: Marked() :: w.window = k + 1
@@ -9503,6 +9581,30 @@
   assert: CHECK(scaled[i].gyro.z() == static_cast<float>(gyro[i][2] * 1.004))
   assert: CHECK(scaled[i].acc == plain[i].acc)
   assert: CHECK(scaled[i].timestamps == plain[i].timestamps)
+
+[case] tests/recording_files_test.cpp :: loading points: a file that is no point cloud ends with an error that names it
+  markers: -
+  number: load_point_cloud(file.string(), false, 0.35, 25.0, Eigen::Vector3d::Zero(), logger)
+  assert: CHECK(said.find("'not_a_cloud.laz' cannot be opened") != std::string::npos)
+  assert: CHECK_FALSE(fs::exists(file))
+
+[case] tests/recording_files_test.cpp :: loading points: a file that breaks off gives the points before the break, and says so
+  markers: -
+  assert: REQUIRE(write_still_recording(folder))
+  value: const std::size_t whole = load_point_cloud(file.string(), false, 0.0, 100.0, Eigen::Vector3d::Zero(), logger, {}, &broken_off).size()
+  assert: CHECK(whole == 80000)
+  assert: CHECK(broken_off.empty())
+  number: fs::resize_file(file, fs::file_size(file) / 2)
+  value: const std::size_t part = load_point_cloud(file.string(), false, 0.0, 100.0, Eigen::Vector3d::Zero(), logger, {}, &broken_off).size()
+  assert: CHECK(part > 0)
+  assert: CHECK(part < whole)
+  assert: CHECK(broken_off == "The point cloud file 'lidar0000.laz' breaks off: " + std::to_string(part) + " of its 80000 points could be read, and only they are processed.")
+  assert: CHECK(std::find(logger.messages.begin(), logger.messages.end(), broken_off) != logger.messages.end())
+  number: filter.xy_inner = 0.0
+  number: filter.xy_outer = 100.0
+  assert: CHECK(source.problems().empty())
+  assert: CHECK(source.read_points(0, filter, logger).size() <= part)
+  assert: CHECK(source.problems() == std::vector<std::string>{broken_off})
 
 [file] tests/reflectivity_response_test.cpp
   value: constexpr double PI = 3.14159265358979323846
@@ -13498,6 +13600,17 @@
   assert: CHECK(settings_refusals(passages).empty())
   assert: CHECK(settings_refusals(passages, SettingsUse::PassageReplay).empty())
   assert: CHECK(settings_refusals(sensor).empty())
+
+[case] tests/settings_refusals_test.cpp :: settings refusals: the passage fit's margin is between the 10 s that carry the rest of the walk and the most a portion is widened by
+  markers: -
+  loop: for (const double ok : {10.0, 60.0})
+  assert: CHECK(settings_refusals(c).empty())
+  number: c.passage_fit_margin_s = 61.0
+  assert: CHECK(names(settings_refusals(c), "passage_fit_margin_s = 61: it must be between 10 and 60 s"))
+  number: c.passage_fit_margin_s = 9.5
+  assert: REQUIRE(settings_refusals(c).size() == 1)
+  assert: CHECK(names(settings_refusals(c), "passage_fit_margin_s = 9.5: it must be between 10 and 60 s"))
+  assert: CHECK(settings_refusals(c).empty())
 
 [file] tests/settled_steps_test.cpp
 
