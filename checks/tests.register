@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 940 cases (7 should_fail, 42 skip), 7088 assertions, 766 python tests
-# assertions by macro: CHECK 5060, CHECK_FALSE 696, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 8, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1244, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 167 of them in asserting helpers; 427 calls of helpers, 2568 values, 1230 loop lines, 3451 number lines; 112 built files; 2467 python assertions
+# totals: 948 cases (7 should_fail, 42 skip), 7131 assertions, 766 python tests
+# assertions by macro: CHECK 5081, CHECK_FALSE 710, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 10, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1250, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 167 of them in asserting helpers; 433 calls of helpers, 2571 values, 1230 loop lines, 3460 number lines; 113 built files; 2467 python assertions
 # python lines by kind: assert 2489, call 122, conditional 2, default 110, guarded 108, loop 164, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -17,6 +17,7 @@
   built: recording_files_test.cpp
   built: remote_scans_test.cpp
   built: scan_copier_test.cpp
+  built: keep_awake_test.cpp
   built: scan_downloader_test.cpp
   built: utf8_paths_test.cpp
   built: disk_point_store_test.cpp
@@ -2297,6 +2298,23 @@
   assert: CHECK_FALSE(model.start_waiting_run())
   assert: CHECK(model.status_of(2).state == RunState::Ready)
 
+[case] tests/gui_run_queue_test.cpp :: run queue: the PC stays awake while a run goes or waits for its turn, not for a paused one
+  markers: -
+  number: model.select_setup(1)
+  assert: REQUIRE(model.pick_recording(a.text()))
+  assert: CHECK_FALSE(model.must_stay_awake())
+  assert: REQUIRE(model.start_run())
+  assert: CHECK(model.must_stay_awake())
+  assert: CHECK_FALSE(model.must_stay_awake())
+  assert: CHECK(model.must_stay_awake())
+  number: model.select_setup(2)
+  assert: REQUIRE(model.pick_recording(b.text()))
+  assert: REQUIRE(model.start_run())
+  assert: CHECK_FALSE(model.running())
+  assert: CHECK(model.must_stay_awake())
+  assert: REQUIRE(model.start_waiting_run())
+  assert: CHECK_FALSE(model.must_stay_awake())
+
 [case] tests/gui_run_queue_test.cpp :: results tabs: what is asked for is read one after the other, the tab in front first; a run holds them back
   markers: -
   number: results.ask(5, a.text())
@@ -3487,6 +3505,26 @@
   number: one_spike[10] = Eigen::Vector3d(0.0, 0.4, 0.0)
   assert: CHECK_FALSE(is_window_stationary(trajectory(n, 0.0, 0.0), ts, one_spike, acc_threshold, gyro_threshold))
   assert: CHECK_FALSE(is_window_stationary(trajectory(n, 0.1, 0.0), ts, acc, acc_threshold, gyro_threshold))
+
+[file] tests/keep_awake_test.cpp
+  conditional: #ifdef _WIN32
+  conditional: #ifndef NOMINMAX
+  conditional: #define NOMINMAX
+  conditional: #endif
+  number: asked_to_stay_awake() :: return (before & ES_SYSTEM_REQUIRED) != 0
+  conditional: #endif
+
+[case] tests/keep_awake_test.cpp :: keep awake: Windows is asked while it is on, and no longer once it is off or gone
+  markers: -
+  assert: CHECK_FALSE(asked_to_stay_awake())
+  assert: CHECK(awake.set(true))
+  assert: CHECK(awake.set(true))
+  assert: CHECK(asked_to_stay_awake())
+  assert: CHECK(awake.set(false))
+  assert: CHECK_FALSE(asked_to_stay_awake())
+  assert: CHECK(awake.set(true))
+  assert: CHECK(asked_to_stay_awake())
+  assert: CHECK_FALSE(asked_to_stay_awake())
 
 [file] tests/lidar_claim_test.cpp
   value: constexpr double sigma = 0.01
@@ -12321,11 +12359,39 @@
   assert: CHECK_FALSE(copy_already_there(before, c.destination))
   call: c.scan("Entrance")
   assert: CHECK(bytes_to_copy(scan, c.destination) < scan.bytes())
+  value: const fs::path copy = c.copy(scan, {.read_again = 1000})
   assert: CHECK(copy == c.destination / "Entrance")
   assert: CHECK(content(copy / "lidar0007.laz") == c.laz)
   assert: REQUIRE(c.scanner.opened.size() == 1)
   assert: CHECK_FALSE(c.scanner.opened.front().ends_with("@0"))
   assert: CHECK(c.folders() == 1)
+
+[case] tests/scan_copier_test.cpp :: scan copier: what a power cut left empty at the end of an interrupted copy is read again
+  markers: -
+  call: c.scan()
+  value: int reads = 0
+  number: [before_read] if (++reads == 60)
+  assert: CHECK_THROWS_AS(c.copy(scan), RemoteError)
+  assert: REQUIRE(fs::file_size(part / "lidar0007.laz") > 20000)
+  number: empty_the_end(part / "lidar0007.laz", 9000)
+  assert: CHECK(bytes_to_copy(scan, c.destination, 10000) == bytes_to_copy(scan, c.destination, 0) + 10000)
+  value: const fs::path copy = c.copy(scan, {.read_again = 10000})
+  assert: CHECK(content(copy / "lidar0007.laz") == c.laz)
+  assert: CHECK_FALSE(c.scanner.opened.front().ends_with("@0"))
+
+[case] tests/scan_copier_test.cpp :: scan copier: a small file whose copy was the last thing done is copied anew
+  markers: -
+  call: c.scan()
+  number: empty_the_end(part / "imu0007.csv", 4000)
+  assert: CHECK(content(c.copy(scan) / "imu0007.csv") == std::string(5000, 'i'))
+
+[case] tests/scan_copier_test.cpp :: scan copier: a point cloud whole by its size but without its end is copied again by the next Start
+  markers: -
+  call: c.scan()
+  number: empty_the_end(part / "lidar0007.laz", 2000)
+  assert: CHECK_THROWS_AS(c.copy(scan, {.read_again = 0}), CopyError)
+  assert: CHECK_FALSE(copy_already_there(scan, c.destination))
+  assert: CHECK(content(c.copy(scan, {.read_again = 0}) / "lidar0007.laz") == c.laz)
 
 [case] tests/scan_copier_test.cpp :: scan copier: a scan already there is not copied again, and another of the same name overwrites nothing
   markers: -
@@ -12470,6 +12536,14 @@
   assert: CHECK(d.take_to_process().size() == 1)
   assert: CHECK(desk.station.logins == 2)
 
+[case] tests/scan_downloader_test.cpp :: scan downloader: connected again under the name in capitals, the ticks stay; another dLidar has none
+  markers: -
+  call: desk.row("scan-2")
+  assert: CHECK(d.state().rows[desk.row("scan-2")].download)
+  call: desk.row("scan-2")
+  assert: CHECK_FALSE(d.state().rows[desk.row("scan-2")].download)
+  call: desk.row("scan-2")
+
 [case] tests/scan_downloader_test.cpp :: scan downloader: a scan copied before the connection was lost is processed after the next Start
   markers: -
   call: desk.row("scan-3")
@@ -12550,6 +12624,25 @@
   assert: CHECK(known_key(keys, "one") == second)
   assert: CHECK(known_key(keys, "two") == second)
   assert: CHECK(with_known_key(keys, "one", second).size() == keys.size())
+
+[case] tests/scan_downloader_test.cpp :: downloader tab: a host written in capitals or with a dot at its end is the same dLidar
+  markers: -
+  assert: CHECK(known_key(keys, "ONE.local") == first)
+  assert: CHECK(known_key(keys, "One.local.") == first)
+  assert: CHECK_FALSE(known_key(keys, "one"))
+  assert: CHECK(known_key(with_known_key(keys, "ONE.local", second), "one.local") == second)
+  assert: CHECK(tab.view().state.link == Link::OtherKey)
+  assert: CHECK(desk.station.given.empty())
+
+[case] tests/scan_downloader_test.cpp :: scan downloader: it copies, for keeping the PC awake, also while dLidar records, not while a scan is processed
+  markers: -
+  assert: CHECK_FALSE(d.copying())
+  number: d.set_download(0, true)
+  assert: CHECK(copied)
+  assert: CHECK_FALSE(d.copying())
+  number: d.set_download(1, true)
+  assert: CHECK(desk.until([](const DownloaderState &s) { return s.copying == Copying::ScanIsProcessed; }))
+  assert: CHECK_FALSE(d.copying())
 
 [case] tests/scan_downloader_test.cpp :: downloader tab: what is needed to connect again is in the settings, the password is not; a closed tab ends the connection
   markers: -
