@@ -219,6 +219,7 @@ add_library(lo_application STATIC
   src/application/window_diagnostics.cpp
   src/application/inertial_state_step.cpp
   src/application/reference_map_step.cpp
+  src/application/window_hand_off.cpp
   src/application/window_term_records.cpp
   src/application/surface_pattern_step.cpp
   src/application/lost_hold_step.cpp

@@ -128,6 +128,8 @@ namespace
         return c;
     }
 
+    static_assert(kCarriedValues == 13, "a value was added to RecordedCarry: give it its column below and raise the record's schema");
+
     // the columns up to schema 3
     std::vector<Column> columns(int schema = kWindowRecordSchemaVersion)
     {

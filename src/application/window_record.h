@@ -18,30 +18,6 @@
 #include <string>
 #include <vector>
 
-// what WindowLoopCarry hands to the next window, without the map's points (rebuilt from the cache) and without what only
-// reports (convergence, verdicts, timing). A field added to WindowLoopCarry that a window reads belongs here too: the
-// known answer of task 19.2 (the rebuilt carry equals a capture's) fails without it.
-struct RecordedCarry
-{
-    GyroBiasState bias;
-    Eigen::Vector3d acc_gravity = Eigen::Vector3d::Zero();
-    Eigen::Matrix3d acc_offset_cov = Eigen::Matrix3d::Zero();
-    double acc_distance = 0.0;
-    int stationary_windows = 0;
-    int map_rebuilds = 0;
-    int acc_term_windows = 0;
-    int rest_windows = 0;
-    bool velocity_valid = false;
-    Eigen::Vector3d velocity_mean = Eigen::Vector3d::Zero();
-    Eigen::Matrix3d velocity_cov = Eigen::Matrix3d::Identity();
-    double velocity_time_s = 0.0;
-    bool first_window_at_rest = false;
-};
-
-RecordedCarry recorded_carry(const WindowLoopCarry &carry);
-// the recorded values into `carry`; its points, convergence, verdicts and timing are left as they are
-void apply_recorded_carry(const RecordedCarry &recorded, WindowLoopCarry &carry);
-
 struct WindowRecordRow
 {
     std::size_t window = 0;    // 0-based (the log's "window n" is window + 1)

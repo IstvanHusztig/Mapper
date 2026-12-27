@@ -71,8 +71,8 @@ lidar-matching's.
   `refresh_cell_inverse`, `ndt_cell_inverse`, `ndt_inverse_usable`.
 - `src/domain/ndt_types.h`: `NdtGridParameters`, `NdtBucket`.
 - `src/application/reference_map_step.{h,cpp}`: `seed_map`, `add_window_to_map`
-  (`carry.points_global`, `acc_distance` and `map_rebuilds` live in `WindowLoopCarry`, `window_loop.h`, the
-  orchestrator's).
+  (`carry.points_global`, `acc_distance` and `map_rebuilds` live in `WindowLoopCarry`, `window_carry.h`; it is
+  called from `hand_on_window`, `window_hand_off.cpp`; both the orchestrator's).
 - Test: `tests/ndt_map_test.cpp`.
 
 ## How to check your work
