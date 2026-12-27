@@ -109,6 +109,7 @@ bool OdometryPipeline::load()
         if (!load_data(*inputs_.recording, *inputs_.preview, params, points_per_file, imu, debug_, *services_.parallel, *logger_))
             return false;
     }
+    state.warnings = inputs_.recording->problems();
     state.recording = inputs_.recording->recorded_files();
     if (state.recording.empty())
         log_warning(*logger_) << "The recording's files could not be hashed: the result does not say which recording it is from";
@@ -271,7 +272,8 @@ void OdometryPipeline::post_process()
         progress_->checkpoint();
         StepTiming timing(params, *logger_, "consistency");
         StageClock clock(stage_seconds_[3]);
-        run_consistency(windows, params, *inputs_.points, *logger_, [this] { progress_->checkpoint(); });
+        if (std::string unsolved = run_consistency(windows, params, *inputs_.points, *logger_, [this] { progress_->checkpoint(); }); !unsolved.empty())
+            state.warnings.push_back(std::move(unsolved));
     }
 }
 

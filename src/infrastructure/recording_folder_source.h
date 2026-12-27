@@ -10,7 +10,7 @@
 #include "recording_hashes.h"
 
 #include <memory>
-
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -26,6 +26,7 @@ public:
     std::vector<Point3Di> read_points(std::size_t chunk, const PointFilter &filter, Logger &logger) override;
 
     std::vector<RecordedFile> recorded_files() override { return hashes_ ? hashes_->wait() : std::vector<RecordedFile>{}; }
+    std::vector<std::string> problems() override;
 
     const RecordingFiles &files() const { return files_; }
 
@@ -33,6 +34,8 @@ private:
     RecordingFiles files_;
     std::unique_ptr<RecordingHashes> hashes_; // from open on
     std::function<void()> checkpoint_;
+    std::mutex problems_mutex_; // the chunks may be read on several threads
+    std::vector<std::string> problems_;
 };
 
 //! This function load inertial measurement unit data.
@@ -52,6 +55,9 @@ Imu load_imu(const std::string &imu_file, int imuToUse, Logger &logger, const Im
 //! @param filter_threshold_xy - threshold for filtering points in xy plane
 //! @param lever_arm - LiDAR-IMU lever arm added to each point
 //! @param checkpoint - called every 65536 points (a pause waits in it, a cancelled run throws from it); empty: none
+//! @param broken_off - set to a sentence for the user when a point cannot be read (the file breaks off): the points before
+//! it are returned; untouched otherwise. The sentence is logged as a warning in any case
 //! @return vector of points of @ref Point3Di type
+//! @throws std::runtime_error, naming the file, when it cannot be opened as a point cloud
 std::vector<Point3Di> load_point_cloud(const std::string &lazFile, bool ommit_points_with_timestamp_equals_zero, double filter_threshold_xy_inner, double filter_threshold_xy_outer,
-                                       const Eigen::Vector3d &lever_arm, Logger &logger, const std::function<void()> &checkpoint = {});
+                                       const Eigen::Vector3d &lever_arm, Logger &logger, const std::function<void()> &checkpoint = {}, std::string *broken_off = nullptr);

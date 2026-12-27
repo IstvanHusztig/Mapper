@@ -84,9 +84,10 @@ void show_saved_result(Session &session, const SavedResult &result);
 // the radius an added place is drawn and approached with, around its node
 inline constexpr float added_place_radius_m = 5.0f;
 // notes as the session's places, located on its nodes (a range of windows: their nodes' mean; an added place: the node
-// nearest its time); a note whose windows the session does not have is left out
-std::vector<ScenePlace> scene_places(const Session &session, const PlaceNotes &notes);
-// the session's places as notes, to be saved
+// nearest its time); a note whose windows the session does not have is left out, and added to left_out
+std::vector<ScenePlace> scene_places(const Session &session, const PlaceNotes &notes, PlaceNotes *left_out = nullptr);
+// the session's places as notes, to be saved; after them the ones it could not show (places_not_here), so that a save
+// never loses what the user wrote
 PlaceNotes place_notes_of(const Session &session);
 // how many found places the list no longer has, and those appended again at its end (how many)
 int missing_found_places(const Session &session);

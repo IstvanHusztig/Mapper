@@ -29,9 +29,29 @@ namespace
     // at most this many chunks are worked on at the same time (a chunk holds its global points and its NDT map)
     constexpr int chunks_in_flight = 8;
     constexpr size_t smoothness_batch = 4096;
+
+    // moves every node by its part of the solution and writes the trajectory back into the windows
+    void apply_solution(const std::vector<double> &h_x, std::vector<Eigen::Affine3d> &trajectory, const std::vector<std::pair<int, int>> &indexes,
+                        std::vector<Window> &windows)
+    {
+        size_t counter = 0;
+        for (size_t i = 0; i < trajectory.size(); i++)
+        {
+            TaitBryanPose pose = pose_tait_bryan_from_affine_matrix(trajectory[i]);
+            pose.px += h_x[counter++];
+            pose.py += h_x[counter++];
+            pose.pz += h_x[counter++];
+            pose.om += h_x[counter++];
+            pose.fi += h_x[counter++];
+            pose.ka += h_x[counter++];
+            trajectory[i] = affine_matrix_from_pose_tait_bryan(pose);
+        }
+        for (size_t i = 0; i < indexes.size(); i++)
+            windows[indexes[i].first].poses[indexes[i].second] = trajectory[i];
+    }
 }
 
-void Consistency(std::vector<Window> &windows, const OdometryConfig &params, PointStore &point_store, Logger &logger, ConsistencyTiming *timing,
+bool Consistency(std::vector<Window> &windows, const OdometryConfig &params, PointStore &point_store, Logger &logger, ConsistencyTiming *timing,
                  ConsistencyData *shared)
 {
     // log_stage_timing: the timers get a target only when the caller passed one
@@ -319,34 +339,19 @@ void Consistency(std::vector<Window> &windows, const OdometryConfig &params, Poi
 
     PhaseTimer apply_timer(phase(&ConsistencyTiming::apply));
     if (solved)
-    {
-        int counter = 0;
-
-        for (size_t i = 0; i < trajectory.size(); i++)
-        {
-            TaitBryanPose pose = pose_tait_bryan_from_affine_matrix(trajectory[i]);
-            pose.px += h_x[counter++];
-            pose.py += h_x[counter++];
-            pose.pz += h_x[counter++];
-            pose.om += h_x[counter++];
-            pose.fi += h_x[counter++];
-            pose.ka += h_x[counter++];
-            trajectory[i] = affine_matrix_from_pose_tait_bryan(pose);
-        }
-    }
-
-    for (int i = 0; i < indexes.size(); i++)
-        windows[indexes[i].first].poses[indexes[i].second] = trajectory[i];
+        apply_solution(h_x, trajectory, indexes, windows);
     apply_timer.stop();
+    return solved;
 }
 
-void run_consistency(std::vector<Window> &windows, const OdometryConfig &params, PointStore &point_store, Logger &logger, const std::function<void()> &checkpoint)
+std::string run_consistency(std::vector<Window> &windows, const OdometryConfig &params, PointStore &point_store, Logger &logger, const std::function<void()> &checkpoint)
 {
     log_info(logger) << "Point cloud consistency and trajectory smoothness START";
     // log_stage_timing: the phases of Consistency, summed over the passes
     ConsistencyTiming timing;
     ConsistencyTiming *timing_target = params.log_stage_timing ? &timing : nullptr;
     ConsistencyData data; // the points and the analysis, kept from pass to pass (freed when the run ends)
+    std::string unsolved;
     for (int i = 0; i < params.num_constistency_iter; i++)
     {
         if (checkpoint)
@@ -356,7 +361,14 @@ void run_consistency(std::vector<Window> &windows, const OdometryConfig &params,
         {
             windows[ii].motion_model_poses = windows[ii].poses;
         }
-        Consistency(windows, params, point_store, logger, timing_target, &data);
+        if (!Consistency(windows, params, point_store, logger, timing_target, &data))
+        {
+            unsolved = "The consistency step stopped at pass " + std::to_string(i + 1) + " of " + std::to_string(params.num_constistency_iter) +
+                       ": its equations could not be solved. " +
+                       (i == 0 ? "The map is as the stage before it left it." : "The map is as the pass before left it.");
+            log_warning(logger) << unsolved;
+            break;
+        }
     }
     log_info(logger) << "Point cloud consistency and trajectory smoothness FINISHED";
     if (timing_target)
@@ -380,4 +392,5 @@ void run_consistency(std::vector<Window> &windows, const OdometryConfig &params,
                              timing.assemble.seconds + timing.solve.seconds + timing.apply.seconds;
         line("other", PhaseTime{timing.pass.seconds - named, 0});
     }
+    return unsolved;
 }

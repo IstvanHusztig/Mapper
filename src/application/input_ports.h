@@ -45,6 +45,9 @@ public:
     // the files read, by their content, in their order; call after open. Empty for a source without files, or when one
     // could not be read
     virtual std::vector<RecordedFile> recorded_files() { return {}; }
+    // what was wrong with the files read although the run can go on (a point cloud that breaks off), as sentences for the
+    // user; call after the reading
+    virtual std::vector<std::string> problems() { return {}; }
 };
 
 enum class PointSet

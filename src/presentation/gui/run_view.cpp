@@ -146,7 +146,8 @@ void show_saved_result(Session &session, const SavedResult &result)
     const ResultPlaces found = places_of(result);
     session.places_note = found.note;
     session.found_places = scene_places(session, place_notes_from_found(found));
-    session.places = result.place_notes ? scene_places(session, *result.place_notes) : session.found_places;
+    session.places_not_here.places.clear();
+    session.places = result.place_notes ? scene_places(session, *result.place_notes, &session.places_not_here) : session.found_places;
     session.places_file_problem = result.place_notes_note;
 }
 
@@ -263,8 +264,13 @@ namespace
     }
 }
 
-std::vector<ScenePlace> scene_places(const Session &session, const PlaceNotes &notes)
+std::vector<ScenePlace> scene_places(const Session &session, const PlaceNotes &notes, PlaceNotes *left_out)
 {
+    const auto leave_out = [&](const PlaceNote &note)
+    {
+        if (left_out)
+            left_out->places.push_back(note);
+    };
     std::map<int, std::size_t> index_of; // the record's window number -> index into session.windows
     for (std::size_t k = 0; k < session.windows.size(); k++)
         index_of[k < session.window_numbers.size() ? session.window_numbers[k] : static_cast<int>(k) + 1] = k;
@@ -283,7 +289,10 @@ std::vector<ScenePlace> scene_places(const Session &session, const PlaceNotes &n
         {
             const std::optional<std::size_t> node = node_at_time(session, *note.time_s);
             if (!node)
+            {
+                leave_out(note);
                 continue;
+            }
             locate_spot(session, *node, place);
         }
         else if (note.time_s && note.end_time_s)
@@ -293,7 +302,10 @@ std::vector<ScenePlace> scene_places(const Session &session, const PlaceNotes &n
         else if (windows_here)
             locate_windows(session, place);
         else
-            continue; // its windows are not in this result
+        {
+            leave_out(note); // its windows are not in this result
+            continue;
+        }
         places.push_back(std::move(place));
     }
     return places;
@@ -319,6 +331,7 @@ PlaceNotes place_notes_of(const Session &session)
         note.analysis = place.analysis;
         notes.places.push_back(std::move(note));
     }
+    notes.places.insert(notes.places.end(), session.places_not_here.places.begin(), session.places_not_here.places.end());
     return notes;
 }
 
@@ -544,6 +557,7 @@ namespace
         s.windows.clear();
         s.places.clear();
         s.found_places.clear();
+        s.places_not_here.places.clear();
         s.places_note.clear();
         s.places_file_problem.clear();
         s.window_numbers.clear();

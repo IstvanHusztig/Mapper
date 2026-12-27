@@ -459,3 +459,14 @@ TEST_CASE("passage portions: the windows of a time range")
     CHECK(passage_range_windows(start, end, 1.0, 2.0) == std::pair<int, int>{1, 1}); // ends after 1.0, starts before 2.0
     CHECK(passage_range_windows(start, end, -5, 50) == std::pair<int, int>{0, 3});
 }
+
+TEST_CASE("passage portions: the margin of the settings widens the portions (passage_fit_margin_s)")
+{
+    CHECK(passage_portion_rule(20.0).portion_margin_s == PortionRule{}.portion_margin_s); // the default: the rule as it was
+    CHECK(passage_portion_rule(12.0).end_handle_s == PortionRule{}.end_handle_s);
+    const std::vector<Window> windows = windows_along(out_and_back(0, 40, 0), {{25, 55}});
+    const std::vector<PassageProtectedRange> r = passage_protected_ranges(windows, passage_portion_rule(12.0));
+    REQUIRE(r.size() == 1);
+    CHECK(r[0].t0 == doctest::Approx(13.0));
+    CHECK(r[0].t1 == doctest::Approx(67.0));
+}

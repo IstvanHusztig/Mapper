@@ -182,3 +182,24 @@ TEST_CASE("consistency: Consistency leaves a trajectory that is already right" *
     check_truth();
 }
 
+TEST_CASE("consistency: a pass whose equations cannot be solved says so, leaves the poses and ends the step")
+{
+    // two nodes and no points: nothing holds the second node, its rows are empty
+    std::vector<Window> windows(1);
+    for (int n = 0; n < 2; n++)
+    {
+        windows[0].poses.push_back(Eigen::Affine3d(Eigen::Translation3d(0.1 * n, 0.0, 0.0)));
+        windows[0].timestamps.push_back({0.1 * n, 0.1 * n});
+    }
+    windows[0].motion_model_poses = windows[0].poses;
+    const std::vector<Eigen::Affine3d> before = windows[0].poses;
+    MemoryPointStore store;
+    store.save(PointSet::WindowIntermediate, 0, {});
+    NullLogger logger;
+    int passes = 0;
+    const std::string said = run_consistency(windows, consistency_config(), store, logger, [&] { passes++; });
+    CHECK(said == "The consistency step stopped at pass 1 of 3: its equations could not be solved. The map is as the stage before it left it.");
+    CHECK(passes == 1);
+    for (size_t n = 0; n < before.size(); n++)
+        CHECK(windows[0].poses[n].matrix() == before[n].matrix());
+}

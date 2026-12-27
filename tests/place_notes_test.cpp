@@ -694,3 +694,40 @@ TEST_CASE("place marks: the map's menu without a node starts the crosshair; the 
     CHECK(marks.apply(undo, session, std::nullopt, model.result()));
     CHECK(session.places.empty());
 }
+
+TEST_CASE("place notes: the notes a result cannot show are saved again, not lost")
+{
+    // the list was made when the result still had its windows 40 and 41 (a record gone or shorter, R99)
+    PlaceNotes saved;
+    PlaceNote here, gone;
+    here.id = "P2-3";
+    here.first_window = 2;
+    here.last_window = 3;
+    gone.id = "P40-41";
+    gone.first_window = 40;
+    gone.last_window = 41;
+    gone.title = "the doubled wall";
+    gone.text = "seen from both sides";
+    saved.places = {gone, here};
+
+    Session session = ten_windows(100.0);
+    session.places = scene_places(session, saved, &session.places_not_here);
+    REQUIRE(session.places.size() == 1);
+    CHECK(session.places[0].id == "P2-3");
+    REQUIRE(session.places_not_here.places.size() == 1);
+
+    // the user adds a place: the list saved holds all three
+    CHECK(add_place_at(session, 13, "Place at 0:13"));
+    const PlaceNotes again = place_notes_of(session);
+    REQUIRE(again.places.size() == 3);
+    CHECK(again.places[2].id == "P40-41");
+    CHECK(again.places[2].first_window == 40);
+    CHECK(again.places[2].last_window == 41);
+    CHECK(again.places[2].title == "the doubled wall");
+    CHECK(again.places[2].text == "seen from both sides");
+
+    // the one shown deleted by the user is gone, the one not shown is not
+    session.places.clear();
+    REQUIRE(place_notes_of(session).places.size() == 1);
+    CHECK(place_notes_of(session).places[0].id == "P40-41");
+}
