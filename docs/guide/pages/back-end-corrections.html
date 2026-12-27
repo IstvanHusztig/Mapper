@@ -433,7 +433,9 @@ acceptance was measured on (2026-12-08).</p>
   <code>tests/loop_fine_time_test.cpp</code>; settings <code>[loop_closure]</code>.</li>
   <li>Consistency: <code>src/application/consistency.{h,cpp}</code>, <code>run_consistency</code>; tests <code>tests/consistency_test.cpp</code>; settings
   <code>[consistency]</code>.</li>
-  <li>Passage fit: <code>src/application/passage_stage.{h,cpp}</code> and <code>src/domain/passage_*</code>,
+  <li>Passage fit: <code>src/application/passage_stage.{h,cpp}</code>, <code>passage_inputs.{h,cpp}</code>,
+  <code>passage_checks.{h,cpp}</code> (the checks against the Python chain that <code>--replay-passages</code> asks; a run
+  asks none) and <code>src/domain/passage_*</code>,
   <code>revisit_*</code>; tests <code>tests/passage_*_test.cpp</code>, <code>tests/revisit_*_test.cpp</code>; settings
   <code>[passage_fit]</code>; replay <code>dMapper-cmd --replay-passages</code>.</li>
   <li>Python reference: <code>tools/revisit_fit.py</code> (<code>fit</code>, <code>check</code>, <code>motion</code>), tests

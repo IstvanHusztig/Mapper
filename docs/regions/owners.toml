@@ -195,6 +195,8 @@ files = [
     "src/domain/passage_fit_summary.h",
     "src/domain/revisit_*",
     "src/application/passage_stage.*",
+    "src/application/passage_inputs.*",
+    "src/application/passage_checks.*",
     "src/infrastructure/folder_passage_report.*",
     "src/infrastructure/passage_state_file.*",
     "tests/passage_faces_test.cpp",

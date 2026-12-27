@@ -51,7 +51,9 @@ laid on each other; a portion that cannot be shown to fit is not published.
 
 - `src/domain/passage_faces.*`, `passage_stations.*`, `passage_portions.*`, `passage_fit_summary.h`, `revisit_*`
   (patches, pairs, terms, solve, fit, carry, witness).
-- `src/application/passage_stage.*`; `src/infrastructure/folder_passage_report.*`, `passage_state_file.*`.
+- `src/application/passage_stage.*`, `passage_checks.*` (the checks against the Python chain, `--replay-passages` with
+  `--passage-parts` and `--passage-state`; a run asks none), `passage_inputs.*` (what the stage and the checks both read);
+  `src/infrastructure/folder_passage_report.*`, `passage_state_file.*`.
 - Tests `tests/passage_faces_test.cpp`, `passage_stations_test.cpp`, `passage_portions_test.cpp`,
   `passage_stage_test.cpp`, `passage_frame_test.cpp`, `passage_state_file_test.cpp`, `tests/revisit_*_test.cpp`.
 - `tools/revisit_fit.py` and `tests/test_revisit_fit.py`: the prototype (named exactly, so not the verification's
@@ -145,14 +147,14 @@ laid on each other; a portion that cannot be shown to fit is not published.
 
 ## To split in the first job
 
-From `python tools/function_sizes.py src --min 80` (2026-12-23): `revisit_fit` (`revisit_fit.cpp`, 649 lines),
-`passage_fit_portions` (329) and `run_passage_stage` (176, `passage_stage.cpp`), `passage_run_stretch`
+From `python tools/function_sizes.py src --min 80` (2026-12-27): `revisit_fit` (`revisit_fit.cpp`, 649 lines),
+`passage_fit_portions` (319) and `run_passage_stage` (124, `passage_stage.cpp`), `passage_run_stretch`
 (`passage_stations.cpp`, 256), `passage_list_portions` (`passage_portions.cpp`, 171), `revisit_force_rows`
 (`revisit_terms.cpp`, 165), `passage_build_map` (155), `revisit_find_pairs` (134), `revisit_carry_with_handle` (132),
 `read_passage_state` (112), `passage_epochs` (110), `revisit_prior_rows` (109), `revisit_form_patches` and
-`revisit_class_displacement` (108), `report_start_pairs` (103), `carry_and_witness` and `one_update` (102),
-`passage_views` (99), `revisit_jacobian_normals` (92), `update_file` (82), `passage_peaks` (80). The CLI's
-`run_passage_replay` (128) is the orchestrator's.
+`revisit_class_displacement` (108), `passage_views` (99), `revisit_jacobian_normals` (92), `passage_peaks` (80). The
+CLI's `run_passage_replay` (128) is the orchestrator's. `report_start_pairs`, `carry_and_witness`, `one_update` and
+`update_file` are done (2026-12-27, the checks moved out of the stage).
 
 ## Experiments
 
