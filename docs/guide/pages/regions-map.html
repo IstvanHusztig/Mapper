@@ -75,7 +75,7 @@
 <ul>
 <li><code>src/domain/ndt_map.{h,cpp}</code>: <code>ndt_cell_key</code>, <code>ndt_cell_index</code>, <code>decimate</code>, <code>update_rgd</code> (with <code>update_rgd_legacy</code>), <code>refresh_cell_inverse</code>, <code>ndt_cell_inverse</code>, <code>ndt_inverse_usable</code>.</li>
 <li><code>src/domain/ndt_types.h</code>: <code>NdtGridParameters</code>, <code>NdtBucket</code>.</li>
-<li><code>src/application/reference_map_step.{h,cpp}</code>: <code>seed_map</code>, <code>add_window_to_map</code> (<code>carry.points_global</code>, <code>acc_distance</code> and <code>map_rebuilds</code> live in <code>WindowLoopCarry</code>, <code>window_loop.h</code>, the orchestrator's).</li>
+<li><code>src/application/reference_map_step.{h,cpp}</code>: <code>seed_map</code>, <code>add_window_to_map</code> (<code>carry.points_global</code>, <code>acc_distance</code> and <code>map_rebuilds</code> live in <code>WindowLoopCarry</code>, <code>window_carry.h</code>; it is called from <code>hand_on_window</code>, <code>window_hand_off.cpp</code>; both the orchestrator's).</li>
 <li>Test: <code>tests/ndt_map_test.cpp</code>.</li>
 </ul>
 <h2 id="how-to-check-your-work">How to check your work</h2>
