@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 957 cases (7 should_fail, 42 skip), 7187 assertions, 771 python tests
-# assertions by macro: CHECK 5119, CHECK_FALSE 711, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 10, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1267, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 167 of them in asserting helpers; 433 calls of helpers, 2581 values, 1235 loop lines, 3475 number lines; 113 built files; 2478 python assertions
+# totals: 959 cases (7 should_fail, 42 skip), 7214 assertions, 771 python tests
+# assertions by macro: CHECK 5140, CHECK_FALSE 714, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 10, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1270, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 167 of them in asserting helpers; 433 calls of helpers, 2582 values, 1236 loop lines, 3478 number lines; 113 built files; 2478 python assertions
 # python lines by kind: assert 2500, call 122, conditional 2, default 111, guarded 108, loop 165, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -946,6 +946,22 @@
   assert: REQUIRE(repository.load(params.string(), read_config, read_paths, read_gui))
   assert: CHECK(read_paths.current_output_dir == paths.current_output_dir)
   assert: CHECK(read_paths.working_directory_preview == paths.working_directory_preview)
+
+[case] tests/folder_result_sink_test.cpp :: the results file gives back the loop closure's outcome and edges; without the block or with a broken one it says so
+  markers: -
+  value: const LoopClosureSummary s{"applied", {{3, 14, false}, {2, 15, true}}}
+  assert: REQUIRE(back)
+  assert: CHECK(why.empty())
+  assert: CHECK(back->applied())
+  assert: REQUIRE(back->edges.size() == 2)
+  assert: CHECK(back->edges[0].segment_i == 3)
+  assert: CHECK(back->edges[0].segment_j == 14)
+  assert: CHECK_FALSE(back->edges[0].cross_floor)
+  assert: CHECK(back->edges[1].cross_floor)
+  assert: CHECK_FALSE(read_loop_closure_summary(written("{\"elapsed_time_seconds\": 1.0}"), why))
+  assert: CHECK(why.empty())
+  assert: CHECK_FALSE(read_loop_closure_summary(written("{\"loop_closure\": {\"outcome\": \"applied\"}}"), why))
+  assert: CHECK(why.find("results.json") != std::string::npos)
 
 [file] tests/full_density_test.cpp
   default: timed_points() :: defaults of (std::size_t n, double t0 = 0.0, double step = 0.001)
@@ -10224,6 +10240,27 @@
   number: q.last_window = 1
   assert: CHECK_FALSE(place_moved(l, q).before_m.has_value())
 
+[case] tests/report_later_test.cpp :: report later stages: the loop edges come from the results file, whatever the log's sentences say
+  markers: -
+  loop: for (int w = 1; w <= 25; w++)
+  number: r.windows.push_back(window(w, 0.4 * (w - 1), 0.4))
+  number: r.settings.loop_closure_segment_windows = 10
+  number: r.loop_closure = LoopClosureSummary{"applied", {{0, 2, false}, {1, 2, true}}}
+  assert: CHECK(l.loop_from_results)
+  assert: CHECK(l.loop_outcome == "applied")
+  assert: CHECK(l.edges_consistent)
+  assert: REQUIRE(l.applied.size() == 2)
+  assert: CHECK(l.applied[0].segment_j == 2)
+  assert: CHECK(l.applied[0].first_i == 1)
+  assert: CHECK(l.applied[0].last_i == 10)
+  assert: CHECK(l.applied[0].first_j == 21)
+  assert: CHECK(l.applied[0].last_j == 25)
+  assert: CHECK(l.applied[1].cross_floor)
+  assert: CHECK(l.passage_summary == "no blind stretch")
+  assert: CHECK(none.loop_outcome == "not applied")
+  assert: CHECK(none.applied.empty())
+  assert: CHECK(later_stages(r).loop_outcome == "not run")
+
 [case] tests/report_later_test.cpp :: report later stages: a result without a log names the log's parts as not read
   markers: -
   number: r.windows = {window(1, 0.0, 0.4)}
@@ -11496,6 +11533,7 @@
   assert: CHECK(report.str().find("windows read from the window record record_") != std::string::npos)
   assert: CHECK(report.str().find("recording: lidar lidar0000.laz") != std::string::npos)
   assert: CHECK(report.str().find("from the log: stage durations") != std::string::npos)
+  assert: CHECK(report.str().find("loop closure (read from the results file): not applied") != std::string::npos)
   assert: CHECK(table.windows_from == "window_features.csv")
   assert: REQUIRE(find_window_record(with_terms, record_folder, why))
   assert: REQUIRE(read_window_record(record_folder, record, manifest, why))
