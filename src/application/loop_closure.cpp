@@ -344,107 +344,143 @@ namespace
         r.sigma_m = std::hypot(std::hypot(r.s1_m, r.s2_m), r.pattern_m);
     }
 
+    // the readings as the weak runs are found in them: which windows can be read and which of those are weak
+    struct ReadWindows
+    {
+        const std::vector<std::optional<WindowReadings>> &readings;
+        double axis_cos; // of loop_closure_odometry_axis_tolerance_deg
+        std::vector<char> readable, weak;
+
+        ReadWindows(const std::vector<std::optional<WindowReadings>> &r, const LoopOdometryRule &rule)
+            : readings(r), axis_cos(std::cos(rule.axis_tolerance_deg * DEG)), readable(r.size()), weak(r.size())
+        {
+            for (std::size_t k = 0; k < r.size(); k++)
+            {
+                readable[k] = readable_window(r[k]);
+                weak[k] = loop_window_weak(r[k], rule);
+            }
+        }
+        int count() const { return static_cast<int>(readings.size()); }
+        const WindowReadings &at(int k) const { return *readings[k]; } // only of a readable window
+        double pace(int k) const { return at(k).placed_move.norm() / at(k).duration_s; }
+    };
+
+    // the last window of the weak run that starts at k: the next weak ones along the same axis, one readable window that is
+    // not weak bridged
+    int weak_run_end(const ReadWindows &windows, int k)
+    {
+        const int W = windows.count();
+        const Eigen::Vector3d a0 = windows.at(k).weak_axis;
+        const auto same = [&](int j) { return windows.weak[j] && std::abs(windows.at(j).weak_axis.dot(a0)) >= windows.axis_cos; };
+        int e = k;
+        for (;;)
+        {
+            if (e + 1 < W && same(e + 1))
+                e += 1;
+            else if (e + 2 < W && windows.readable[e + 1] && same(e + 2))
+                e += 2;
+            else
+                return e;
+        }
+    }
+
+    // a run's duration, its counts and its axis: the mean of its weak windows' axes, pointing the way it was placed
+    void set_run_axis(LoopOdometryRun &r, const ReadWindows &windows)
+    {
+        const Eigen::Vector3d a0 = windows.at(r.first_window).weak_axis;
+        Eigen::Vector3d axis = Eigen::Vector3d::Zero();
+        Eigen::Vector3d placed = Eigen::Vector3d::Zero();
+        for (int j = r.first_window; j <= r.last_window; j++)
+        {
+            placed += windows.at(j).placed_move;
+            r.duration_s += windows.at(j).duration_s;
+            if (!windows.weak[j])
+                continue;
+            const double d = windows.at(j).weak_axis.dot(a0);
+            axis += windows.at(j).weak_axis * static_cast<double>((d > 0.0) - (d < 0.0));
+            r.weak_windows++;
+            r.travel_measured_windows += static_cast<int>(windows.at(j).travel_measured());
+        }
+        axis /= static_cast<double>(r.weak_windows);
+        axis.normalize();
+        if (placed.dot(axis) < 0.0)
+            axis = -axis;
+        r.axis = axis;
+        for (int j = r.first_window; j <= r.last_window; j++)
+            if (windows.weak[j])
+                r.largest_axis_angle_deg =
+                    std::max(r.largest_axis_angle_deg, std::acos(std::clamp(std::abs(windows.at(j).weak_axis.dot(axis)), 0.0, 1.0)) / DEG);
+    }
+
+    // the median pace of the 3 nearest readable windows that are not weak, from a window on in steps of +1 or -1; NaN: none
+    double pace_beside_run(const ReadWindows &windows, int from, int step)
+    {
+        std::vector<double> paces;
+        for (int j = from; j >= 0 && j < windows.count() && paces.size() < 3; j += step)
+            if (windows.readable[j] && !windows.weak[j])
+                paces.push_back(windows.pace(j));
+        return paces.empty() ? std::nan("") : median_of(paces);
+    }
+
+    // the pace before and after a run; a side without one takes the other's, a run with neither the mean of `along`, its own
+    // windows' paces along its axis
+    void set_run_paces(LoopOdometryRun &r, const ReadWindows &windows, const std::vector<double> &along)
+    {
+        double before = pace_beside_run(windows, r.first_window - 1, -1);
+        double after = pace_beside_run(windows, r.last_window + 1, 1);
+        if (std::isnan(before))
+            before = after;
+        if (std::isnan(after))
+            after = before;
+        if (std::isnan(before))
+        {
+            double sum = 0.0;
+            for (double x : along)
+                sum += x;
+            before = after = sum / static_cast<double>(along.size());
+        }
+        r.pace_before_mps = before;
+        r.pace_after_mps = after;
+    }
+
+    // what each window of a run adds to its uncertainty: its pace along the axis against the line from the pace before to
+    // the pace after
+    std::vector<RunWindow> run_windows(const LoopOdometryRun &r, const ReadWindows &windows, const std::vector<double> &along)
+    {
+        double elapsed = 0.0;
+        std::vector<RunWindow> parts(along.size());
+        for (std::size_t j = 0; j < parts.size(); j++)
+        {
+            const WindowReadings &x = windows.at(r.first_window + static_cast<int>(j));
+            elapsed += x.duration_s;
+            const double f = (elapsed - x.duration_s / 2.0) / r.duration_s;
+            const double expected = r.pace_before_mps + (r.pace_after_mps - r.pace_before_mps) * f;
+            parts[j] = {x.duration_s, std::abs(along[j] - expected) * x.duration_s, x.placed_move.norm(), x.travel_measured()};
+        }
+        return parts;
+    }
+
     // the weak runs of loop_odometry_step_information (its steps 1 to 3), without the steps' shares (only readable windows
-    // are read below)
+    // are read)
     std::vector<LoopOdometryRun> weak_runs(const std::vector<std::optional<WindowReadings>> &readings, const LoopOdometryRule &rule)
     {
-        const int W = static_cast<int>(readings.size());
-        std::vector<char> readable(W), weak(W);
-        for (int k = 0; k < W; k++)
-        {
-            readable[k] = readable_window(readings[k]);
-            weak[k] = loop_window_weak(readings[k], rule);
-        }
-        const auto rd = [&](int k) -> const WindowReadings & { return *readings[k]; };
-        const double axis_cos = std::cos(rule.axis_tolerance_deg * DEG);
-        const auto pace = [&](int k) { return rd(k).placed_move.norm() / rd(k).duration_s; };
-
+        const ReadWindows windows(readings, rule);
         std::vector<LoopOdometryRun> runs;
-        int k = 0;
-        while (k < W)
+        for (int k = 0; k < windows.count(); k++)
         {
-            if (!weak[k])
-            {
-                k++;
+            if (!windows.weak[k])
                 continue;
-            }
-            const Eigen::Vector3d a0 = rd(k).weak_axis;
-            const auto same = [&](int j) { return weak[j] && std::abs(rd(j).weak_axis.dot(a0)) >= axis_cos; };
-            int e = k;
-            for (;;)
-            {
-                if (e + 1 < W && same(e + 1))
-                    e += 1;
-                else if (e + 2 < W && readable[e + 1] && same(e + 2))
-                    e += 2;
-                else
-                    break;
-            }
             LoopOdometryRun r;
             r.first_window = k;
-            r.last_window = e;
-            Eigen::Vector3d axis = Eigen::Vector3d::Zero();
-            Eigen::Vector3d placed = Eigen::Vector3d::Zero();
-            for (int j = k; j <= e; j++)
-            {
-                placed += rd(j).placed_move;
-                r.duration_s += rd(j).duration_s;
-                if (!weak[j])
-                    continue;
-                const double d = rd(j).weak_axis.dot(a0);
-                axis += rd(j).weak_axis * static_cast<double>((d > 0.0) - (d < 0.0));
-                r.weak_windows++;
-                r.travel_measured_windows += static_cast<int>(rd(j).travel_measured());
-            }
-            axis /= static_cast<double>(r.weak_windows);
-            axis.normalize();
-            if (placed.dot(axis) < 0.0)
-                axis = -axis;
-            r.axis = axis;
-            for (int j = k; j <= e; j++)
-                if (weak[j])
-                    r.largest_axis_angle_deg =
-                        std::max(r.largest_axis_angle_deg, std::acos(std::clamp(std::abs(rd(j).weak_axis.dot(axis)), 0.0, 1.0)) / DEG);
-
-            // the pace before and after: the 3 nearest readable non-weak windows on each side
-            std::vector<double> before, after;
-            for (int j = k - 1; j >= 0 && before.size() < 3; j--)
-                if (readable[j] && !weak[j])
-                    before.push_back(pace(j));
-            for (int j = e + 1; j < W && after.size() < 3; j++)
-                if (readable[j] && !weak[j])
-                    after.push_back(pace(j));
-            double vb = before.empty() ? std::nan("") : median_of(before);
-            double va = after.empty() ? std::nan("") : median_of(after);
-            if (std::isnan(vb))
-                vb = va;
-            if (std::isnan(va))
-                va = vb;
-            const int n = e - k + 1;
-            std::vector<double> v(n);
-            for (int j = 0; j < n; j++)
-                v[j] = rd(k + j).placed_move.dot(axis) / rd(k + j).duration_s;
-            if (std::isnan(vb))
-            {
-                double mean = 0.0;
-                for (double x : v)
-                    mean += x;
-                vb = va = mean / n;
-            }
-            r.pace_before_mps = vb;
-            r.pace_after_mps = va;
-            double elapsed = 0.0;
-            std::vector<RunWindow> parts(n);
-            for (int j = 0; j < n; j++)
-            {
-                const double dur = rd(k + j).duration_s;
-                elapsed += dur;
-                const double f = (elapsed - dur / 2.0) / r.duration_s;
-                parts[j] = {dur, std::abs(v[j] - (vb + (va - vb) * f)) * dur, rd(k + j).placed_move.norm(), rd(k + j).travel_measured()};
-            }
-            set_run_sigma(r, parts, rule);
+            r.last_window = weak_run_end(windows, k);
+            set_run_axis(r, windows);
+            std::vector<double> along; // each window's placed pace along the axis
+            for (int j = r.first_window; j <= r.last_window; j++)
+                along.push_back(windows.at(j).placed_move.dot(r.axis) / windows.at(j).duration_s);
+            set_run_paces(r, windows, along);
+            set_run_sigma(r, run_windows(r, windows, along), rule);
             runs.push_back(r);
-            k = e + 1;
+            k = r.last_window;
         }
         return runs;
     }
@@ -530,96 +566,117 @@ namespace
     }
 } // namespace
 
-std::vector<Eigen::Affine3d> optimize_loop_pose_graph(const std::vector<Eigen::Affine3d> &initial, const std::vector<LoopClosureEdge> &loops,
-                                                      const OdometryConfig &params, const LoopOdometryEdgeInformation *odometry_information)
+namespace
 {
-    const int n = static_cast<int>(initial.size());
-    std::vector<Eigen::Matrix<double, 6, 1>> odo(n > 0 ? n - 1 : 0);
-    for (int k = 0; k + 1 < n; k++)
-        odo[k] = relative_measurement(initial[k], initial[k + 1]);
-    std::vector<Eigen::Matrix<double, 6, 1>> loop_meas;
-    for (const auto &e : loops)
-        loop_meas.push_back(relative_measurement(initial[e.i], e.correction * initial[e.j]));
-
-    const double w_odo_t = 1.0 / std::pow(params.loop_closure_odometry_sigma_m, 2);
-    const double w_odo_r = 1.0 / std::pow(params.loop_closure_odometry_sigma_deg * DEG, 2);
-    const double w_loop_t = 1.0 / std::pow(params.loop_closure_edge_sigma_m, 2);
-    const double w_loop_r = 1.0 / std::pow(params.loop_closure_edge_sigma_deg * DEG, 2);
-
-    std::vector<TaitBryanPose> poses;
-    for (const auto &p : initial)
-        poses.push_back(pose_tait_bryan_from_affine_matrix(p));
-
-    // the loop edge's squared residual in sigmas
-    const auto loop_edge_cost = [&](const std::vector<TaitBryanPose> &ps, size_t e)
+    // the pose graph over the segments' poses: the odometry steps between neighbours and the loop edges
+    class SegmentPoseGraph
     {
-        if (loops[e].information)
+    public:
+        SegmentPoseGraph(const std::vector<Eigen::Affine3d> &initial, const std::vector<LoopClosureEdge> &loops, const OdometryConfig &params,
+                         const LoopOdometryEdgeInformation *odometry_information)
+            : loops_(loops), odometry_information_(odometry_information), n_(static_cast<int>(initial.size())),
+              odometry_t_(1.0 / std::pow(params.loop_closure_odometry_sigma_m, 2)),
+              odometry_r_(1.0 / std::pow(params.loop_closure_odometry_sigma_deg * DEG, 2)),
+              loop_t_(1.0 / std::pow(params.loop_closure_edge_sigma_m, 2)), loop_r_(1.0 / std::pow(params.loop_closure_edge_sigma_deg * DEG, 2))
         {
-            const Eigen::Matrix<double, 6, 1> d = information_edge_residual(ps[loops[e].i], ps[loops[e].j], loop_meas[e]);
-            return d.dot(loops[e].omega * d);
+            for (int k = 0; k + 1 < n_; k++)
+                steps_.push_back(relative_measurement(initial[k], initial[k + 1]));
+            for (const auto &e : loops)
+                edges_.push_back(relative_measurement(initial[e.i], e.correction * initial[e.j]));
         }
-        return relative_pose_edge_cost(ps, loops[e].i, loops[e].j, loop_meas[e], w_loop_t, w_loop_r);
+
+        // the sum of the squared residuals in sigmas
+        double cost(const std::vector<TaitBryanPose> &poses) const
+        {
+            double c = 0.0;
+            for (int k = 0; k + 1 < n_; k++)
+                c += odometry_information_ ? information_cost(poses, k, k + 1, steps_[k], (*odometry_information_)[k])
+                                           : relative_pose_edge_cost(poses, k, k + 1, steps_[k], odometry_t_, odometry_r_);
+            for (size_t e = 0; e < loops_.size(); e++)
+                c += loops_[e].information ? information_cost(poses, loops_[e].i, loops_[e].j, edges_[e], loops_[e].omega)
+                                           : relative_pose_edge_cost(poses, loops_[e].i, loops_[e].j, edges_[e], loop_t_, loop_r_);
+            return c;
+        }
+
+        // the Gauss-Newton step from these poses, damped by lambda (0: not); none when the system can't be solved
+        std::optional<Eigen::VectorXd> step(const std::vector<TaitBryanPose> &poses, double lambda) const
+        {
+            std::vector<Eigen::Triplet<double>> A;
+            Eigen::VectorXd b = Eigen::VectorXd::Zero(6 * n_);
+            add_edges(poses, A, b);
+            for (int r = 0; r < 6; r++)
+                A.emplace_back(r, r, 1e12); // first segment pose fixed
+            Eigen::SparseMatrix<double> AtPA(6 * n_, 6 * n_);
+            AtPA.setFromTriplets(A.begin(), A.end());
+            if (lambda > 0.0)
+                for (int r = 0; r < 6 * n_; r++)
+                    AtPA.coeffRef(r, r) *= 1.0 + lambda;
+            Eigen::SimplicialCholesky<Eigen::SparseMatrix<double>> solver(AtPA);
+            if (solver.info() != Eigen::Success)
+                return std::nullopt;
+            const Eigen::VectorXd dx = solver.solve(b);
+            if (solver.info() != Eigen::Success || !dx.allFinite())
+                return std::nullopt;
+            return dx;
+        }
+
+    private:
+        using Measurement = Eigen::Matrix<double, 6, 1>;
+
+        static double information_cost(const std::vector<TaitBryanPose> &poses, int from, int to, const Measurement &m,
+                                       const Eigen::Matrix<double, 6, 6> &omega)
+        {
+            const Measurement d = information_edge_residual(poses[from], poses[to], m);
+            return d.dot(omega * d);
+        }
+
+        void add_edges(const std::vector<TaitBryanPose> &poses, std::vector<Eigen::Triplet<double>> &A, Eigen::VectorXd &b) const
+        {
+            for (int k = 0; k + 1 < n_; k++)
+                if (odometry_information_)
+                    add_information_edge(A, b, poses, k, k + 1, steps_[k], (*odometry_information_)[k]);
+                else
+                    add_relative_pose_edge(A, b, poses, k, k + 1, steps_[k], odometry_t_, odometry_r_);
+            for (size_t e = 0; e < loops_.size(); e++)
+                if (loops_[e].information)
+                    add_information_edge(A, b, poses, loops_[e].i, loops_[e].j, edges_[e], loops_[e].omega);
+                else
+                    add_relative_pose_edge(A, b, poses, loops_[e].i, loops_[e].j, edges_[e], loop_t_, loop_r_);
+        }
+
+        const std::vector<LoopClosureEdge> &loops_;
+        const LoopOdometryEdgeInformation *odometry_information_; // none: the fixed sigmas
+        int n_;
+        double odometry_t_, odometry_r_, loop_t_, loop_r_; // the fixed sigmas' weights
+        std::vector<Measurement> steps_, edges_;           // the odometry steps' and the loop edges' relative poses
     };
 
-    const auto cost_of = [&](const std::vector<TaitBryanPose> &ps)
+    std::vector<TaitBryanPose> moved_poses(std::vector<TaitBryanPose> poses, const Eigen::VectorXd &dx)
     {
-        double c = 0.0;
-        for (int k = 0; k + 1 < n; k++)
-            if (odometry_information)
-            {
-                const Eigen::Matrix<double, 6, 1> d = information_edge_residual(ps[k], ps[k + 1], odo[k]);
-                c += d.dot((*odometry_information)[k] * d);
-            }
-            else
-                c += relative_pose_edge_cost(ps, k, k + 1, odo[k], w_odo_t, w_odo_r);
-        for (size_t e = 0; e < loops.size(); e++)
-            c += loop_edge_cost(ps, e);
-        return c;
-    };
+        for (int k = 0; k < static_cast<int>(poses.size()); k++)
+        {
+            poses[k].px += dx(6 * k + 0);
+            poses[k].py += dx(6 * k + 1);
+            poses[k].pz += dx(6 * k + 2);
+            poses[k].om += dx(6 * k + 3);
+            poses[k].fi += dx(6 * k + 4);
+            poses[k].ka += dx(6 * k + 5);
+        }
+        return poses;
+    }
 
-    const auto solve = [&]()
+    void solve_pose_graph(const SegmentPoseGraph &graph, std::vector<TaitBryanPose> &poses)
     {
-        double cost = cost_of(poses);
+        double cost = graph.cost(poses);
         double lambda = 0.0; // 0: plain Gauss-Newton; raised only when a step fails to lower the cost
         int iter = 0;
         for (int attempt = 0; attempt < 60 && iter < 30; attempt++)
         {
-            std::vector<Eigen::Triplet<double>> A;
-            Eigen::VectorXd b = Eigen::VectorXd::Zero(6 * n);
-            for (int k = 0; k + 1 < n; k++)
-                if (odometry_information)
-                    add_information_edge(A, b, poses, k, k + 1, odo[k], (*odometry_information)[k]);
-                else
-                    add_relative_pose_edge(A, b, poses, k, k + 1, odo[k], w_odo_t, w_odo_r);
-            for (size_t e = 0; e < loops.size(); e++)
-                if (loops[e].information)
-                    add_information_edge(A, b, poses, loops[e].i, loops[e].j, loop_meas[e], loops[e].omega);
-                else
-                    add_relative_pose_edge(A, b, poses, loops[e].i, loops[e].j, loop_meas[e], w_loop_t, w_loop_r);
-            for (int r = 0; r < 6; r++)
-                A.emplace_back(r, r, 1e12); // first segment pose fixed
-            Eigen::SparseMatrix<double> AtPA(6 * n, 6 * n);
-            AtPA.setFromTriplets(A.begin(), A.end());
-            if (lambda > 0.0)
-                for (int r = 0; r < 6 * n; r++)
-                    AtPA.coeffRef(r, r) *= 1.0 + lambda;
-            Eigen::SimplicialCholesky<Eigen::SparseMatrix<double>> solver(AtPA);
-            if (solver.info() != Eigen::Success)
-                break;
-            const Eigen::VectorXd dx = solver.solve(b);
-            if (solver.info() != Eigen::Success || !dx.allFinite())
-                break;
-            std::vector<TaitBryanPose> trial = poses;
-            for (int k = 0; k < n; k++)
-            {
-                trial[k].px += dx(6 * k + 0);
-                trial[k].py += dx(6 * k + 1);
-                trial[k].pz += dx(6 * k + 2);
-                trial[k].om += dx(6 * k + 3);
-                trial[k].fi += dx(6 * k + 4);
-                trial[k].ka += dx(6 * k + 5);
-            }
-            const double trial_cost = cost_of(trial);
+            const std::optional<Eigen::VectorXd> dx = graph.step(poses, lambda);
+            if (!dx)
+                return;
+            const std::vector<TaitBryanPose> trial = moved_poses(poses, *dx);
+            const double trial_cost = graph.cost(trial);
             // a step that doesn't raise the cost beyond rounding is kept; otherwise damp and try again from the same poses
             if (std::isfinite(trial_cost) && trial_cost <= cost * (1.0 + 1e-9) + 1e-12)
             {
@@ -629,18 +686,26 @@ std::vector<Eigen::Affine3d> optimize_loop_pose_graph(const std::vector<Eigen::A
                 if (lambda < 1e-9)
                     lambda = 0.0;
                 iter++;
-                if (dx.norm() < 1e-8)
-                    break;
+                if (dx->norm() < 1e-8)
+                    return;
             }
             else
             {
                 lambda = lambda > 0.0 ? lambda * 10.0 : 1e-3;
                 if (lambda > 1e6)
-                    break;
+                    return;
             }
         }
-    };
-    solve();
+    }
+} // namespace
+
+std::vector<Eigen::Affine3d> optimize_loop_pose_graph(const std::vector<Eigen::Affine3d> &initial, const std::vector<LoopClosureEdge> &loops,
+                                                      const OdometryConfig &params, const LoopOdometryEdgeInformation *odometry_information)
+{
+    std::vector<TaitBryanPose> poses;
+    for (const auto &p : initial)
+        poses.push_back(pose_tait_bryan_from_affine_matrix(p));
+    solve_pose_graph(SegmentPoseGraph(initial, loops, params, odometry_information), poses);
     std::vector<Eigen::Affine3d> result;
     for (const auto &p : poses)
         result.push_back(affine_matrix_from_pose_tait_bryan(p));
