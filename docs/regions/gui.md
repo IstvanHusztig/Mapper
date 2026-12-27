@@ -38,6 +38,15 @@ number of the processing.
   odometry; during a run the window draws at most about 10 frames per second, because a slower run would change results
   through `real_time_threshold_seconds`. Idle it draws nothing.
 - While a run computes the Downloader's copying waits (`hold_others`), and `continue_run` waits until it has stopped.
+- The PC does not go to sleep by itself while a scan is copied or processed or waits for its turn (`KeepAwake`, asked
+  once a frame by `App::follow_runs` from `GuiViewModel::must_stay_awake`); not while the run is paused and nothing is
+  copied. The screen may turn off; the lid, the sleep button and an empty battery still put it to sleep, and on battery
+  Windows may after a while (plug it in for long jobs).
+- A copy that goes on after an interruption reads the last 64 MB again (after a power cut that part can be empty
+  although the size is right); each file is forced to the disk every 32 MB and at its end (`DurableFile`). A point cloud
+  whose end is missing is deleted on the PC and copied again by the next Start. Host names are compared without regard
+  to capitals or a dot at the end (`same_host`). A typed password is wiped after a failed connection unless a lost
+  connection still needs it.
 - While a run computes nothing is read from disk for the result view and no place is exported (an open, a section, a
   spot's passes and an export wait); they go on while the run is paused and has come to its checkpoint, has ended or its
   tab was closed (D42).
@@ -63,8 +72,8 @@ number of the processing.
 - Not owned, though close: the report of a run (`report_*`), the settings, their list and descriptions, the command line
   (orchestrator); `tools/render_bench/` (verification, although it compiles `renderer.cpp`); the loader's use of the
   `ResultSink`'s files (orchestrator); the Downloader's `src/application/remote_*`,
-  `src/infrastructure/{sftp_scanner,scan_copier,windows_password_store,dlidar_search}.*`, their tests
-  `remote_scans_test.cpp`, `scan_copier_test.cpp`, and `3rdparty/libssh2`, `tools/dlidar_check` (orchestrator).
+  `src/infrastructure/{sftp_scanner,scan_copier,durable_file,keep_awake,windows_password_store,dlidar_search}.*`, their
+  tests `remote_scans_test.cpp`, `scan_copier_test.cpp`, `keep_awake_test.cpp`, and `3rdparty/libssh2`, `tools/dlidar_check` (orchestrator).
 
 ## Decided by the user
 

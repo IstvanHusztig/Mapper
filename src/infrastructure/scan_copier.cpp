@@ -1,5 +1,7 @@
 #include "scan_copier.h"
 
+#include "durable_file.h"
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -15,6 +17,7 @@ namespace
 {
 constexpr std::string_view part_ending = ".part";
 constexpr std::size_t part_bytes = 1 << 20;
+constexpr std::uint64_t forced_every = part_read_again / 2; // to the disk, so that what is read again covers the rest
 
 bool is_part(const fs::path &folder) { return folder.filename().string().ends_with(part_ending); }
 
@@ -99,17 +102,34 @@ bool has_its_end(const fs::path &laz)
     return file && version == 0 && chunks > 0;
 }
 
-void copy_file(RemoteScanner &scanner, const std::string &from, const RemoteFile &file, const fs::path &to,
+// How much of its k-th file an interrupted copy has for certain. A file is forced to the disk before the next one begins.
+std::uint64_t certain_bytes(const RemoteScan &scan, std::size_t k, const fs::path &part, std::uint64_t read_again)
+{
+    const std::uint64_t have = size_of(part / scan.files[k].name), size = scan.files[k].size;
+    if (have > size) // not a beginning of this file
+        return 0;
+    if (have == size && k + 1 < scan.files.size() && fs::exists(part / scan.files[k + 1].name))
+        return size;
+    return have > read_again ? have - read_again : 0;
+}
+
+// have: how much of it is there for certain; what follows is read again
+void copy_file(RemoteScanner &scanner, const std::string &from, const RemoteFile &file, const fs::path &to, std::uint64_t have,
                std::uint64_t before, const CopyHooks &hooks)
 {
-    std::uint64_t have = size_of(to);
-    if (have > file.size) // not a beginning of this file
-        have = 0;
     if (have == file.size && fs::exists(to))
         return;
-    std::ofstream out(to, std::ios::binary | (have > 0 ? std::ios::app : std::ios::trunc));
-    if (!out)
+    std::error_code error;
+    if (have > 0)
+        fs::resize_file(to, have, error);
+    DurableFile out(to, have > 0);
+    if (error || !out.is_open())
         throw CopyError("\"" + to.string() + "\" can't be written.");
+    const auto check = [&](bool written) {
+        if (!written)
+            throw CopyError("\"" + to.string() + "\" can't be written: is the disk full?");
+    };
+    std::uint64_t forced = have;
     const auto reader = scanner.open(from, have);
     std::vector<char> part(part_bytes);
     while (have < file.size)
@@ -119,12 +139,17 @@ void copy_file(RemoteScanner &scanner, const std::string &from, const RemoteFile
         const std::size_t got = reader->read(part.data(), part.size());
         if (got == 0)
             throw CopyError(file.name + " ended early: it was changed on dLidar meanwhile. List the scans again.");
-        if (!out.write(part.data(), static_cast<std::streamsize>(got)) || !out.flush())
-            throw CopyError("\"" + to.string() + "\" can't be written: is the disk full?");
+        check(out.write(part.data(), got));
         have += got;
+        if (have - forced >= forced_every)
+        {
+            check(out.force_to_disk());
+            forced = have;
+        }
         if (hooks.progress)
             hooks.progress(before + have);
     }
+    check(out.force_to_disk());
 }
 
 // Windows refuses to rename a folder for a moment while a virus scanner or the search reads a new file in it
@@ -177,15 +202,14 @@ std::optional<fs::path> copy_already_there(const RemoteScan &scan, const fs::pat
     return std::nullopt;
 }
 
-std::uint64_t bytes_to_copy(const RemoteScan &scan, const fs::path &destination)
+std::uint64_t bytes_to_copy(const RemoteScan &scan, const fs::path &destination, std::uint64_t read_again)
 {
     if (copy_already_there(scan, destination))
         return 0;
     std::uint64_t bytes = scan.bytes();
     if (const auto part = interrupted_copy(scan, destination))
-        for (const RemoteFile &file : scan.files)
-            if (const std::uint64_t have = size_of(*part / file.name); have <= file.size)
-                bytes -= have;
+        for (std::size_t k = 0; k < scan.files.size(); ++k)
+            bytes -= certain_bytes(scan, k, *part, read_again);
     return bytes;
 }
 
@@ -204,15 +228,20 @@ fs::path copy_scan(RemoteScanner &scanner, const std::string &root, const Remote
     if (error)
         throw CopyError("The folder \"" + part.string() + "\" can't be made (" + error.message() + ").");
     std::uint64_t before = 0;
-    for (const RemoteFile &file : scan.files)
+    for (std::size_t k = 0; k < scan.files.size(); ++k)
     {
-        copy_file(scanner, root + "/" + scan.name + "/" + file.name, file, part / file.name, before, hooks);
+        const RemoteFile &file = scan.files[k];
+        copy_file(scanner, root + "/" + scan.name + "/" + file.name, file, part / file.name, certain_bytes(scan, k, part, hooks.read_again), before, hooks);
         before += file.size;
     }
     if (!all_sizes_match(scan, part))
         throw CopyError("The copied files don't have the sizes they have on dLidar.");
     if (!has_its_end(part / scan.files.back().name))
-        throw CopyError("The point cloud is damaged: its end is missing. The copy stays in \"" + part.string() + "\".");
+    {
+        fs::remove(part / scan.files.back().name, error); // or the next Start would find it copied
+        throw CopyError("The point cloud is damaged: its end is missing. The next Start copies it again. If this message comes back, "
+                        "the scan is damaged on dLidar.");
+    }
     const fs::path whole = free_name(destination, name, "");
     rename_patiently(part, whole);
     return whole;

@@ -398,6 +398,12 @@ void GuiViewModel::continue_run()
     progress_.set_paused(false);
 }
 
+bool GuiViewModel::must_stay_awake() const
+{
+    const bool processes = running() ? !progress_.paused() || resuming_ : queue_.size() > 0;
+    return processes || downloader_.copying();
+}
+
 RunStatus GuiViewModel::status() const
 {
     const std::lock_guard<std::mutex> lock(status_mutex_);

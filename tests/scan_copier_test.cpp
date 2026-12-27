@@ -67,6 +67,14 @@ struct Copying
     fs::path copy(const RemoteScan &s, const CopyHooks &hooks = {}) { return copy_scan(scanner, scanner.root, s, destination, hooks); }
     std::size_t folders() const { return static_cast<std::size_t>(std::distance(fs::directory_iterator(destination), fs::directory_iterator())); }
 };
+
+// after a power cut a file can have its size, but nothing in its last part
+void empty_the_end(const fs::path &file, std::uint64_t bytes)
+{
+    const std::uint64_t size = fs::file_size(file);
+    fs::resize_file(file, size - bytes);
+    fs::resize_file(file, size); // zeros
+}
 } // namespace
 
 TEST_CASE("scan copier: the three files arrive as they are on dLidar, and nothing else")
@@ -104,12 +112,57 @@ TEST_CASE("scan copier: an interrupted copy goes on where it stopped, also when 
     const RemoteScan scan = c.scan("Entrance");
     CHECK(bytes_to_copy(scan, c.destination) < scan.bytes());
     c.scanner.opened.clear();
-    const fs::path copy = c.copy(scan);
+    const fs::path copy = c.copy(scan, {.read_again = 1000});
     CHECK(copy == c.destination / "Entrance");
     CHECK(content(copy / "lidar0007.laz") == c.laz);
     REQUIRE(c.scanner.opened.size() == 1); // the small files were whole
     CHECK_FALSE(c.scanner.opened.front().ends_with("@0"));
     CHECK(c.folders() == 1);
+}
+
+TEST_CASE("scan copier: what a power cut left empty at the end of an interrupted copy is read again")
+{
+    Copying c;
+    const RemoteScan scan = c.scan();
+    int reads = 0;
+    c.scanner.before_read = [&] {
+        if (++reads == 60)
+            throw RemoteError(RemoteError::Kind::Lost, "Wi-Fi");
+    };
+    CHECK_THROWS_AS(c.copy(scan), RemoteError);
+    c.scanner.before_read = nullptr;
+    const fs::path part = c.destination / "dLidar-scan-0007.part";
+    REQUIRE(fs::file_size(part / "lidar0007.laz") > 20000);
+    empty_the_end(part / "lidar0007.laz", 9000);
+    CHECK(bytes_to_copy(scan, c.destination, 10000) == bytes_to_copy(scan, c.destination, 0) + 10000);
+    c.scanner.opened.clear();
+    const fs::path copy = c.copy(scan, {.read_again = 10000});
+    CHECK(content(copy / "lidar0007.laz") == c.laz);
+    CHECK_FALSE(c.scanner.opened.front().ends_with("@0")); // not all of it
+}
+
+TEST_CASE("scan copier: a small file whose copy was the last thing done is copied anew")
+{
+    Copying c;
+    const RemoteScan scan = c.scan();
+    const fs::path copy = c.copy(scan);
+    const fs::path part = c.destination / "dLidar-scan-0007.part";
+    fs::rename(copy, part);
+    fs::remove(part / "lidar0007.laz");
+    empty_the_end(part / "imu0007.csv", 4000);
+    CHECK(content(c.copy(scan) / "imu0007.csv") == std::string(5000, 'i'));
+}
+
+TEST_CASE("scan copier: a point cloud whole by its size but without its end is copied again by the next Start")
+{
+    Copying c;
+    const RemoteScan scan = c.scan();
+    const fs::path part = c.destination / "dLidar-scan-0007.part";
+    fs::rename(c.copy(scan), part);
+    empty_the_end(part / "lidar0007.laz", 2000);
+    CHECK_THROWS_AS(c.copy(scan, {.read_again = 0}), CopyError);
+    CHECK_FALSE(copy_already_there(scan, c.destination));
+    CHECK(content(c.copy(scan, {.read_again = 0}) / "lidar0007.laz") == c.laz);
 }
 
 TEST_CASE("scan copier: a scan already there is not copied again, and another of the same name overwrites nothing")

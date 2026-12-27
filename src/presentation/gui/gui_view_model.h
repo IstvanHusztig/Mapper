@@ -146,6 +146,8 @@ public:
     bool resuming() const { return resuming_; }
     // once a frame: a resumed run goes on as soon as nothing is read or written any more
     void continue_run();
+    // Scans are copied or processed, or wait for their turn: the PC must not go to sleep. Not for a paused run.
+    bool must_stay_awake() const;
     // no run computes: none goes, or it is paused and has come to its checkpoint
     bool may_read() const { return !resuming_ && (!running() || progress_.parked()); }
     // what is asked of a result waits: a run computes, or one waits to start and none is paused

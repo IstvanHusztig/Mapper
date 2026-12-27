@@ -327,6 +327,22 @@ TEST_CASE("scan downloader: a lost connection processes nothing; Start connects 
     CHECK(desk.station.logins == 2);
 }
 
+TEST_CASE("scan downloader: connected again under the name in capitals, the ticks stay; another dLidar has none")
+{
+    Desk desk;
+    ScanDownloader &d = *desk.downloader;
+    desk.connect();
+    d.set_download(desk.row("scan-2"), true);
+    const auto connect_to = [&](const std::string &host) {
+        d.connect({host, "pi", "right", std::nullopt});
+        d.wait();
+    };
+    connect_to("DLidar");
+    CHECK(d.state().rows[desk.row("scan-2")].download);
+    connect_to("another");
+    CHECK_FALSE(d.state().rows[desk.row("scan-2")].download);
+}
+
 TEST_CASE("scan downloader: a scan copied before the connection was lost is processed after the next Start")
 {
     Desk desk;
@@ -480,6 +496,51 @@ TEST_CASE("downloader tab: a known key is kept per host, and replaced when anoth
     CHECK(known_key(keys, "one") == second);
     CHECK(known_key(keys, "two") == second);
     CHECK(with_known_key(keys, "one", second).size() == keys.size());
+}
+
+TEST_CASE("downloader tab: a host written in capitals or with a dot at its end is the same dLidar")
+{
+    const HostKey first{"ecdsa-sha2-nistp256", "SHA256:first"}, second{"rsa-sha2-512", "SHA256:d"};
+    const std::string keys = with_known_key("", "one.local", first);
+    CHECK(known_key(keys, "ONE.local") == first);
+    CHECK(known_key(keys, "One.local.") == first);
+    CHECK_FALSE(known_key(keys, "one"));
+    CHECK(known_key(with_known_key(keys, "ONE.local", second), "one.local") == second);
+
+    Desk desk;
+    DownloaderSettings settings;
+    settings.user = "pi";
+    settings.host = "DLidar";
+    settings.known_keys = with_known_key("", "dlidar", second);
+    DownloaderTab tab(*desk.downloader, settings, [] {});
+    tab.form().password = "right";
+    tab.act({.connect = true});
+    desk.downloader->wait();
+    tab.update(true, false);
+    CHECK(tab.view().state.link == Link::OtherKey); // said, as for the name first typed
+    CHECK(desk.station.given.empty());
+}
+
+TEST_CASE("scan downloader: it copies, for keeping the PC awake, also while dLidar records, not while a scan is processed")
+{
+    Desk desk;
+    ScanDownloader &d = *desk.downloader;
+    desk.connect();
+    CHECK_FALSE(d.copying());
+    std::atomic<bool> copied{false};
+    desk.station.scanner.before_read = [&] { copied = d.copying(); };
+    d.set_download(0, true);
+    d.start();
+    d.wait();
+    CHECK(copied);
+    CHECK_FALSE(d.copying());
+    d.hold();
+    d.set_download(1, true);
+    d.start();
+    CHECK(desk.until([](const DownloaderState &s) { return s.copying == Copying::ScanIsProcessed; }));
+    CHECK_FALSE(d.copying());
+    d.release();
+    d.wait();
 }
 
 TEST_CASE("downloader tab: what is needed to connect again is in the settings, the password is not; a closed tab ends the connection")

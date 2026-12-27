@@ -196,6 +196,32 @@ TEST_CASE("processing tabs: started runs go one after the other in the order of 
     CHECK(model.status_of(2).state == RunState::Ready); // taken out: it did not run
 }
 
+TEST_CASE("run queue: the PC stays awake while a run goes or waits for its turn, not for a paused one")
+{
+    const Folder a("awake_a"), b("awake_b");
+    HeldRun run;
+    GuiViewModel model(run.callback());
+    model.select_setup(1);
+    REQUIRE(model.pick_recording(a.text()));
+    CHECK_FALSE(model.must_stay_awake());
+    REQUIRE(model.start_run());
+    CHECK(model.must_stay_awake());
+    model.pause_run();
+    CHECK_FALSE(model.must_stay_awake());
+    model.resume_run();
+    CHECK(model.must_stay_awake());
+    model.select_setup(2);
+    REQUIRE(model.pick_recording(b.text()));
+    REQUIRE(model.start_run());
+    run.held = false;
+    model.wait_for_run();
+    CHECK_FALSE(model.running());
+    CHECK(model.must_stay_awake()); // the next one is about to start
+    REQUIRE(model.start_waiting_run());
+    model.wait_for_run();
+    CHECK_FALSE(model.must_stay_awake());
+}
+
 TEST_CASE("results tabs: what is asked for is read one after the other, the tab in front first; a run holds them back")
 {
     const Folder a("result_a"), b("result_b"), c("result_c"); // no results: each load ends with its reason

@@ -29,7 +29,7 @@ namespace
 std::optional<HostKey> known_key(const std::string &known_keys, const std::string &host)
 {
     for (const KnownKey &k : read_keys(known_keys))
-        if (k.host == host)
+        if (same_host(k.host, host))
             return k.key;
     return std::nullopt;
 }
@@ -38,7 +38,7 @@ std::string with_known_key(const std::string &known_keys, const std::string &hos
 {
     std::string text;
     for (const KnownKey &k : read_keys(known_keys))
-        if (k.host != host)
+        if (!same_host(k.host, host))
             text += k.host + " " + k.key.type + " " + k.key.fingerprint + ";";
     return text + host + " " + key.type + " " + key.fingerprint;
 }
@@ -94,7 +94,7 @@ void DownloaderTab::connect()
     form_.host.erase(form_.host.find_last_not_of(spaces) + 1);
     ScanDownloader::Login login{form_.host, form_.user, form_.password, known_key(settings_.known_keys, form_.host)};
     for (const FoundScanner &found : view_.found)
-        if (found.host == form_.host)
+        if (same_host(found.host, form_.host))
             login.folder = found.folder;
     downloader_.connect(login);
     wipe(form_.password);
@@ -103,7 +103,7 @@ void DownloaderTab::connect()
 
 void DownloaderTab::pick(const FoundScanner &found)
 {
-    if (form_.host != found.host)
+    if (!same_host(form_.host, found.host))
         wipe(form_.password); // typed for the one before
     form_.host = found.host;
     look_for_password();

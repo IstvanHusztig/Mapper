@@ -8,6 +8,7 @@ add_executable(lidar_odometry_tests
   recording_files_test.cpp
   remote_scans_test.cpp
   scan_copier_test.cpp
+  keep_awake_test.cpp
   scan_downloader_test.cpp
   utf8_paths_test.cpp
   disk_point_store_test.cpp

@@ -116,6 +116,8 @@ public:
     void release();
     // it still reads or writes a part, although held
     bool working() const;
+    // it copies, or goes on by itself once dLidar has recorded; not while a scan is processed
+    bool copying() const;
     // the window closes: stopped and waited for
     void close();
 
