@@ -1,12 +1,12 @@
 {
   "dataset": "44",
   "params": "settings/l2-vertical.toml",
-  "commit": "2849abaf",
+  "commit": "9d981348",
   "hd_cpu_optimization": "AUTO",
-  "created": "2026-12-25",
+  "created": "2026-12-27",
   "files": {
     "dMapper_params_0.1.0_<DATETIME>.toml": "e5e9af816163560fcb7b440157a218d641a8895380ac64f9dab923ce64131a0c",
-    "dMapper_results_0.1.0_<DATETIME>.json": "e1172069db190d085b40d18cd38b30dad9265a0f33df35fdd1bfed9ce168de64",
+    "dMapper_results_0.1.0_<DATETIME>.json": "a26c532d47d8a9d5f5150ebef34753da305b72b7f9ec4c19f2fa6f925d1baa97",
     "point_sizes_per_chunk.json": "e22e12777bbde3cd7dd3af0e3ba7a56814360ef48c22c1fc3f6dbec9d456c246",
     "scan_lio_0.laz": "9217db5675a565c5cc31accd67f4f301f6b337a08aa481d9a59f1a20e9509d11",
     "scan_lio_1.laz": "aa695c6f525ba3446a276c25a935a21147c2cd8398a84419986bf95dfcd7b393",
