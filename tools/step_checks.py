@@ -10,7 +10,7 @@ additions only HOLD in a region's worktree and FAIL in the main working tree, an
 listing is <run folder>/check_register.txt; the same line compares what the unit tests and the tool tests ran with the
 register's totals, `executed`); the characterization guard and the loop guard against
 their reference files (exact hexadecimal doubles); the replays of the captures of tools/local_paths.toml, every window
-identical with its capture; the per-term table of the captures marked `terms`, against its reference; and the recordings
+identical with its capture; the per-term table of the captures marked `terms`, against its reference; the loop closure captures (tools/loop_replay_check.py); and the recordings
 marked `step_check` (44_short) against their manifest, with the count of windows that stopped at the time limit (a
 difference with a count above zero depended on the machine's load). The replays go through the gate (tools/run_replay.py's), the full
 run has the gate alone.
@@ -32,6 +32,7 @@ import time
 from pathlib import Path
 
 import kit_lib as kit
+import loop_replay_check
 
 GUARDS = [("characterization", "scan-to-map characterization*", "LO_CHARACTERIZATION_OUT", "characterization.txt"),
           ("loop guard", "window loop guard*", "LO_LOOP_GUARD_OUT", "loop_guard.txt")]
@@ -311,6 +312,9 @@ def main():
         results = term_table_results(table_cost["exit"], made, {k: refs / f"{c['file_path'].parent.name}_{k}" for k in made},
                                      args.record, c["windows"])
         check(f"term table {c['name']}", all(r[1] for r in results), ", ".join(f"{k} {t}" for k, _, t in results))
+
+    for name, ok_loop, text in loop_replay_check.run(paths, args.record, say):
+        check(f"replay {name}", ok_loop, text)
 
     gate = kit.Gate(paths, say)
     for rec in (r for r in paths["recording"] if r["step_check"]):

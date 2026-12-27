@@ -26,6 +26,38 @@ settings = "livox3-100-130/settings.toml"
 windows = 84
 terms = false
 
+# the loop closure captures loop_replay_check.py (and with it step_checks.py) replays; together they reach every rule
+# that follows the registrations except the height drift edges (unit tests only)
+[[loop_capture]]
+name = "loop closure Livox 9, implausible result"
+file = "loop-livox9-implausible/loop_closure_capture.bin"
+settings = "loop-livox9-implausible/settings.toml"   # the pose graph result refused; the longest, so first
+
+[[loop_capture]]
+name = "loop closure 44"
+file = "loop-44/loop_closure_capture.bin"
+settings = "loop-44/settings.toml"   # cross-floor edges, edges pruned
+
+[[loop_capture]]
+name = "loop closure Livox 9, blind stretch"
+file = "loop-livox9-blind/loop_closure_capture.bin"
+settings = "loop-livox9-blind/settings.toml"   # edges in a portion to be fitted not used
+
+[[loop_capture]]
+name = "loop closure Livox 3, time-support limit"
+file = "loop-livox3-time-support/loop_closure_capture.bin"
+settings = "loop-livox3-time-support/settings.toml"   # an edge taken out; a fine-time profile not better
+
+[[loop_capture]]
+name = "loop closure Livox 3, fine time"
+file = "loop-livox3-fine-time/loop_closure_capture.bin"
+settings = "loop-livox3-fine-time/settings.toml"   # one profile applied, one stopped by an edge
+
+[[loop_capture]]
+name = "loop closure Livox 4, match check"
+file = "loop-livox4-match-check/loop_closure_capture.bin"
+settings = "loop-livox4-match-check/settings.toml"   # an edge dropped by the match check, edges not used
+
 # the recordings of the full runs; folder is relative to `recordings`, settings and manifest to the repository
 [[recording]]
 name = "44"
