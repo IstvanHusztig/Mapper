@@ -1,11 +1,10 @@
 #include "odometry_snapshot_file.h"
 #include "binary_io.h"
-#include "toml_io.h"
+#include "setting_rules.h"
 
 #include <cstring>
 #include <fstream>
 #include <map>
-#include <set>
 #include <type_traits>
 #include <variant>
 
@@ -107,81 +106,76 @@ bool read_window_readings(Reader &r, std::vector<Window> &windows)
     return true;
 }
 
-OdometryConfig settings_when_added()
+namespace
 {
-    OdometryConfig config;
-    config.use_surface_pattern = false; // built in as on since 2026-12-23
-    return config;
-}
+    // the odometry's settings by name, those of the config itself: the order they are hashed in
+    std::map<std::string, const SettingRule *> hashed_settings()
+    {
+        std::map<std::string, const SettingRule *> out;
+        for (const SettingSection &section : setting_sections())
+            if (section.stage == SettingStage::odometry)
+                for (const SettingRule &rule : section.settings)
+                    if (!std::holds_alternative<double TaitBryanPose::*>(rule.member)) // hashed on their own, at the end
+                        out.emplace(rule.name, &rule);
+        return out;
+    }
+
+    // removed settings that were always hashed, by name: still hashed, with the value they always had, so snapshots and
+    // captures made before the removal still match
+    std::map<std::string, double> hashed_removed_settings()
+    {
+        std::map<std::string, double> out;
+        for (const RemovedSetting &removed : removed_settings())
+            if (removed.trace == RemovedSetting::Trace::in_odometry_hash)
+                out.emplace(removed.name, *removed.accepted);
+        return out;
+    }
+
+    // a setting that came later and stands at the value it came with is left out (SettingAdded): snapshots made before it
+    // existed still match
+    void hash_setting(Hash &h, const SettingRule &rule, const OdometryConfig &config)
+    {
+        static const OdometryConfig when_added = settings_when_added();
+        std::visit(
+            [&](auto member)
+            {
+                if constexpr (requires { config.*member; })
+                {
+                    const auto &v = config.*member;
+                    if (rule.added != SettingAdded::from_the_start && v == when_added.*member)
+                        return;
+                    h.text(rule.name);
+                    if constexpr (std::is_same_v<std::decay_t<decltype(v)>, std::string>)
+                        h.text(v);
+                    else
+                        h.value(v);
+                }
+            },
+            rule.member);
+    }
+} // namespace
 
 std::uint64_t odometry_settings_hash(const OdometryConfig &config)
 {
-    // categories whose settings the odometry doesn't read
-    static const std::set<std::string> not_odometry = {"loop_closure", "consistency", "lidar_odometry_debug_info", "output", "passage_fit", "paths",
-                                                       "misc", "version_info"};
-    TomlIO io;
-    std::set<std::string> excluded;
-    for (const auto &[category, keys] : io.CATEGORIES)
-        if (not_odometry.count(category))
-            excluded.insert(keys.begin(), keys.end());
-
-    // settings added after snapshots existed: each changes the odometry, but at the value it came with it adds nothing,
-    // so they count only when set, and snapshots made before they existed still match (degenerate_projection_all_point_normals,
-    // carried_covariance_normal_information_only and ndt_unmatched_point_cost, removed 2026-11-16, and
-    // imu_carry_joint_covariance and imu_accel_window_sigma_mps2, removed 2026-11-25, and use_standing_hold,
-    // standing_velocity_sigma_mps and standing_reach_sigma_m, removed 2026-12-06, were in this list too).
-    // The [robust_lidar_odometry] settings, removed the same day, were always hashed: snapshots written before their
-    // removal are refused.
-    static const std::set<std::string> added_later = {
-        "holdout_block_s", "lm_step_check", "ndt_huber_cutoff", "ndt_information_scale", "imu_position_information_scale",
-        "gyro_scale_x", "gyro_scale_y", "gyro_scale_z", "imu_edges_follow_state", "gyro_bias_from_rests",
-        "window_settled_step_m",
-        "use_surface_pattern", "surface_pattern_cell_m", "surface_pattern_min_range_m", "surface_pattern_max_range_m", "surface_pattern_search_m", "surface_pattern_floor_sigma_m", "surface_pattern_reference_windows",
-        "use_place_after_lost_hold"};
-    static const OdometryConfig when_added = settings_when_added();
-    // settings removed later that were always hashed: hashed with the value they always had, in their place by name,
-    // so snapshots and captures made before the removal still match (the turn gyro weighting, removed 2026-11-25)
-    static const std::map<std::string, double> removed_hashed = {{"rotation_sigma_inflation_k_turn", 0.0},
-                                                                 {"turn_rate_threshold_deg_s", 30.0}};
-    auto next_removed = removed_hashed.begin();
+    static const std::map<std::string, const SettingRule *> settings = hashed_settings();
+    static const std::map<std::string, double> removed = hashed_removed_settings();
 
     Hash h;
-    const auto hash_removed_before = [&](const std::string &name)
-    {
-        for (; next_removed != removed_hashed.end() && next_removed->first < name; ++next_removed)
-        {
-            h.text(next_removed->first);
-            h.value(next_removed->second);
-        }
-    };
-    for (const auto &[name, member] : io.POINTERS) // a std::map: always in the same order
-    {
-        hash_removed_before(name);
-        if (excluded.count(name))
-            continue;
-        if (added_later.count(name))
-        {
-            const bool as_added = std::visit([&](auto pointer) { return config.*pointer == when_added.*pointer; }, member);
-            if (as_added)
-                continue;
-        }
-        h.text(name);
-        std::visit(
-            [&](auto pointer)
-            {
-                const auto &v = config.*pointer;
-                if constexpr (std::is_same_v<std::decay_t<decltype(v)>, std::string>)
-                    h.text(v);
-                else
-                    h.value(v);
-            },
-            member);
-    }
-    for (; next_removed != removed_hashed.end(); ++next_removed) // removed names after the last current one
+    auto next_removed = removed.begin();
+    const auto hash_removed = [&]
     {
         h.text(next_removed->first);
         h.value(next_removed->second);
+        ++next_removed;
+    };
+    for (const auto &[name, rule] : settings)
+    {
+        while (next_removed != removed.end() && next_removed->first < name)
+            hash_removed();
+        hash_setting(h, *rule, config);
     }
+    while (next_removed != removed.end())
+        hash_removed();
     hash_grid(h, "in_out_params_indoor", config.in_out_params_indoor);
     hash_grid(h, "in_out_params_outdoor", config.in_out_params_outdoor);
     h.text("motion_model_correction");

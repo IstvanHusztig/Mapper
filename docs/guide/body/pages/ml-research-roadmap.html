@@ -860,8 +860,8 @@ true trajectory is known, to practise the plumbing.</dd>
 <dt>Learn</dt><dd>Feature engineering, normalisation, the difference between causal features (known when the window is optimized) and
 non-causal ones (known only later).</dd>
 <dt>Build</dt><dd>The C++ side is A2: the <code>window_telemetry</code> block in the results JSON, with the features of
-<a href="#state">section 4</a> and the odometry's own window poses. A setting that switches it goes into <code>TomlIO::POINTERS</code> and
-<code>CATEGORIES</code>, and the golden TOML files are regenerated in their own commit. Apart from the new block, the results must stay bit-identical.
+<a href="#state">section 4</a> and the odometry's own window poses. A setting that switches it gets its row in
+<code>src/domain/setting_rules.cpp</code>, and the golden TOML files are regenerated in their own commit. Apart from the new block, the results must stay bit-identical.
 The Python side comes later, when Phase 3 starts: a script that joins the features with the labels. One label is the per-window
 correction between the odometry poses and the final trajectory. The other is the held-out planar thickness near each window. The script reports how far the two labels agree.</dd>
 <dt>Done when</dt><dd>A table of ~690 rows for 44 (plus 46, s0/s1/s2) exists, and plots of correction against info ratio and turn rate

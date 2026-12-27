@@ -17,8 +17,8 @@ layer may not see does not compile.</p>
 
 <p>Building and testing: Release only (<code>x64-Release</code>; <code>x64-Debug</code> only for a change that can behave
 differently there), with <code>vcvars64.bat</code> loaded; the commands and the rules are in <code>CLAUDE.md</code>,
-sections "Build" and "Testing". A new setting goes into both <code>TomlIO::POINTERS</code> and the right
-<code>CATEGORIES</code> section, and the golden TOML test files are regenerated in their own commit.</p>
+sections "Build" and "Testing". A new setting is a member of <code>OdometryConfig</code> and one row in
+<code>src/domain/setting_rules.cpp</code>, and the golden TOML test files are regenerated in their own commit.</p>
 
 <h2 id="i-window">One window, in the code</h2>
 <p>The <a href="how-it-works.html#pipeline">pipeline</a> above in code terms: <code>OdometryPipeline</code> loads the recording and cuts it

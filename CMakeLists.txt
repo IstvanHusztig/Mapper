@@ -196,6 +196,7 @@ add_library(lo_domain STATIC
   src/domain/window_noise_model.cpp
   src/domain/reflectivity.cpp
   src/domain/reflectivity_response.cpp
+  src/domain/setting_rules.cpp
   src/domain/settings_refusals.cpp
   src/domain/passage_rests.cpp
   src/domain/startup_gyro_bias.cpp
@@ -282,7 +283,6 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/toml_io.cpp
   src/infrastructure/toml_config_repository.cpp
   src/infrastructure/setting_list.cpp
-  src/infrastructure/setting_descriptions.cpp
   src/infrastructure/setting_file.cpp
   src/infrastructure/odometry_snapshot_file.cpp
   src/infrastructure/window_capture_file.cpp

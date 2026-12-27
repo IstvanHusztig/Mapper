@@ -1,9 +1,62 @@
 #include "toml_io.h"
+#include "setting_rules.h"
 #include <charconv>
+#include <fstream>
 #include <iostream>
 #include <optional>
 #include <numeric>
 #include <sstream>
+
+namespace
+{
+    // the settings of the table whose value is a Member, by name
+    template <typename Value, typename... Members>
+    std::map<std::string, Value> settings_kept_in()
+    {
+        std::map<std::string, Value> out;
+        for (const SettingSection &section : setting_sections())
+            for (const SettingRule &rule : section.settings)
+                std::visit([&](auto member)
+                           {
+                               if constexpr ((std::is_same_v<decltype(member), Members> || ...))
+                                   out.emplace(rule.name, member);
+                           },
+                           rule.member);
+        return out;
+    }
+}
+
+const std::map<std::string, TomlIO::ParamValue> &TomlIO::config_members()
+{
+    static const auto members = settings_kept_in<ParamValue, bool OdometryConfig::*, double OdometryConfig::*, int OdometryConfig::*,
+                                                 std::string OdometryConfig::*>();
+    return members;
+}
+
+const std::map<std::string, std::string RunPaths::*> &TomlIO::path_members()
+{
+    static const auto members = settings_kept_in<std::string RunPaths::*, std::string RunPaths::*>();
+    return members;
+}
+
+const std::map<std::string, double TaitBryanPose::*> &TomlIO::correction_members()
+{
+    static const auto members = settings_kept_in<double TaitBryanPose::*, double TaitBryanPose::*>();
+    return members;
+}
+
+const std::map<std::string, std::vector<std::string>> &TomlIO::sections()
+{
+    static const auto names = []
+    {
+        std::map<std::string, std::vector<std::string>> out;
+        for (const SettingSection &section : setting_sections())
+            for (const SettingRule &rule : section.settings)
+                out[section.name].push_back(rule.name);
+        return out;
+    }();
+    return names;
+}
 
 bool TomlIO::SaveParametersToTomlFile(const std::string &filepath, const OdometryConfig &params, const RunPaths &paths, const GuiPreferences &gui)
 {
@@ -13,9 +66,6 @@ bool TomlIO::SaveParametersToTomlFile(const std::string &filepath, const Odometr
         toml::table cat_tbl;
         for (const auto &attribute : attributes)
         {
-            if (attribute == "in_out_params_indoor" || attribute == "in_out_params_outdoor")
-                continue;
-
             if (attribute == "clear_color")
             {
                 const float *c = gui.clear_color;
@@ -50,20 +100,15 @@ bool TomlIO::SaveParametersToTomlFile(const std::string &filepath, const Odometr
     auto insert_grid_params = [&](const std::string &name, const NdtGridParameters &grid)
     {
         toml::table nested_tbl;
-        nested_tbl.insert("bounding_box_min_X", grid.bounding_box_min_X);
-        nested_tbl.insert("bounding_box_min_Y", grid.bounding_box_min_Y);
-        nested_tbl.insert("bounding_box_min_Z", grid.bounding_box_min_Z);
-        nested_tbl.insert("bounding_box_max_X", grid.bounding_box_max_X);
-        nested_tbl.insert("bounding_box_max_Y", grid.bounding_box_max_Y);
-        nested_tbl.insert("bounding_box_max_Z", grid.bounding_box_max_Z);
-        nested_tbl.insert("bounding_box_extension", grid.bounding_box_extension);
-        nested_tbl.insert("number_of_buckets_X", grid.number_of_buckets_X);
-        nested_tbl.insert("number_of_buckets_Y", grid.number_of_buckets_Y);
-        nested_tbl.insert("number_of_buckets_Z", grid.number_of_buckets_Z);
-        nested_tbl.insert("number_of_buckets", static_cast<int64_t>(grid.number_of_buckets));
-        nested_tbl.insert("resolution_X", grid.resolution_X);
-        nested_tbl.insert("resolution_Y", grid.resolution_Y);
-        nested_tbl.insert("resolution_Z", grid.resolution_Z);
+        for (const GridSettingRule &rule : grid_setting_rules())
+            std::visit([&](auto member)
+                       {
+                           if constexpr (std::is_same_v<decltype(member), unsigned long long NdtGridParameters::*>)
+                               nested_tbl.insert(rule.name, static_cast<int64_t>(grid.*member));
+                           else
+                               nested_tbl.insert(rule.name, grid.*member);
+                       },
+                       rule.member);
         tbl.insert(name, std::move(nested_tbl));
     };
     insert_grid_params("in_out_params_indoor", params.in_out_params_indoor);
@@ -95,107 +140,28 @@ bool TomlIO::SaveParametersToTomlFile(const std::string &filepath, const Odometr
     return true;
 }
 
-template <typename T>
-void TomlIO::set_if_exists(NdtGridParameters &grid, const toml::table *tbl, const std::string &key, T NdtGridParameters::*member)
-{
-    if (!tbl)
-        return;
-    if (auto it = tbl->find(key); it != tbl->end())
-    {
-        if (auto val = it->second.value<T>(); val.has_value())
-        {
-            grid.*member = *val;
-        }
-    }
-}
-
 void TomlIO::read_grid_params(NdtGridParameters &grid, const toml::table *grid_tbl)
 {
-    set_if_exists(grid, grid_tbl, "bounding_box_min_X", &NdtGridParameters::bounding_box_min_X);
-    set_if_exists(grid, grid_tbl, "bounding_box_min_Y", &NdtGridParameters::bounding_box_min_Y);
-    set_if_exists(grid, grid_tbl, "bounding_box_min_Z", &NdtGridParameters::bounding_box_min_Z);
-    set_if_exists(grid, grid_tbl, "bounding_box_max_X", &NdtGridParameters::bounding_box_max_X);
-    set_if_exists(grid, grid_tbl, "bounding_box_max_Y", &NdtGridParameters::bounding_box_max_Y);
-    set_if_exists(grid, grid_tbl, "bounding_box_max_Z", &NdtGridParameters::bounding_box_max_Z);
-    set_if_exists(grid, grid_tbl, "bounding_box_extension", &NdtGridParameters::bounding_box_extension);
-    set_if_exists(grid, grid_tbl, "number_of_buckets_X", &NdtGridParameters::number_of_buckets_X);
-    set_if_exists(grid, grid_tbl, "number_of_buckets_Y", &NdtGridParameters::number_of_buckets_Y);
-    set_if_exists(grid, grid_tbl, "number_of_buckets_Z", &NdtGridParameters::number_of_buckets_Z);
-    if (grid_tbl)
+    if (!grid_tbl)
+        return;
+    for (const GridSettingRule &rule : grid_setting_rules())
     {
-        if (auto it = grid_tbl->find("number_of_buckets"); it != grid_tbl->end())
-        {
-            if (auto val = it->second.value<int>(); val.has_value())
-            {
-                grid.number_of_buckets = static_cast<size_t>(*val);
-            }
-        }
+        const auto it = grid_tbl->find(rule.name);
+        if (it == grid_tbl->end())
+            continue;
+        std::visit([&](auto member)
+                   {
+                       using Kept = std::remove_reference_t<decltype(grid.*member)>;
+                       using Read = std::conditional_t<std::is_same_v<Kept, unsigned long long>, int, Kept>;
+                       if (const auto value = it->second.value<Read>())
+                           grid.*member = static_cast<Kept>(*value);
+                   },
+                   rule.member);
     }
-    set_if_exists(grid, grid_tbl, "resolution_X", &NdtGridParameters::resolution_X);
-    set_if_exists(grid, grid_tbl, "resolution_Y", &NdtGridParameters::resolution_Y);
-    set_if_exists(grid, grid_tbl, "resolution_Z", &NdtGridParameters::resolution_Z);
 }
 
 namespace
 {
-    // Settings removed from dMapper. A file written before a removal still loads: the key is ignored if its value is
-    // the one the code kept (std::nullopt: any value, the setting only tuned a removed feature), and refused otherwise,
-    // because the behaviour it asks for no longer exists. Booleans compare as 0 / 1.
-    const std::map<std::string, std::optional<double>> RETIRED_KEYS = {
-        // 2026-11-16, stage 0 of docs/code-split-and-region-agents-plan.md
-        {"degenerate_projection_all_point_normals", 0.0},
-        {"carried_covariance_normal_information_only", 0.0},
-        {"ndt_unmatched_point_cost", 0.0},
-        {"use_mutliple_gaussian", 0.0},
-        {"consistency_min_distance", std::nullopt},
-        {"use_robust_and_accurate_lidar_odometry", 0.0},
-        {"distance_bucket", std::nullopt},
-        {"polar_angle_deg", std::nullopt},
-        {"azimutal_angle_deg", std::nullopt},
-        {"robust_and_accurate_lidar_odometry_iterations", std::nullopt},
-        {"distance_bucket_rigid_sf", std::nullopt},
-        {"polar_angle_deg_rigid_sf", std::nullopt},
-        {"azimutal_angle_deg_rigid_sf", std::nullopt},
-        {"robust_and_accurate_lidar_odometry_rigid_sf_iterations", std::nullopt},
-        {"max_distance_lidar_rigid_sf", std::nullopt},
-        {"rgd_sf_sigma_x_m", std::nullopt},
-        {"rgd_sf_sigma_y_m", std::nullopt},
-        {"rgd_sf_sigma_z_m", std::nullopt},
-        {"rgd_sf_sigma_om_deg", std::nullopt},
-        {"rgd_sf_sigma_fi_deg", std::nullopt},
-        {"rgd_sf_sigma_ka_deg", std::nullopt},
-        // 2026-11-25: the turn gyro weighting (off in every settings file, never measured to help)
-        {"rotation_sigma_inflation_k_turn", 0.0},
-        // only tuned the removed weighting, but odometry_settings_hash still counts it at 30 (removed_hashed in
-        // odometry_snapshot_file.cpp): another value would load and then refuse every snapshot and capture made with it
-        {"turn_rate_threshold_deg_s", 30.0},
-        // 2026-11-25: layer 2 of honest-inertial-carry, the joint velocity-offset carry (tested worse on the Livox 4 stall
-        // replays, the user's decision), and the window sigma meant for it (never read by the code)
-        {"imu_carry_joint_covariance", 0.0},
-        {"imu_accel_window_sigma_mps2", 0.0},
-        // 2026-11-25: the gyro rotation term in consistency (off in every settings file; removed on the user's decision)
-        {"consistency_gyro_rotation_term", 0.0},
-        {"consistency_gyro_sigma_scale", std::nullopt},
-        {"consistency_gyro_gate_deg", std::nullopt},
-        // 2026-11-25: the robust (Cauchy) kernel on the loop edges (off in every settings file, never run on real data;
-        // removed on the user's decision)
-        {"loop_closure_kernel_scale", 0.0},
-        // 2026-12-06: the standing hold (off in every settings file; removed on the user's decision, passage-fit-stage
-        // 1.7). Every parameters file a run wrote from 2026-11-25 on names the three at these defaults.
-        {"use_standing_hold", 0.0},
-        {"standing_velocity_sigma_mps", std::nullopt},
-        {"standing_reach_sigma_m", std::nullopt},
-        // 2026-12-22: the floor's reflectivity pattern, replaced by that of all surfaces (use_surface_pattern; the user's
-        // decision). Any value: the results made with it stay readable; a run of such a file says that it is ignored.
-        {"use_ground_pattern", std::nullopt},
-        {"ground_pattern_sigma_m", std::nullopt},
-        {"ground_pattern_cell_m", std::nullopt},
-        {"ground_pattern_min_drop_m", std::nullopt},
-        {"ground_pattern_max_range_m", std::nullopt},
-        {"ground_pattern_reference_windows", std::nullopt}};
-    // sections whose every key was retired
-    const std::set<std::string> RETIRED_SECTIONS = {"robust_lidar_odometry", "ground_pattern"};
-
     // the shortest text that reads back as the same double (30, not 30.000000)
     std::string shortest_text(double value)
     {
@@ -204,26 +170,26 @@ namespace
         return std::string(text, end);
     }
 
-    // a retired key: true if handled (an error or an ignored entry added), false if `name` is not retired
+    // a retired key (removed_settings of setting_rules.h): true if handled (an error or an ignored entry added), false if `name` is not retired
     bool check_retired(const std::string &name, const toml::node &v, const std::string &section, std::vector<std::string> &errors,
                        std::vector<std::string> *ignored)
     {
-        const auto it = RETIRED_KEYS.find(name);
-        if (it == RETIRED_KEYS.end())
+        const RemovedSetting *removed = find_removed_setting(name);
+        if (!removed)
             return false;
         std::optional<double> value;
         if (v.is_boolean())
             value = *v.value<bool>() ? 1.0 : 0.0;
         else if (v.is_floating_point() || v.is_integer())
             value = *v.value<double>();
-        if (!it->second || (value && *value == *it->second))
+        if (!removed->accepted || (value && *value == *removed->accepted))
         {
             if (ignored)
                 ignored->push_back("'" + name + "' in [" + section + "]: setting removed from dMapper, ignored");
         }
         else
             errors.push_back("'" + name + "' in [" + section + "]: setting removed from dMapper; only " +
-                             (*it->second == 0.0 ? std::string("false / 0") : shortest_text(*it->second)) +
+                             (*removed->accepted == 0.0 ? std::string("false / 0") : shortest_text(*removed->accepted)) +
                              " (the behaviour that remains) is accepted");
         return true;
     }
@@ -231,10 +197,6 @@ namespace
 
 std::vector<std::string> TomlIO::check_keys(const toml::table &tbl, std::vector<std::string> *ignored) const
 {
-    static const std::set<std::string> grid_keys = {
-        "bounding_box_min_X", "bounding_box_min_Y", "bounding_box_min_Z", "bounding_box_max_X", "bounding_box_max_Y",
-        "bounding_box_max_Z", "bounding_box_extension", "number_of_buckets_X", "number_of_buckets_Y", "number_of_buckets_Z",
-        "number_of_buckets", "resolution_X", "resolution_Y", "resolution_Z"};
     std::map<std::string, std::string> section_of;
     for (const auto &[category, attributes] : CATEGORIES)
         for (const auto &attribute : attributes)
@@ -254,13 +216,13 @@ std::vector<std::string> TomlIO::check_keys(const toml::table &tbl, std::vector<
         if (section == "in_out_params_indoor" || section == "in_out_params_outdoor")
         {
             for (const auto &[gk, gv] : *sub)
-                if (!grid_keys.count(std::string(gk.str())))
+                if (!find_grid_setting(gk.str()))
                     errors.push_back("unknown key '" + std::string(gk.str()) + "' in [" + section + "]");
                 else if (!is_number(gv))
                     errors.push_back("'" + std::string(gk.str()) + "' in [" + section + "] is not a number");
             continue;
         }
-        if (RETIRED_SECTIONS.count(section))
+        if (is_removed_section(section))
         {
             for (const auto &[k, v] : *sub)
                 if (!check_retired(std::string(k.str()), v, section, errors, ignored))
@@ -354,10 +316,6 @@ bool TomlIO::LoadParametersFromTomlFile(const std::string &filepath, OdometryCon
             continue;
         for (const auto &attribute : attributes)
         {
-            // grid params will be processed separately
-            if (attribute == "in_out_params_indoor" || attribute == "in_out_params_outdoor")
-                continue;
-            
             // Check if it's a motion_model_correction parameter
             auto motion_it = MOTION_MODEL_CORRECTION_POINTERS.find(attribute);
             if (motion_it != MOTION_MODEL_CORRECTION_POINTERS.end())

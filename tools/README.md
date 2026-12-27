@@ -1237,7 +1237,7 @@ dMapper-cmd --probe diff <base window_poses.csv> <changed window_poses.csv> [--m
   in the captured run (the control). A replay with other settings and without `--clock-free` still runs with the time
   limit, so its result depends on the machine's load.
 - `--set <key>=<value>`: one setting, typed as the TOML loader types it (exit 2 for a value of the wrong type). Only a
-  replayable key: every key of the parameters file has a reach (`src/application/setting_reach.cpp`: replayable, mixed,
+  replayable key: every key of the parameters file has a reach (`src/domain/setting_rules.cpp`: replayable, mixed,
   needs a full run, later stage, no effect on the odometry), and any other is refused with its reach (exit 1). Mixed
   keys (the map's cells, `decimation`, the map horizon, `imu_always_on`, `use_gyro_bias_estimation`) have part of their
   effect in the captured map or carried state, which the replay cannot redo.

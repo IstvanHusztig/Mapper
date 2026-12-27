@@ -1,6 +1,6 @@
 #include "setting_list.h"
 
-#include "toml_io.h"
+#include "setting_rules.h"
 
 #include <cmath>
 #include <cstddef>
@@ -8,33 +8,44 @@
 
 std::vector<SettingGroup> setting_list(OdometryConfig &config)
 {
-    const TomlIO io;
     std::vector<SettingGroup> groups;
-    for (const auto &[section, names] : io.CATEGORIES)
+    for (const SettingSection &section : setting_sections())
     {
-        if (section == "version_info" || section == "lidar_odometry_debug_info")
+        if (!section.in_editor)
             continue;
-        SettingGroup group{section, {}};
-        for (const std::string &name : names)
-        {
-            if (const auto it = io.POINTERS.find(name); it != io.POINTERS.end())
-                std::visit([&](auto member) { group.settings.push_back({name, &(config.*member)}); }, it->second);
-            else if (const auto angle = io.MOTION_MODEL_CORRECTION_POINTERS.find(name); angle != io.MOTION_MODEL_CORRECTION_POINTERS.end())
-                group.settings.push_back({name, &(config.motion_model_correction.*(angle->second))});
-        }
-        if (!group.settings.empty())
-            groups.push_back(std::move(group));
+        SettingGroup group{section.name, {}};
+        for (const SettingRule &rule : section.settings)
+            std::visit([&](auto member)
+                       {
+                           if constexpr (std::is_same_v<decltype(member), double TaitBryanPose::*>)
+                               group.settings.push_back({rule.name, &(config.motion_model_correction.*member)});
+                           else if constexpr (requires { config.*member; })
+                               group.settings.push_back({rule.name, &(config.*member)});
+                       },
+                       rule.member);
+        groups.push_back(std::move(group));
     }
-    const auto add_grid = [&](const char *section, NdtGridParameters &grid) {
-        groups.push_back({section,
-                          {{"resolution_X", &grid.resolution_X},
-                           {"resolution_Y", &grid.resolution_Y},
-                           {"resolution_Z", &grid.resolution_Z},
-                           {"bounding_box_extension", &grid.bounding_box_extension}}});
+    const auto add_grid = [&](const char *section, NdtGridParameters &grid)
+    {
+        SettingGroup group{section, {}};
+        for (const GridSettingRule &rule : grid_setting_rules())
+            if (const auto *member = std::get_if<double NdtGridParameters::*>(&rule.member); member && rule.description)
+                group.settings.push_back({rule.name, &(grid.**member)});
+        groups.push_back(std::move(group));
     };
     add_grid("in_out_params_indoor", config.in_out_params_indoor);
     add_grid("in_out_params_outdoor", config.in_out_params_outdoor);
     return groups;
+}
+
+std::string setting_description(const std::string &name)
+{
+    const char *text = nullptr;
+    if (const SettingRule *rule = find_setting(name))
+        text = rule->description;
+    else if (const GridSettingRule *grid = find_grid_setting(name))
+        text = grid->description;
+    return text ? text : "";
 }
 
 std::vector<std::string> changed_settings(OdometryConfig a, OdometryConfig b)

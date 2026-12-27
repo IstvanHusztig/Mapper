@@ -6,18 +6,11 @@
 // stage or of the output does nothing in the odometry. `dMapper --replay ... --set` refuses every key that is not
 // replayable, with its reach, so "no effect" is never read where the replay could not show one.
 
+#include "setting_rules.h" // SettingReach, and each setting's own
+
 #include <optional>
 #include <string>
 #include <vector>
-
-enum class SettingReach
-{
-    replayable,  // read in the window solve: the replay shows its effect on the captured windows
-    mixed,       // its effect is partly in the captured state (map, carried state): the replay mixes old and new
-    full_run,    // read before the window loop (IMU, AHRS, points, window cut) or by the clock: needs a full run
-    later_stage, // loop closure, consistency, passage fit: not in the odometry (their own replays)
-    no_effect    // diagnostics, output, paths, version: changes no odometry result
-};
 
 const char *setting_reach_name(SettingReach reach); // "replayable", "mixed", "needs a full run", "later stage", "no effect on the odometry"
 

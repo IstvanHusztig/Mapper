@@ -46,10 +46,11 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
 - Determinism: the same input gives the same bits. Consistency merges its parallel chunks in chunk order and adds
   smoothness terms in node order; ties in `loop_edge_to_drop` keep the earlier edge. Tests check repeatability bit for bit.
 - Hold-out: both stages drop held-out points with `remove_held_out(..., holdout_block_s)`.
-- Snapshot format `DMSNAP01`, version 1, machine byte order, FNV-1a settings hash over every `TomlIO::POINTERS` key except
-  the categories `loop_closure`, `consistency`, `lidar_odometry_debug_info`, `paths`, `misc`, `version_info`; keys in
-  `added_later` are hashed only when not at their default (`holdout_block_s`, category `evaluation`, is one). A new setting
-  therefore counts as an odometry setting unless its category is on that list. `tools/snapshot_trajectory.py`
+- Snapshot format `DMSNAP01`, version 1, machine byte order, FNV-1a settings hash over the settings of every section
+  whose stage is odometry in `src/domain/setting_rules.cpp` (not `loop_closure`, `consistency`,
+  `lidar_odometry_debug_info`, `output`, `passage_fit`, `paths`, `misc`, `version_info`); a setting added later is hashed
+  only when not at the value it came with (`holdout_block_s`, section `evaluation`, is one). A new setting therefore
+  counts as an odometry setting unless its section's stage says otherwise. `tools/snapshot_trajectory.py`
   (verification) reads this format: a format change breaks it. Window serialization is `binary_io::write_window`
   (orchestrator's `binary_io.h`, shared with the window capture): the snapshot holds exactly the `Window` members it
   writes. A new `Window` member is missing from a snapshot until the orchestrator extends `write_window`, and a
@@ -245,7 +246,8 @@ From `python tools/function_sizes.py src --min 80` (2026-12-27, after the loop c
 - **2026-11-25, settings hash pinned** (`check-register` 5.1, 5.2): the hashes of the defaults, `l2-vertical` and
   `livox-vertical` are literals in `tests/odometry_snapshot_test.cpp` (0x1ad4c1d5688ff94a, 0xf86ccbfcd39e2f17,
   0x6342caaee7fafd53 on cd2ce5d); a mismatch means older snapshots and captures are refused. A literal moves only with the
-  change that explains it; a new off-by-default setting goes into `added_later`, a removed one into `removed_hashed`
+  change that explains it; a new off-by-default setting is marked added later in its row, a removed one that was always
+  hashed goes into the `removed` list of `setting_rules.cpp`
   (`turn_rate_threshold_deg_s` retired, accepts only 30).
 - **2026-11-25, fine-time placement** (`loop_closure_fine_time_placement`, off by default; rule
   `experiments/consistency/livox4_lever/fine_time/RULE.md`, prototype `tools/loop_fine_time.py`). Synthetic corridor: equal
