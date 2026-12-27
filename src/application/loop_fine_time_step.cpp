@@ -24,6 +24,7 @@ namespace
 
     using NodePositions = std::vector<std::vector<Eigen::Vector3d>>; // per window
 
+    // rule 2: a run uncertain enough to be placed, unless its travel was measured otherwise
     bool eligible_run(const LoopOdometryRun &run, const LoopFineTimeRule &rule, Logger &logger)
     {
         if (!(run.sigma_m >= rule.min_sigma_m))

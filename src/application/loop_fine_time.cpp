@@ -400,7 +400,7 @@ std::vector<std::string> fine_time_apply_rule(std::vector<bool> &in_set,
     }
 }
 
-// rule 2: a run uncertain enough to be placed, unless its travel was measured otherwise
+// rule 2: each run's support, and whether two of them overlap
 std::vector<FineTimeSupport> fine_time_supports(const std::vector<std::pair<int, int>> &runs, int windows, const LoopFineTimeRule &rule)
 {
     std::vector<FineTimeSupport> out;
@@ -520,7 +520,7 @@ bool CapturedFineTimeScores::curves(const LoopFineTimeQuery &query, std::vector<
     return true;
 }
 
-// ---- the step (declared in loop_closure.h) ------------------------------------------------------------------------------
+// ---- the rule, its refusal and the curves from the points (declared in loop_closure.h) ----------------------------------
 
 LoopFineTimeRule loop_fine_time_rule(const OdometryConfig &params)
 {
