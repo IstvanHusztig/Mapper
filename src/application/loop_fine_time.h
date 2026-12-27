@@ -65,6 +65,9 @@ struct LoopFineTimeRule
 // numpy's order of a sum over a contiguous array (pairwise summation: below 8 elements one after the other from 0, up to
 // 128 in eight running sums, above that the two halves split at a multiple of 8 and added)
 double fine_time_pairwise_sum(const double *values, std::size_t n);
+double fine_time_mean(const std::vector<double> &v); // of that sum; v not empty
+// the grid's index of the offset nearest 0
+int fine_time_zero_index(const std::vector<double> &grid);
 
 // rule 1: the indices of the points kept when thinned to voxels of side v (key floor(coordinate / v) per axis): the first
 // point of each voxel in input order, the kept ones in input order

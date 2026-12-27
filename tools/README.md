@@ -941,6 +941,7 @@ In this order: the Release build, the unit tests, the Python tool tests (`python
 "test_*.py"`, about 35 s), the check register (below, about 1.5 s), the characterization guard and the loop guard
 against their reference files (exact hexadecimal doubles), the replays of the two captures (44_short 20-40 s, Livox 3
 100-130 s: every window identical with its capture), the per-term table of the 44_short replay against its reference,
+the loop closure replays (`loop_replay_check.py`, below),
 and 44_short against its manifest, with the count of windows stopped at the time limit (above 0 with a difference: the
 result depended on the machine's load, run again). About 8 minutes. "IDENTICAL" everywhere means the change changes no number; that is this command's word, not
 its author's.
@@ -949,6 +950,18 @@ its author's.
   must agree), and notes the commit in `<guards>/refs/recorded.json`. Record again only after a change that is meant to
   change the references (a new feature column, a new guard case), from the commit that makes it.
 - The first line prints the worktree and the commit, so a result can't be mistaken for another tree's.
+
+### loop_replay_check.py
+
+```
+python tools/loop_replay_check.py            # every capture against its reference; exit 0 only if all are identical
+python tools/loop_replay_check.py --record   # write the references (each capture replayed twice, both must agree)
+```
+
+Replays the six kept loop closure captures (`[[loop_capture]]` in `local_paths.toml`: Livox 9 implausible, 44, Livox 9
+blind stretch, Livox 3 time-support limit, Livox 3 fine time, Livox 4 match check) and compares every file written, the
+log and the edges' JSON (durations left out) with the references in `<guards>/refs/loop_*`; about 1 minute. The
+registrations themselves are not made again, and the height-drift edges are not reached (only unit tests do).
 
 ### The check register (checks/check_register.py)
 

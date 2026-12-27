@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Pose-graph solver of dMapper's loop closure, in Python, to prototype loop-closure rules before any C++.
 
-It mirrors `optimize_loop_pose_graph`, `loop_edge_information` and the correction interpolation of `close_loops`
-(src/application/loop_closure.cpp) on a loop closure capture (`loop_closure_capture.bin`, format DMLCCAP1, authoritative
+It mirrors `optimize_loop_pose_graph`, `loop_edge_information` (src/application/loop_closure.cpp) and the correction
+interpolation of `close_loops` (src/application/close_loops.cpp) on a loop closure capture (`loop_closure_capture.bin`, format DMLCCAP1, authoritative
 reader/writer src/infrastructure/loop_closure_capture_file.{h,cpp}), and takes the loop edges to keep as a list.
 
 What it gives:

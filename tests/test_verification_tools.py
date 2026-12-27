@@ -22,6 +22,7 @@ import wall_pairs as wp
 import cloud_from_trajectory as cft
 import contacts_to_wall_pairs as c2w
 import landmark_check as lm
+import loop_replay_check as loops
 
 
 def log_text(complete=True):
@@ -1473,6 +1474,51 @@ class SeamsWindows(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn('refused', out)
 
+
+
+class LoopReplayCheckTests(unittest.TestCase):
+    """the comparison of a loop closure replay's output with its reference (no dMapper run)"""
+
+    def folder(self, name, seconds='1.50', shift='0.10', extra=False):
+        folder = Path(self.tmp.name) / name
+        folder.mkdir()
+        (folder / 'loop_closure_log.txt').write_text(
+            f'loop edge 1 -> 9 kept\nloop closure fine time: step {seconds} s\nreplay: 3 loop(s) in {seconds} s; largest {shift} m\n')
+        (folder / 'loop_closure_edges.json').write_text(f'{{\n "shift_m": {shift},\n "seconds": {seconds}\n}}\n')
+        (folder / 'trajectory_lio_0.csv').write_text(f'0 0 {shift}\n')
+        (folder / f'dMapper_params_{name}.toml').write_text(name)        # its name has the date: never compared
+        if extra:
+            (folder / 'trajectory_lio_1.csv').write_text('0 0 0\n')
+        return folder
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.ref = Path(self.tmp.name) / 'ref'
+        loops.record(self.folder('recorded'), self.ref)
+
+    def test_the_same_result_in_another_time_is_identical(self):
+        self.assertEqual(loops.compare(self.folder('slower', seconds='2.75'), self.ref), (True, 'IDENTICAL: 3 files'))
+
+    def test_a_changed_number_is_found_and_its_line_named(self):
+        ok, text = loops.compare(self.folder('moved', shift='0.11'), self.ref)
+        self.assertFalse(ok)
+        self.assertIn('trajectory_lio_0.csv', text)
+        self.assertIn('loop_closure_log.txt line 3', text)
+        self.assertIn('0.11', text)
+
+    def test_a_file_too_many_or_missing_is_a_difference(self):
+        self.assertIn('trajectory_lio_1.csv', loops.compare(self.folder('more', extra=True), self.ref)[1])
+        less = self.folder('less')
+        (less / 'loop_closure_edges.json').unlink()
+        ok, text = loops.compare(less, self.ref)
+        self.assertFalse(ok)
+        self.assertIn('loop_closure_edges.json', text)
+
+    def test_without_a_reference_the_check_fails(self):
+        ok, text = loops.compare(self.folder('new'), Path(self.tmp.name) / 'nothing')
+        self.assertFalse(ok)
+        self.assertIn('NO REFERENCE', text)
 
 if __name__=='__main__':
     unittest.main()

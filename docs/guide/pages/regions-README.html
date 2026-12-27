@@ -151,7 +151,7 @@ python tools/region_owners.py --survey                             # the weekly 
 <div class="table-wrap"><table>
 <tr><th>Command</th><th>What it says</th><th>Time</th></tr>
 <tr><td><code>python tools/run_replay.py &lt;capture&gt; &lt;settings&gt;</code></td><td>one replay through the gate, with its cost</td><td>0.5 to 1.5 min</td></tr>
-<tr><td><code>python tools/step_checks.py</code></td><td>does this worktree's code give the same bits (build, tests, both guards, both replays, the per-term table, 44_short)?</td><td>about 7 min</td></tr>
+<tr><td><code>python tools/step_checks.py</code></td><td>does this worktree's code give the same bits (build, tests, both guards, both replays, the per-term table, the loop closure replays, 44_short)?</td><td>about 7 min</td></tr>
 <tr><td><code>python tools/end_runs.py [--debug]</code></td><td>the full 44, Livox 3 and 44_short against their manifests (orchestrator only)</td><td>about 50 min</td></tr>
 <tr><td><code>python tools/region_owners.py --diff ... --region ...</code></td><td>does a branch stay in its region?</td><td>seconds</td></tr>
 <tr><td><code>python tools/region_owners.py --survey</code></td><td>what came into master since <code>checked_to</code>, and how large each region is</td><td>seconds</td></tr>
