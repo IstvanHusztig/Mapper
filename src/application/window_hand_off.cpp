@@ -45,20 +45,22 @@ bool add_window_distance(Window &window, const std::vector<Eigen::Affine3d> &pos
 }
 
 HandOff hand_on_window(WindowLoop &loop, std::vector<Window> &windows, std::size_t i, const std::vector<Point3Di> &points,
-                       const OdometryConfig &params, OdometryState &state, Logger &logger, PhaseTime *map_timing)
+                       const HandOffContext &context)
 {
     HandOff done;
     keep_surface_reference(loop.setup.surface_pattern, points, windows[i], loop.carry);
-    if (params.use_place_after_lost_hold)
-        done.move = follow_lost_hold(points, windows, i, loop.carry, logger);
+    if (context.params.use_place_after_lost_hold)
+        done.move = follow_lost_hold(points, windows, i, loop.carry, context.logger);
     if (i + 1 < windows.size())
         place_window_after(windows[i + 1], end_to_continue_from(windows, i, loop.carry));
 
-    PhaseTimer map_timer(map_timing);
-    done.map_rebuilt = add_window_to_map(points, windows[i], loop.carry, state, params);
+    PhaseTimer map_timer(context.map_timing);
+    const MapUpdate map = add_window_to_map(points, windows[i], i, loop.carry, context.state, context.params, context.point_store);
+    done.map_rebuilt = map.rebuilt;
+    done.error = map.error;
     map_timer.stop();
 
     if (i > 1)
-        state.consecutive_distance += (windows[i - 1].poses[0].translation() - windows[i - 2].poses[0].translation()).norm();
+        context.state.consecutive_distance += (windows[i - 1].poses[0].translation() - windows[i - 2].poses[0].translation()).norm();
     return done;
 }

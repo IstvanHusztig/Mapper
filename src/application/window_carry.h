@@ -6,6 +6,7 @@
 // and the solver's counts of skipped steps and big jumps (ScanToMapWorkspace).
 
 #include "lost_hold.h"
+#include "map_points.h"
 #include "phase_timing.h"
 #include "scan_to_map.h"
 #include "settled_steps.h"
@@ -55,10 +56,10 @@ inline auto carried_values(RecordedCarry &carry)
 inline constexpr std::size_t kCarriedValues = std::tuple_size_v<decltype(carried_values(std::declval<RecordedCarry &>()))>;
 
 // What a replay from a record does not read but rebuilds from the recorded poses and the points (rebuild_window_loop). A
-// capture holds the map points; a run that uses one of the other two can't be replayed from a capture.
+// capture holds the map points, all of them in map_points.kept; a run that uses one of the other two can't be replayed from a capture.
 struct RebuiltCarry
 {
-    std::vector<Point3Di> points_global; // map points since the last reset
+    MapPoints map_points; // the map's points since its last rebuild
     // use_surface_pattern: the points of the last windows at their solved poses, the next window's reference
     std::deque<std::vector<SurfacePoint>> surface_reference;
     LostHold lost_hold; // use_place_after_lost_hold: what was seen before a section without hold, and the run's moves

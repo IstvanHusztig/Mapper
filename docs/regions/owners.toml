@@ -65,6 +65,7 @@ files = [
     "src/domain/ndt_types.h",
     "src/application/reference_map_step.h",
     "src/application/reference_map_step.cpp",
+    "src/application/map_points.*",
     "tests/ndt_map_test.cpp",
 ]
 

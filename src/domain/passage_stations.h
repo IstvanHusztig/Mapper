@@ -350,6 +350,8 @@ struct PassageTrack
 };
 PassageTrack passage_track(std::vector<double> t, std::vector<Eigen::Matrix3d> R, std::vector<Eigen::Vector3d> pos, std::vector<std::size_t> first,
                            std::vector<PassageWindowReading> readings);
+// the walk of the windows: their nodes' times and poses in order, each window's first node and reading (no node: empty)
+PassageTrack passage_track_of(const std::vector<Window> &windows);
 
 // the points of a window as the run left them (the cache's intermediate points: in the node's frame, index_pose = the node
 // in its window); false: they could not be read

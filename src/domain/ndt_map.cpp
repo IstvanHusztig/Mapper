@@ -21,37 +21,30 @@ unsigned long long int ndt_cell_index(const Eigen::Vector3d p, const Eigen::Vect
     return ndt_cell_key(x, y, z);
 }
 
-// a point's index and its cell, as PointCloud::PointBucketIndexPair (same layout), without including point_cloud.h
-struct PointBucketIndex
+std::vector<int> first_of_each_cell(std::vector<PointBucketIndex> cells)
 {
-    int index_of_point = 0;
-    long long unsigned int index_of_bucket = 0;
-};
+    std::sort(cells.begin(), cells.end(), [](const PointBucketIndex& a, const PointBucketIndex& b)
+        { return a.index_of_bucket < b.index_of_bucket; });
+
+    std::vector<int> stay;
+    for (std::size_t i = 0; i < cells.size(); i++)
+        if (i == 0 || cells[i - 1].index_of_bucket != cells[i].index_of_bucket)
+            stay.push_back(cells[i].index_of_point);
+    return stay;
+}
 
 std::vector<Point3Di> decimate(const std::vector<Point3Di>& points, double bucket_x, double bucket_y, double bucket_z)
 {
-    Eigen::Vector3d b(bucket_x, bucket_y, bucket_z);
+    const Eigen::Vector3d b(bucket_x, bucket_y, bucket_z);
+    std::vector<PointBucketIndex> cells(points.size());
+    for (std::size_t i = 0; i < points.size(); i++)
+        cells[i] = {static_cast<int>(i), ndt_cell_index(points[i].point, b)};
+
+    const std::vector<int> stay = first_of_each_cell(std::move(cells));
     std::vector<Point3Di> out;
-
-    std::vector<PointBucketIndex> ip;
-    ip.resize(points.size());
-    out.reserve(points.size());
-
-    for (int i = 0; i < points.size(); i++)
-    {
-        ip[i].index_of_point = i;
-        ip[i].index_of_bucket = ndt_cell_index(points[i].point, b);
-    }
-    std::sort(ip.begin(), ip.end(), [](const PointBucketIndex& a, const PointBucketIndex& b)
-        { return a.index_of_bucket < b.index_of_bucket; });
-
-    if (ip.size() != 0)
-	    out.emplace_back(points[ip[0].index_of_point]);
-
-    for (int i = 1; i < ip.size(); i++)
-        if (ip[i - 1].index_of_bucket != ip[i].index_of_bucket)
-            out.emplace_back(points[ip[i].index_of_point]);
-
+    out.reserve(stay.size());
+    for (const int i : stay)
+        out.push_back(points[static_cast<std::size_t>(i)]);
     return out;
 }
 

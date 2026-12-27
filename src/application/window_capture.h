@@ -26,6 +26,7 @@ struct WindowCapture
     std::vector<std::vector<Point3Di>> points; // each window's points first..last, as the PointStore holds them
     OdometryState state;                      // the maps and the run state before window `first` (no initial points or paths)
     WindowLoopCarry carry;                    // what passes from window to window (without timing and convergence)
+    std::string map_points_unread;            // why the map's points could not be read again; empty: they are in `carry`
     std::vector<WindowOutcome> outcomes;      // what the run made of windows first..last
     // the capturing run took the gyro bias from the rests (gyro_bias_from_rests): the captured windows' IMU values are
     // the corrected ones, and a replay cannot switch that (file format 3; false in an older file, made before the setting)

@@ -430,23 +430,7 @@ PortionRule passage_portion_rule(double margin_s)
 std::vector<PassageProtectedRange> passage_protected_ranges(const std::vector<Window> &windows, const PortionRule &portion_rule)
 {
     const PassageRule rule{};
-    std::vector<double> t;
-    std::vector<Eigen::Vector3d> pos;
-    std::vector<std::size_t> first{0};
-    std::vector<PassageWindowReading> readings;
-    for (const Window &w : windows)
-    {
-        for (std::size_t k = 0; k < w.poses.size(); k++)
-        {
-            t.push_back(w.timestamps[k].first);
-            pos.push_back(w.poses[k].translation());
-        }
-        first.push_back(t.size());
-        readings.push_back(passage_window_reading(w));
-    }
-    if (t.empty())
-        return {};
-    const PassageTrack track = passage_track(std::move(t), {}, std::move(pos), std::move(first), std::move(readings));
+    const PassageTrack track = passage_track_of(windows);
     const std::vector<PassageStretch> found = passage_blind_stretches(track.readings, track.start, track.end, rule);
     if (found.empty())
         return {};

@@ -42,6 +42,15 @@ inline const Eigen::Matrix3d *ndt_cell_inverse(const NdtBucket &bucket, Eigen::M
 unsigned long long int ndt_cell_key(const int16_t x, const int16_t y, const int16_t z);
 unsigned long long int ndt_cell_index(const Eigen::Vector3d p, const Eigen::Vector3d b);
 
+// a point's number and its cell
+struct PointBucketIndex
+{
+    int index_of_point = 0;
+    long long unsigned int index_of_bucket = 0;
+};
+// decimate()'s choice from the points' cells alone: the points that stay, one per cell, in the order it returns them
+std::vector<int> first_of_each_cell(std::vector<PointBucketIndex> cells);
+
 // this function reduces number of points by preserving only first point for each bucket {bucket_x, bucket_y, bucket_z}
 std::vector<Point3Di> decimate(const std::vector<Point3Di> &points, double bucket_x, double bucket_y, double bucket_z);
 
