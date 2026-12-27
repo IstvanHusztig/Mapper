@@ -1251,7 +1251,7 @@ namespace
     // the run panel's Load: the built-in defaults overlaid by a TOML file
     void App::load_parameters_file()
     {
-        const auto files = mandeye::fd::OpenFileDialog("Load parameters file", mandeye::fd::Toml_filter, false);
+        const auto files = mandeye::fd::OpenFileDialog("Load parameters file", mandeye::fd::Toml_filter);
         if (!files.empty())
             view_model_.load_parameters(files[0]);
     }

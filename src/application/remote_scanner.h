@@ -10,6 +10,9 @@
 #include <string>
 #include <vector>
 
+// the folder of the scans under the login's home, unless the network says another one
+inline constexpr const char *dlidar_scan_folder = "PointCloudDump";
+
 struct RemoteEntry
 {
     std::string name; // UTF-8, as dLidar has it

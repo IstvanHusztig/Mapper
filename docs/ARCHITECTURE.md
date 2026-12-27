@@ -68,7 +68,7 @@ infrastructure and UI at the edge, and all source dependencies pointing inward.
   `OdometryState` and `GuiPreferences`. Grouping `OdometryConfig` by section is left to step 5.
 - ✅ `WorkerData` (`core/include/structures.h`) carried cache file names and a GUI `show` flag.
   Step 4a moved the points behind the `PointStore` port, and step 5a replaced it in the app with
-  the domain `Window` (`src/domain/window.h`). `WorkerData` stays in `core` only for `session.cpp` (since step 11 it is an unused struct in `src/domain/structures.h`).
+  the domain `Window` (`src/domain/window.h`). `WorkerData` stayed in `core` only for `session.cpp` (after step 11 an unused struct in `src/domain/structures.h`; removed on 2026-12-27).
 - ✅ Globals in `lidar_odometry_gui.cpp` (`params`, `worker_data`, `imu_data`, `trajectory`,
   `pointsPerFile`, step flags). Step 2 moved the run data into `OdometryPipeline`. The GUI still
   keeps `params`, `gui_prefs`, its current `pipeline` and UI state as file-scope globals for the

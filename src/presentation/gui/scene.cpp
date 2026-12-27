@@ -55,7 +55,6 @@ void Session::add_point(const CloudPoint &point)
     count(normalized_, point.normalized);
     count(distances_, point.distance_m / distance_step_m);
     points_++;
-    content_++;
 }
 
 namespace
@@ -235,7 +234,6 @@ void Session::clear_cloud()
     sections_.clear();
     hidden_.clear();
     points_ = 0;
-    content_++;
     for (std::vector<std::uint32_t> &places : places_)
         places.clear();
     reflectivities_.clear();
@@ -290,13 +288,11 @@ ValueRange Session::range(ColourMode mode) const
 void Session::add_node(const TrajectoryNode &node)
 {
     nodes_.push_back(node);
-    nodes_revision_++;
 }
 
 void Session::clear_nodes()
 {
     nodes_.clear();
-    nodes_revision_++;
 }
 
 WindowState window_state(const SessionWindow &window)

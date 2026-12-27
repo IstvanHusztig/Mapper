@@ -86,7 +86,6 @@ public:
     bool lock_z() const { return lock_z_; }
 
     const Pose &pose() const { return pose_; }
-    float mouse_sensitivity() const { return mouse_sensitivity_; }
 
 private:
     void end_transition();

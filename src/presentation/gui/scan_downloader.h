@@ -22,9 +22,6 @@
 
 class Logger;
 
-// the folder of the scans under the login's home, unless the network says another one
-inline constexpr const char *dlidar_scan_folder = "PointCloudDump";
-
 struct DownloadRow
 {
     RemoteScan scan;

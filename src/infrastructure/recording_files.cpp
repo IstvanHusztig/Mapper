@@ -55,64 +55,19 @@ bool pair_recording_files(std::vector<std::string> input_file_names, RecordingFi
     std::vector<std::string> csv_files, laz_files;
     separate_by_type(input_file_names, laz_files, csv_files);
 
-    auto get4index = [](const std::string& path) -> std::string {
-        auto s = fs::path(path).stem().string();
-        return s.size() > 4 ? s.substr(s.size() - 4) : s;
-        };
-
-    for (size_t i = 0; i < laz_files.size(); i++)
+    // the last four characters of the two names say that they belong together; another name is only logged
+    const auto last_four = [](const std::vector<std::string> &files) -> std::string
     {
-        std::string lfs = get4index(laz_files[i]);
-
-        bool found = false;
-        for (size_t j = 0; j < csv_files.size(); j++)
-        {
-            std::string cfs = get4index(csv_files[j]);
-            if (lfs.compare(cfs) == 0)
-            {
-                found = true;
-                break;
-            }
-        }
-
-        if (!found)
-        {
-            log_info(logger) << "\n!!! there is no CSV file for: " << laz_files[i] << " !!! \n\n";
-
-            if (i < (laz_files.size() - 1))
-            {
-                log_info(logger) << "!!! can't continue with missmatched middle file pairs.. !!!\n\n";
-                return false;
-            }
-        }
-    }
-
-    for (size_t i = 0; i < csv_files.size(); i++)
-    {
-        std::string lfs = get4index(csv_files[i]);
-
-        bool found = false;
-        for (size_t j = 0; j < laz_files.size(); j++)
-        {
-            std::string cfs = get4index(laz_files[j]);
-            if (lfs.compare(cfs) == 0)
-            {
-                found = true;
-                break;
-            }
-        }
-
-        if (!found)
-        {
-            log_info(logger) << "\n!!! there is no LAZ file for: " << csv_files[i] << " !!! \n\n";
-
-            if (i < (csv_files.size() - 1))
-            {
-                log_info(logger) << "!!! can't continue with missmatched middle file pairs.. !!!\n\n";
-                return false;
-            }
-        }
-    }
+        if (files.empty())
+            return "";
+        const std::string stem = fs::path(files.front()).stem().string();
+        return stem.size() > 4 ? stem.substr(stem.size() - 4) : stem;
+    };
+    const bool pair = !laz_files.empty() && !csv_files.empty() && last_four(laz_files) == last_four(csv_files);
+    if (!pair && !laz_files.empty())
+        log_info(logger) << "\n!!! there is no CSV file for: " << laz_files.front() << " !!! \n\n";
+    if (!pair && !csv_files.empty())
+        log_info(logger) << "\n!!! there is no LAZ file for: " << csv_files.front() << " !!! \n\n";
 
     if (input_file_names.size() < 2)
     {

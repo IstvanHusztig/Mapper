@@ -149,6 +149,8 @@ functions = [
 
 [back-end]
 files = [
+    "src/domain/cloud_merge.*",
+    "tests/cloud_merge_test.cpp",
     "src/application/loop_closure.h",
     "src/application/loop_closure.cpp",
     "src/domain/cloud_registration.h",
@@ -252,6 +254,25 @@ files = [
     "src/infrastructure/place_export.*",
     "src/infrastructure/place_notes_file.*",
     "src/infrastructure/saved_result_folder.*",
+    # the merge of two clouds: the merged result (its fit, cloud_merge, is the back-end's)
+    "src/infrastructure/merged_result.*",
+    "src/infrastructure/result_layout.h",
+    "tests/merged_result_test.cpp",
+    # the Downloader
+    "src/application/remote_login.h",
+    "src/application/remote_scanner.h",
+    "src/application/remote_scans.*",
+    "src/infrastructure/dlidar_search.*",
+    "src/infrastructure/durable_file.*",
+    "src/infrastructure/keep_awake.*",
+    "src/infrastructure/scan_copier.*",
+    "src/infrastructure/sftp_scanner.*",
+    "src/infrastructure/windows_password_store.*",
+    "tests/keep_awake_test.cpp",
+    "tests/memory_scanner.h",
+    "tests/remote_scans_test.cpp",
+    "tests/scan_copier_test.cpp",
+    "tests/scan_downloader_test.cpp",
     "tests/gui_*_test.cpp",
     "tests/cloud_cubes_test.cpp",
     "tests/full_density_test.cpp",
