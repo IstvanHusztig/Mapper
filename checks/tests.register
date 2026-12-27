@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 957 cases (7 should_fail, 42 skip), 7187 assertions, 767 python tests
-# assertions by macro: CHECK 5119, CHECK_FALSE 711, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 10, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1267, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 167 of them in asserting helpers; 433 calls of helpers, 2581 values, 1235 loop lines, 3475 number lines; 113 built files; 2468 python assertions
-# python lines by kind: assert 2490, call 122, conditional 2, default 110, guarded 108, loop 165, number 2186, skip 1, value 92
+# totals: 957 cases (7 should_fail, 42 skip), 7187 assertions, 771 python tests
+# assertions by macro: CHECK 5119, CHECK_FALSE 711, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 10, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1267, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 167 of them in asserting helpers; 433 calls of helpers, 2581 values, 1235 loop lines, 3475 number lines; 113 built files; 2478 python assertions
+# python lines by kind: assert 2500, call 122, conditional 2, default 111, guarded 108, loop 165, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -22682,6 +22682,7 @@
   number: SeamsWindows.trajectories() :: ref = [(self.BASE + k * 1000000000, float(k), 0.0, 0.0) for k in range(10)]
   number: SeamsWindows.trajectories() :: res = [(t, x + plant.get(k, (0, 0, 0))[0], y + plant.get(k, (0, 0, 0))[1], z + plant.get(k, (0, 0, 0))[2]) for k, (t, x, y, z) in enumerate(ref)]
   number: SeamsWindows.folder() :: (d / 'trajectory_lio_0.csv').write_text(' '.join(['h'] * 13) + '\n' + ''.join((f'{t} 1 0 0 {x} 0 1 0 {y} 0 0 1 {z}\n' for t, x, y, z in rows)))
+  default: LoopReplayCheckTests.folder() :: defaults of folder(self, name, seconds='1.50', shift='0.10', extra=False)
 
 [case] tests/test_verification_tools.py :: VerificationTests.test_sparse_shipped_evidence_options
   markers: -
@@ -23464,6 +23465,28 @@
   number: code, out = self.run_cli(a, b, '--window', 5, 4)
   assert: self.assertEqual(code, 2)
   assert: self.assertIn('refused', out)
+
+[case] tests/test_verification_tools.py :: LoopReplayCheckTests.test_the_same_result_in_another_time_is_identical
+  markers: -
+  assert: self.assertEqual(loops.compare(self.folder('slower', seconds='2.75'), self.ref), (True, 'IDENTICAL: 3 files'))
+
+[case] tests/test_verification_tools.py :: LoopReplayCheckTests.test_a_changed_number_is_found_and_its_line_named
+  markers: -
+  assert: self.assertFalse(ok)
+  assert: self.assertIn('trajectory_lio_0.csv', text)
+  assert: self.assertIn('loop_closure_log.txt line 3', text)
+  assert: self.assertIn('0.11', text)
+
+[case] tests/test_verification_tools.py :: LoopReplayCheckTests.test_a_file_too_many_or_missing_is_a_difference
+  markers: -
+  assert: self.assertIn('trajectory_lio_1.csv', loops.compare(self.folder('more', extra=True), self.ref)[1])
+  assert: self.assertFalse(ok)
+  assert: self.assertIn('loop_closure_edges.json', text)
+
+[case] tests/test_verification_tools.py :: LoopReplayCheckTests.test_without_a_reference_the_check_fails
+  markers: -
+  assert: self.assertFalse(ok)
+  assert: self.assertIn('NO REFERENCE', text)
 
 [file] tests/toml_config_repository_test.cpp
 
