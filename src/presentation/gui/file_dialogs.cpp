@@ -1,7 +1,7 @@
 #include "file_dialogs.h"
 #include <portable-file-dialogs.h>
 #include <filesystem>
-#include <cassert>
+#include <iostream>
 #include <string>
 
 namespace
@@ -28,21 +28,10 @@ namespace
 }
 
 namespace mandeye::fd{
-  std::string OpenFileDialogOneFile(const std::string& title, const std::vector<std::string>&filter)
-  {
-      auto sel = OpenFileDialog(title, filter, false);
-      if (sel.empty())
-        return "";
-
-      return std::filesystem::path(sel.back()).lexically_normal().string();
-  }
-
-  std::vector<std::string> OpenFileDialog(const std::string& title, const std::vector<std::string>&filter, bool multiselect)
+  std::vector<std::string> OpenFileDialog(const std::string& title, const std::vector<std::string>&filter)
     {
         std::vector<std::string> files;
-        static std::shared_ptr<pfd::open_file> open_file;
-        
-        files = pfd::open_file(title, internal::lastLocationHint, filter, multiselect).result();
+        files = pfd::open_file(title, internal::lastLocationHint, filter).result();
 
         for (auto& f : files)
         {
@@ -57,7 +46,6 @@ namespace mandeye::fd{
   std::filesystem::path SaveFileDialog(const std::string& title, const std::vector<std::string>& filter, const std::string& defaultExtension, const std::string& defaultFileName)
   {
       std::string file;
-      static std::shared_ptr<pfd::save_file> save_file;
 
       // build default path (directory + suggested filename)
       std::string defaultPath = internal::lastLocationHint;

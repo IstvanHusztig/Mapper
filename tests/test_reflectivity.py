@@ -188,6 +188,16 @@ class ReflectivityTests(unittest.TestCase):
             process(self.tmp / "one", self.tmp / "one" / "sub")
         self.assertEqual(folder_digest(self.tmp / "one"), self.before)
 
+    def test_a_result_already_normalized_is_computed_from_its_raw_values(self):
+        """a run with normalize_reflectivity: `intensity` is corrected, `raw_intensity` is what the sensor gave (R72)"""
+        self.assertTrue(np.any(np.asarray(self.las.intensity) != np.asarray(self.las.raw_intensity)))
+        done = self.tmp / "done"
+        shutil.copytree(self.tmp / "one", done)
+        shutil.copy2(self.tmp / "one_out" / "scan_lio_merged.laz", done / "scan_lio_merged.laz")
+        _, again = process(done, self.tmp / "done_out")
+        for d in ("raw_intensity", "intensity", "range_m", "incidence_deg", "mark"):
+            np.testing.assert_array_equal(np.asarray(again[d]), np.asarray(self.las[d]), err_msg=d)
+
     def test_readings(self):
         self.assertIn("scale factor", self.log)
         self.assertIn("marks: 0 reliable", self.log)

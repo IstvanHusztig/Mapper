@@ -155,11 +155,8 @@ file(GLOB SSH2_SOURCES ${EXTERNAL_LIBRARIES_DIRECTORY}/libssh2/src/*.c)
 list(REMOVE_ITEM SSH2_SOURCES ${EXTERNAL_LIBRARIES_DIRECTORY}/libssh2/src/blowfish.c) # included by bcrypt_pbkdf.c
 add_library(ssh2 STATIC ${SSH2_SOURCES})
 target_include_directories(ssh2 PUBLIC ${EXTERNAL_LIBRARIES_DIRECTORY}/libssh2/include)
-target_compile_definitions(ssh2 PRIVATE LIBSSH2_LIBRARY LIBSSH2_WINCNG LIBSSH2_ECDSA_WINCNG)
+target_compile_definitions(ssh2 PRIVATE LIBSSH2_WINCNG LIBSSH2_ECDSA_WINCNG)
 target_link_libraries(ssh2 PUBLIC ws2_32 bcrypt crypt32)
-
-file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/settings/default_settings.toml"
-     DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
 
 # ---- layers (docs/ARCHITECTURE.md): each library gets only the include directories its layer may use, so a file that
 # includes something its layer must not see doesn't compile ----

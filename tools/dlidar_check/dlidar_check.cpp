@@ -41,7 +41,7 @@ struct Largest
 // prints the scans; their largest point cloud
 Largest list_scans_of(RemoteScanner &scanner)
 {
-    const std::string root = "PointCloudDump";
+    const std::string root = dlidar_scan_folder;
     Largest largest;
     for (const RemoteEntry &scan : scanner.list(root))
     {

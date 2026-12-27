@@ -1,5 +1,7 @@
 #include "dlidar_search.h"
 
+#include "remote_scanner.h"
+
 #include <algorithm>
 #include <map>
 #include <mutex>
@@ -7,10 +9,9 @@
 
 std::string folder_announced(const std::string &path)
 {
-    constexpr const char *usual = "PointCloudDump";
     const bool climbs = path == ".." || path.starts_with("../") || path.ends_with("/..") || path.find("/../") != std::string::npos;
     if (path.empty() || path.front() == '/' || path.front() == '~' || climbs || path.find('\\') != std::string::npos)
-        return usual;
+        return dlidar_scan_folder;
     return path;
 }
 

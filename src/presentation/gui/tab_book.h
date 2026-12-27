@@ -10,8 +10,8 @@
 #include <string>
 #include <vector>
 
-// the tab types in the dropdown's order; the first is the window's first tab's. A type is one row: one more (Download) is one more
-// name here and one more panel in the window, nothing else.
+// the tab types in the dropdown's order (Processing, Results, Downloader); the first is the window's first tab's. A type is one
+// row: one more is one more name here and one more panel in the window, nothing else.
 std::vector<std::string> default_tab_types();
 // one dLidar at a time (change scan-downloader): of this type there is one tab; asked for again, it comes to the front
 inline const std::string downloader_tab_type = "Downloader";

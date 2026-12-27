@@ -397,6 +397,7 @@ def run(result, out_folder, p, say=print):
         total = rd.header.point_count
     if "gps_time" not in dims:
         raise Refused(f"{cloud}: no point times (gps_time)")
+    has_raw = "raw_intensity" in dims  # a result of a run with normalize_reflectivity: its intensity is corrected already
     if total == 0:
         raise Refused(f"{cloud}: no points")
 
@@ -425,7 +426,7 @@ def run(result, out_folder, p, say=print):
     def terms(block):
         xyz = np.column_stack([np.asarray(block.x), np.asarray(block.y), np.asarray(block.z)])
         t = np.asarray(block.gps_time, np.float64) * 1e-9
-        raw = np.asarray(block.intensity)
+        raw = np.asarray(block["raw_intensity"] if has_raw else block.intensity)
         origins, outside = sensor_origins(t, T, R, P, lever)
         return (xyz, t, raw, outside) + point_terms(xyz, origins, N[grid.index(xyz)], raw, p)
 

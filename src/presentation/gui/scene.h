@@ -161,9 +161,6 @@ public:
     // the cloud's points drawn now: all of it but those inside a section
     std::size_t shown_cloud_points() const;
     std::size_t points() const { return points_; }
-    // Another number whenever the cloud's own points are others (a point more, cleared, thinned); the same while they
-    // only move between the cloud and what a section hides.
-    std::uint64_t cloud_content() const { return content_; }
     // every n-th of the cloud's own points, those a section hides too: where they are
     std::vector<Eigen::Vector3f> cloud_positions(std::size_t n = 1) const;
     // all of them, those a section hides too
@@ -178,7 +175,6 @@ public:
     void add_node(const TrajectoryNode &node);
     void clear_nodes();
     const std::vector<TrajectoryNode> &nodes() const { return nodes_; }
-    std::uint64_t nodes_revision() const { return nodes_revision_; }
 
 private:
     std::vector<CloudChunk> chunks_;
@@ -188,7 +184,6 @@ private:
     void restore_outside_sections();
     void append_to_chunks(const CloudPoint &point);
     std::uint64_t revision_ = 0;
-    std::uint64_t content_ = 0;
     std::size_t points_ = 0;
     ValueRange times_;
     std::vector<std::uint32_t> reflectivities_; // points by reflectivity
@@ -196,7 +191,6 @@ private:
     std::vector<std::uint32_t> places_[3];      // points by x, y and z (place_step_m in scene.cpp)
     std::vector<std::uint32_t> distances_;      // points by distance, per 0.1 m
     std::vector<TrajectoryNode> nodes_;
-    std::uint64_t nodes_revision_ = 0;
 };
 
 // a part of the walk, both times on the recording's clock, as the GUI shows it: "0:12 to 1:30" from the walk's start
