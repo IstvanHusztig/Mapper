@@ -4,15 +4,11 @@
 // accepted, and the loop edges made from them (application layer). The pose graph over the edges is loop_closure.cpp's.
 
 #include "loop_closure.h"
+#include "loop_edge_reading.h"
 #include "loop_height_drift.h"
 
-#include <map>
-#include <tuple>
 #include <utility>
 #include <vector>
-
-// each loop edge's registration, by (i, j, cross_floor)
-using LoopEdgeTries = std::map<std::tuple<int, int, bool>, const LoopClosureTry *>;
 
 class LoopEdgeSearch
 {

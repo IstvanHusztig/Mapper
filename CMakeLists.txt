@@ -225,8 +225,11 @@ add_library(lo_application STATIC
   src/application/loop_height_drift.cpp
   src/application/loop_closure.cpp
   src/application/loop_edge_search.cpp
+  src/application/loop_edge_reading.cpp
+  src/application/close_loops.cpp
   src/application/loop_closure_replay.cpp
   src/application/loop_fine_time.cpp
+  src/application/loop_fine_time_step.cpp
   src/application/consistency.cpp
   src/application/passage_stage.cpp
   src/application/window_replay.cpp
