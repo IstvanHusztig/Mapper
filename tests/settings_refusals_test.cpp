@@ -298,3 +298,20 @@ TEST_CASE("settings refusals: livox-vertical-passages.toml differs from livox-ve
     CHECK(settings_refusals(passages, SettingsUse::PassageReplay).empty());
     CHECK(settings_refusals(sensor).empty()); // the stage is off there
 }
+
+TEST_CASE("settings refusals: the passage fit's margin is between the 10 s that carry the rest of the walk and the most a portion is widened by")
+{
+    OdometryConfig c = accepted_settings();
+    for (const double ok : {10.0, 60.0})
+    {
+        c.passage_fit_margin_s = ok;
+        CHECK(settings_refusals(c).empty());
+    }
+    c.passage_fit_margin_s = 61.0;
+    CHECK(names(settings_refusals(c), "passage_fit_margin_s = 61: it must be between 10 and 60 s"));
+    c.passage_fit_margin_s = 9.5;
+    REQUIRE(settings_refusals(c).size() == 1);
+    CHECK(names(settings_refusals(c), "passage_fit_margin_s = 9.5: it must be between 10 and 60 s"));
+    c.use_passage_fit = false;
+    CHECK(settings_refusals(c).empty());
+}

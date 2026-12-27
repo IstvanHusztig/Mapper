@@ -1606,7 +1606,7 @@ int close_loops(std::vector<Window> &windows, const std::vector<LoopClosureSegme
             if (rep.blind_stretches.empty())
                 line << " none";
         }
-        rep.protected_ranges = passage_protected_ranges(windows);
+        rep.protected_ranges = passage_protected_ranges(windows, passage_portion_rule(params.passage_fit_margin_s));
         auto line = log_info(logger);
         line << "loop closure: protected ranges (portions to be fitted, windows):";
         for (const PassageProtectedRange &p : *rep.protected_ranges)

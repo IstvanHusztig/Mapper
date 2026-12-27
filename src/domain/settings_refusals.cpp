@@ -1,5 +1,9 @@
 #include "settings_refusals.h"
 
+#include "passage_portions.h"
+
+#include <sstream>
+
 namespace
 {
 void refuse_reflectivity(const OdometryConfig &config, std::vector<std::string> &out)
@@ -36,6 +40,16 @@ void refuse_passage_fit(const OdometryConfig &config, SettingsUse use, std::vect
     if (use == SettingsUse::Run && !config.gyro_bias_from_rests)
         out.push_back("use_passage_fit needs gyro_bias_from_rests = true: the accepted result was made with the gyro bias taken from "
                       "the rests at the start and the end of the recording");
+    // the rest of the walk is carried by the first and the last end_handle_s of a portion's range, which must lie in the
+    // sound walk and not in the blind stretch; the listing caps the margin at portion_margin_max_s
+    if (const PortionRule rule; !(config.passage_fit_margin_s >= rule.end_handle_s && config.passage_fit_margin_s <= rule.portion_margin_max_s))
+    {
+        std::ostringstream text;
+        text << "passage_fit_margin_s = " << config.passage_fit_margin_s << ": it must be between " << rule.end_handle_s << " and "
+             << rule.portion_margin_max_s << " s (the walk before and after a portion is held by its first and last " << rule.end_handle_s
+             << " s, and a portion is never widened by more than " << rule.portion_margin_max_s << " s)";
+        out.push_back(text.str());
+    }
     const auto schedule = [&](const char *name, int updates)
     {
         if (updates < 1)

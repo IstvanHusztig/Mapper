@@ -5,6 +5,7 @@
 #include "normal_equations.h"
 #include "phase_timing.h"
 #include <functional>
+#include <string>
 #include <vector>
 #include "input_ports.h"
 #include "odometry_config.h"
@@ -23,9 +24,12 @@ struct ConsistencyData
     PatternCachedCholesky solver;
 };
 
-void Consistency(std::vector<Window> &windows, const OdometryConfig &params, PointStore &point_store, Logger &logger, ConsistencyTiming *timing = nullptr,
+// one pass; false when its equations could not be solved: the poses are left as they were
+bool Consistency(std::vector<Window> &windows, const OdometryConfig &params, PointStore &point_store, Logger &logger, ConsistencyTiming *timing = nullptr,
                  ConsistencyData *shared = nullptr);
 
 // all passes of a run, with their time in the log (log_stage_timing);
-// checkpoint is called before each pass: a pause waits in it, a cancelled run throws from it
-void run_consistency(std::vector<Window>& windows, const OdometryConfig &params, PointStore &point_store, Logger &logger, const std::function<void()> &checkpoint = {});
+// checkpoint is called before each pass: a pause waits in it, a cancelled run throws from it.
+// Returns a sentence for the user when a pass could not be solved, also logged as a warning (the passes before it stand; the
+// next ones would meet the same equations and are left out); empty when all were
+std::string run_consistency(std::vector<Window>& windows, const OdometryConfig &params, PointStore &point_store, Logger &logger, const std::function<void()> &checkpoint = {});

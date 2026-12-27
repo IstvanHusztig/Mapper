@@ -3,11 +3,14 @@
 #include "laz_export.h"
 #include "recording_files.h"
 #include "recording_folder_source.h"
+#include "still_recording.h"
 
+#include <algorithm>
 #include <array>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -141,4 +144,58 @@ TEST_CASE("load_imu scales the gyro as parsed, one rounding to float, axes at 1 
         CHECK(scaled[i].timestamps == plain[i].timestamps);
     }
     fs::remove(file);
+}
+
+TEST_CASE("loading points: a file that is no point cloud ends with an error that names it")
+{
+    const fs::path file = test_folder() / "not_a_cloud.laz";
+    std::ofstream(file, std::ios::binary) << "this is not a point cloud";
+    NullLogger logger;
+    std::string said;
+    try
+    {
+        load_point_cloud(file.string(), false, 0.35, 25.0, Eigen::Vector3d::Zero(), logger);
+    }
+    catch (const std::runtime_error &e)
+    {
+        said = e.what();
+    }
+    CHECK(said.find("'not_a_cloud.laz' cannot be opened") != std::string::npos);
+    fs::remove(file); // let go by the reader
+    CHECK_FALSE(fs::exists(file));
+}
+
+TEST_CASE("loading points: a file that breaks off gives the points before the break, and says so")
+{
+    const fs::path folder = test_folder() / "breaks_off";
+    fs::create_directories(folder);
+    REQUIRE(write_still_recording(folder));
+    const fs::path file = folder / "lidar0000.laz";
+    NullLogger logger;
+    std::string broken_off;
+    const std::size_t whole = load_point_cloud(file.string(), false, 0.0, 100.0, Eigen::Vector3d::Zero(), logger, {}, &broken_off).size();
+    CHECK(whole == 80000);
+    CHECK(broken_off.empty());
+
+    fs::resize_file(file, fs::file_size(file) / 2);
+    const std::size_t part = load_point_cloud(file.string(), false, 0.0, 100.0, Eigen::Vector3d::Zero(), logger, {}, &broken_off).size();
+    CHECK(part > 0);
+    CHECK(part < whole);
+    CHECK(broken_off == "The point cloud file 'lidar0000.laz' breaks off: " + std::to_string(part) +
+                            " of its 80000 points could be read, and only they are processed.");
+    CHECK(std::find(logger.messages.begin(), logger.messages.end(), broken_off) != logger.messages.end());
+
+    // the recording's source keeps the sentence for the result
+    RecordingFiles files;
+    files.laz = {file.string()};
+    files.csv = {(folder / "imu0000.csv").string()};
+    RecordingFolderSource source(files);
+    PointFilter filter;
+    filter.xy_inner = 0.0;
+    filter.xy_outer = 100.0;
+    CHECK(source.problems().empty());
+    CHECK(source.read_points(0, filter, logger).size() <= part);
+    CHECK(source.problems() == std::vector<std::string>{broken_off});
+    std::error_code ignored;
+    fs::remove_all(folder, ignored);
 }

@@ -406,6 +406,37 @@ TEST_CASE("gui view-model: a recording that gives no window fails to load, and n
     CHECK(logs == 1);
 }
 
+TEST_CASE("gui view-model: a point cloud that cannot be opened fails the run with the file's name, and the window goes on")
+{
+    TemporaryFolder folder;
+    REQUIRE(write_still_recording(folder.path));
+    std::ofstream(folder.path / "lidar0000.laz", std::ios::binary) << "this is not a point cloud";
+    GuiViewModel model;
+    REQUIRE(model.pick_recording(folder.path.string()));
+    REQUIRE(model.start_run());
+    model.wait_for_run();
+    CHECK(model.status().state == RunState::Failed);
+    INFO(model.status().reason);
+    CHECK(model.status().reason.find("'lidar0000.laz' cannot be opened") != std::string::npos);
+    CHECK(model.can_start());
+}
+
+TEST_CASE("gui view-model: a point cloud that breaks off is processed as far as it goes, and the result card says so")
+{
+    TemporaryFolder folder;
+    REQUIRE(write_still_recording(folder.path));
+    fs::resize_file(folder.path / "lidar0000.laz", fs::file_size(folder.path / "lidar0000.laz") * 3 / 4);
+    GuiViewModel model;
+    REQUIRE(model.pick_recording(folder.path.string()));
+    REQUIRE(model.start_run());
+    model.wait_for_run();
+    INFO(model.status().reason);
+    REQUIRE(model.status().state == RunState::Finished);
+    REQUIRE(model.status().summary.has_value());
+    REQUIRE(model.status().summary->warnings.size() == 1);
+    CHECK(model.status().summary->warnings[0].find("'lidar0000.laz' breaks off") != std::string::npos);
+}
+
 TEST_CASE("gui view-model: a saved run's summary says what was saved")
 {
     // a short recording as dMapper reads it: the sensor still in front of two walls and a floor
@@ -431,6 +462,7 @@ TEST_CASE("gui view-model: a saved run's summary says what was saved")
     CHECK(status.summary->elapsed_seconds > 0.0);
     CHECK(status.summary->trajectory_length_m == model.run().state.total_length_of_calculated_trajectory);
     CHECK(status.summary->loops_closed == 0);
+    CHECK(status.summary->warnings.empty());
     CHECK_FALSE(status.summary->passage_fit.ran);
     CHECK(model.run().windows.size() > 10);
     CHECK(status.summary->windows_judged == static_cast<int>(model.run().windows.size()));

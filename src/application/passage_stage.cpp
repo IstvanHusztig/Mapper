@@ -1693,7 +1693,7 @@ PassageFitSummary run_passage_stage(std::vector<Window> &windows, const Odometry
         stretches.push_back({static_cast<int>(i), track.start[static_cast<std::size_t>(stations.placed[i].stretch.first)],
                              track.end[static_cast<std::size_t>(stations.placed[i].stretch.last)]});
     const PortionLine line(line_t, stations.positions);
-    const std::vector<PassagePortion> listed = passage_list_portions(stretches, line, walk);
+    const std::vector<PassagePortion> listed = passage_list_portions(stretches, line, walk, passage_portion_rule(config.passage_fit_margin_s));
     std::ostringstream walk_text;
     walk_text << std::fixed << std::setprecision(1) << walk.first << "-" << walk.second;
     log_info(logger) << "passage fit: the walk between the rests " << walk_text.str() << " s (rests "

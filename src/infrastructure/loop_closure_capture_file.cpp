@@ -50,7 +50,7 @@ namespace
     }
 
     // categories whose settings neither the odometry nor the loop closure reads (passage_fit: the stage runs after the
-    // loop closure, on its result; output: the saved cloud's reflectivity)
+    // loop closure, on its result; its passage_fit_margin_s is the exception, loop_closure_replay_settings; output: the saved cloud's reflectivity)
     const std::set<std::string> &output_only_categories()
     {
         static const std::set<std::string> c = {"consistency", "lidar_odometry_debug_info", "output", "passage_fit", "paths", "misc", "version_info"};
@@ -408,6 +408,12 @@ LoopClosureSettingsDifference loop_closure_replay_settings(const std::map<std::s
             continue;
         const auto c = category_of.find(name);
         const std::string category = c != category_of.end() ? c->second : std::string();
+        // the one [passage_fit] setting the loop closure reads: the portions whose edges it leaves out are widened by it
+        if (name == "passage_fit_margin_s" && config.loop_closure_skip_blind_edges)
+        {
+            d.changed.push_back(name);
+            continue;
+        }
         if (output_only_categories().count(category))
             continue;
         if (category == "loop_closure" && !registration_settings().count(name))

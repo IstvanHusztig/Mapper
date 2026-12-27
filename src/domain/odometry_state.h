@@ -35,6 +35,8 @@ struct OdometryState
     NDTBucketMapType buckets_outdoor;
     RunPaths paths;
     std::vector<RecordedFile> recording; // the files read, in their order; empty where they could not be hashed
+    std::vector<std::string> warnings;   // what the user has to know about this result, as sentences (part of the recording
+                                         // could not be read, the consistency step stopped); each is in the log too
     std::vector<WindowVerdict> window_verdicts; // the odometry's, which its verdict summary in the log counts (in the windows'
                                                 // order; empty before the odometry's end or from a snapshot)
     std::vector<WindowIteration> window_iterations; // log_iteration_convergence: every iteration of every window

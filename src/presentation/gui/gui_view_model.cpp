@@ -548,6 +548,7 @@ RunSummary GuiViewModel::summary(const fs::path &folder, double elapsed_seconds)
     s.elapsed_seconds = elapsed_seconds;
     s.loops_closed = state.loops_closed;
     s.passage_fit = state.passage_fit;
+    s.warnings = state.warnings;
     s.windows_judged = static_cast<int>(state.window_verdicts.size());
     if (s.windows_judged > 0)
         s.windows_flagged = static_cast<int>(std::count_if(state.window_verdicts.begin(), state.window_verdicts.end(), [](const WindowVerdict &w) { return w.any(); }));

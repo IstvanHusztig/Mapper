@@ -70,6 +70,8 @@ namespace
             row(look, "Windows flagged", text, *s.windows_flagged > 0 ? look.theme.warning : look.theme.text);
             tooltip("Windows worth a look; not a statement about the map's accuracy");
         }
+        for (const std::string &warning : s.warnings)
+            note(look.theme, look.fonts, Note::Warning, utf8(warning));
         if (icon_button(look.theme, "Open folder", Icon::Folder, ImGui::GetContentRegionAvail().x))
             request.open_result = true;
     }

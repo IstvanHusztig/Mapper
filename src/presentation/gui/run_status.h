@@ -6,6 +6,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 enum class RunState
 {
@@ -29,6 +30,7 @@ struct RunSummary
     PassageFitSummary passage_fit;      // ran = false: it was off
     std::optional<int> windows_flagged; // windows with a verdict flag; empty: no window was judged
     int windows_judged = 0;
+    std::vector<std::string> warnings;  // what the user has to know about the result (OdometryState::warnings)
 };
 
 struct RunStatus

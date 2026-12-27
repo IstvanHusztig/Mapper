@@ -2688,6 +2688,41 @@ TEST_CASE("loop closure blind edges: the weak run on the second lap lies in a po
     CHECK(logger.says(" in the protected range " + std::to_string(ranges[0].first_window) + "-" + std::to_string(ranges[0].last_window) + " (portion 1)"));
 }
 
+TEST_CASE("loop closure blind edges: the protected range follows passage_fit_margin_s, and a replay counts it as a change")
+{
+    OdometryConfig config = loop_closure_config();
+    config.loop_closure_odometry_from_readings = true;
+    config.loop_closure_skip_blind_edges = true;
+    const auto captured = settings_as_text(config);
+    const Recording r = loop_recording(2);
+    const std::vector<LoopClosureSegment> segments = loop_closure_segments(r.windows, config);
+    const std::vector<Window> weak = windows_with_weak_run(r, 28, 35);
+    const auto ranges_with = [&](double margin_s)
+    {
+        config.passage_fit_margin_s = margin_s;
+        std::vector<Window> windows = weak;
+        AskedPairs registrations(segments);
+        LoopClosureReport report;
+        AllLogger logger;
+        close_loops(windows, segments, registrations, config, logger, &report);
+        return report.protected_ranges.value_or(std::vector<PassageProtectedRange>{});
+    };
+    for (const double margin_s : {20.0, 25.0})
+    {
+        const std::vector<PassageProtectedRange> expected = passage_protected_ranges(weak, passage_portion_rule(margin_s));
+        const std::vector<PassageProtectedRange> found = ranges_with(margin_s);
+        REQUIRE(found.size() == expected.size());
+        for (std::size_t k = 0; k < found.size(); k++)
+        {
+            CHECK(found[k].t0 == expected[k].t0);
+            CHECK(found[k].t1 == expected[k].t1);
+        }
+    }
+    CHECK(loop_closure_replay_settings(captured, config).changed == std::vector<std::string>{"passage_fit_margin_s"});
+    config.loop_closure_skip_blind_edges = false; // not read by the loop closure: only the rule itself has changed
+    CHECK(loop_closure_replay_settings(captured, config).changed == std::vector<std::string>{"loop_closure_skip_blind_edges"});
+}
+
 namespace
 {
     // the loop recording's windows with the clock running at half speed (every node's time doubled): the laps take 44.4 s,

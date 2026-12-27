@@ -6,6 +6,7 @@
 
 #include <filesystem>
 #include <set>
+#include <stdexcept>
 
 namespace fs = std::filesystem;
 
@@ -29,7 +30,21 @@ Imu RecordingFolderSource::read_imu(std::size_t chunk, const ImuCalibration &cal
 
 std::vector<Point3Di> RecordingFolderSource::read_points(std::size_t chunk, const PointFilter &filter, Logger &logger)
 {
-    return load_point_cloud(files_.laz[chunk].c_str(), filter.omit_zero_timestamp, filter.xy_inner, filter.xy_outer, filter.lever_arm, logger, checkpoint_);
+    std::string broken_off;
+    std::vector<Point3Di> points = load_point_cloud(files_.laz[chunk], filter.omit_zero_timestamp, filter.xy_inner, filter.xy_outer, filter.lever_arm, logger,
+                                                    checkpoint_, &broken_off);
+    if (!broken_off.empty())
+    {
+        const std::lock_guard<std::mutex> lock(problems_mutex_);
+        problems_.push_back(std::move(broken_off));
+    }
+    return points;
+}
+
+std::vector<std::string> RecordingFolderSource::problems()
+{
+    const std::lock_guard<std::mutex> lock(problems_mutex_);
+    return problems_;
 }
 
 Imu load_imu(const std::string &imu_file, int imuToUse, Logger &logger, const ImuCalibration &calibration)
@@ -143,41 +158,62 @@ Imu load_imu(const std::string &imu_file, int imuToUse, Logger &logger, const Im
     return all_data;
 }
 
+namespace
+{
+// a LASzip reader on one file: closed and freed at its end, also when the reading ends by an exception
+class LazReader
+{
+public:
+    explicit LazReader(const std::string &file) : name_(fs::path(file).filename().string())
+    {
+        if (laszip_create(&reader_))
+            throw std::runtime_error("The point cloud file '" + name_ + "' cannot be read: LASzip does not start.");
+        laszip_BOOL is_compressed = 0;
+        opened_ = !laszip_open_reader(reader_, file.c_str(), &is_compressed);
+        if (!opened_ || laszip_get_header_pointer(reader_, &header_) || laszip_get_point_pointer(reader_, &point_))
+        {
+            const std::string why = "The point cloud file '" + name_ + "' cannot be opened: it is damaged, or another program holds it (" + cause() + ").";
+            release();
+            throw std::runtime_error(why);
+        }
+    }
+    ~LazReader() { release(); }
+    LazReader(const LazReader &) = delete;
+    LazReader &operator=(const LazReader &) = delete;
+
+    const std::string &name() const { return name_; }
+    const laszip_header &header() const { return *header_; }
+    const laszip_point &point() const { return *point_; }
+    bool read_next() { return !laszip_read_point(reader_); }
+
+private:
+    std::string cause() const
+    {
+        laszip_CHAR *text = nullptr;
+        return laszip_get_error(reader_, &text) || !text ? std::string("no cause given") : std::string(text);
+    }
+    void release()
+    {
+        if (opened_)
+            laszip_close_reader(reader_);
+        laszip_destroy(reader_);
+    }
+
+    std::string name_;
+    laszip_POINTER reader_ = nullptr;
+    laszip_header *header_ = nullptr;
+    laszip_point *point_ = nullptr;
+    bool opened_ = false;
+};
+} // namespace
+
 std::vector<Point3Di> load_point_cloud(const std::string &lazFile, bool ommit_points_with_timestamp_equals_zero, double filter_threshold_xy_inner, double filter_threshold_xy_outer,
-                                       const Eigen::Vector3d &lever_arm, Logger &logger, const std::function<void()> &checkpoint)
+                                       const Eigen::Vector3d &lever_arm, Logger &logger, const std::function<void()> &checkpoint, std::string *broken_off)
 {
     std::vector<Point3Di> points;
-    laszip_POINTER laszip_reader;
-    if (laszip_create(&laszip_reader))
-    {
-        log_error(logger) << "DLL ERROR: creating laszip reader";
-        std::abort();
-    }
-
-    laszip_BOOL is_compressed = 0;
-    if (laszip_open_reader(laszip_reader, lazFile.c_str(), &is_compressed))
-    {
-        log_error(logger) << "DLL ERROR: opening laszip reader for '" << lazFile << "'";
-        std::abort();
-    }
-    struct CloseAtEnd // also when the checkpoint ends the run
-    {
-        laszip_POINTER reader;
-        ~CloseAtEnd() { laszip_close_reader(reader); }
-    } close_at_end{laszip_reader};
-    laszip_header *header;
-
-    if (laszip_get_header_pointer(laszip_reader, &header))
-    {
-        log_error(logger) << "DLL ERROR: getting header pointer from laszip reader";
-        std::abort();
-    }
-    laszip_point *point;
-    if (laszip_get_point_pointer(laszip_reader, &point))
-    {
-        log_error(logger) << "DLL ERROR: getting point pointer from laszip reader";
-        std::abort();
-    }
+    LazReader reader(lazFile);
+    const laszip_header *header = &reader.header();
+    const laszip_point *point = &reader.point();
 
     int counter_ts0 = 0;
     int counter_filtered_points = 0;
@@ -187,10 +223,14 @@ std::vector<Point3Di> load_point_cloud(const std::string &lazFile, bool ommit_po
         if (checkpoint && j % 65536 == 0)
             checkpoint();
 
-        if (laszip_read_point(laszip_reader))
+        if (!reader.read_next())
         {
-            log_error(logger) << "DLL ERROR: reading point " << j;
-            return points;
+            const std::string why = "The point cloud file '" + reader.name() + "' breaks off: " + std::to_string(j) + " of its " +
+                                    std::to_string(header->number_of_point_records) + " points could be read, and only they are processed.";
+            log_warning(logger) << why;
+            if (broken_off)
+                *broken_off = why;
+            break;
         }
 
         Point3Di p;

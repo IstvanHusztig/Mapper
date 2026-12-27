@@ -420,10 +420,16 @@ std::pair<int, int> passage_range_windows(const std::vector<double> &start, cons
     return {first, last};
 }
 
-std::vector<PassageProtectedRange> passage_protected_ranges(const std::vector<Window> &windows)
+PortionRule passage_portion_rule(double margin_s)
+{
+    PortionRule rule;
+    rule.portion_margin_s = margin_s;
+    return rule;
+}
+
+std::vector<PassageProtectedRange> passage_protected_ranges(const std::vector<Window> &windows, const PortionRule &portion_rule)
 {
     const PassageRule rule{};
-    const PortionRule portion_rule{};
     std::vector<double> t;
     std::vector<Eigen::Vector3d> pos;
     std::vector<std::size_t> first{0};
