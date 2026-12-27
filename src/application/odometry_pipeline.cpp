@@ -223,8 +223,9 @@ void OdometryPipeline::post_process()
         StepTiming timing(params, *logger_, "loop_closure");
         StageClock clock(stage_seconds_[2]);
         LoopClosureReport report;
-        state.loops_closed = run_loop_closure(windows, params, *inputs_.points, *logger_, params.capture_loop_closure ? loop_closure_capture_ : nullptr, &report,
-                                              [this] { progress_->checkpoint(); });
+        run_loop_closure(windows, params, *inputs_.points, *logger_, params.capture_loop_closure ? loop_closure_capture_ : nullptr, &report,
+                         [this] { progress_->checkpoint(); });
+        state.loop_closure = loop_closure_summary(report);
         // the ranges the loop closure protected, for the passage stage (change blind-edges-in-fitted-portions D3)
         loop_closure_protected_ranges_ = report.protected_ranges;
     }

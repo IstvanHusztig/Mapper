@@ -1,4 +1,5 @@
 #include "folder_result_sink.h"
+#include "loop_closure_summary_json.h"
 #include "result_layout.h"
 #include "odometry_state.h"
 
@@ -487,6 +488,9 @@ void FolderResultSink::processing_results(const OdometryConfig &config, const Od
             }
             results["gyro_bias_per_window"] = track;
         }
+
+        if (state.loop_closure)
+            results["loop_closure"] = loop_closure_summary_to_json(*state.loop_closure);
 
         // the passage stage (use_passage_fit): what it did, and each portion's outcome
         if (state.passage_fit.ran)

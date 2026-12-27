@@ -290,6 +290,7 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/solve_snapshot_file.cpp
   src/infrastructure/probe_rows_csv.cpp
   src/infrastructure/run_result_folder.cpp
+  src/infrastructure/loop_closure_summary_json.cpp
   src/infrastructure/merged_result.cpp
   src/infrastructure/overview_file.cpp
   src/infrastructure/place_export.cpp

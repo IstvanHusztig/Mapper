@@ -15,6 +15,14 @@ namespace
         return s.str();
     }
 
+    // for the CSV: reads back exactly
+    std::string num(double v)
+    {
+        std::ostringstream s;
+        s << std::setprecision(17) << v;
+        return s.str();
+    }
+
     std::string csv_field(const std::string &s)
     {
         if (s.find_first_of(",\"\n") == std::string::npos)
@@ -121,13 +129,20 @@ RunReport make_run_report(const RunResult &result, int top)
     if (!rep.later.moved_not_measured.empty())
         rep.not_measured.push_back("the hand-off to final distance: " + rep.later.moved_not_measured);
     if (!result.log_given)
-        rep.not_measured.push_back("the loop edges applied, the passage fit's outcome and the stage durations (no log in the folder and none named; --log <file>)");
-    else if (rep.later.loop_outcome == "applied" && !rep.later.edges_consistent)
+        rep.not_measured.push_back(std::string(rep.later.loop_from_results ? "" : "the loop edges applied, ") +
+                                   "the passage fit's outcome and the stage durations (no log in the folder and none named; --log <file>)");
+    if (rep.later.loop_outcome == "applied" && !rep.later.edges_consistent)
         rep.not_measured.push_back("the loop edges applied: the edges read from the log do not add up to its count; listed as read");
     if (result.recording.empty())
         rep.not_measured.push_back("which recording it was (no window record of this run, one from before 2026-12-24, or its files could not be hashed)");
     rep.not_measured.push_back("part 3, the sentences (built with the result view, design D33)");
     return rep;
+}
+
+// what the loop closure's part was read from
+static std::string loop_source(const LaterStages &l)
+{
+    return l.loop_from_results ? "the results file" : "the log";
 }
 
 // part 1: the run
@@ -147,6 +162,64 @@ static void print_run_identity(const RunResult &r, std::ostream &out)
         for (const std::string &line : r.log_lines)
             if (line.find("stage durations") != std::string::npos)
                 out << "  from the log: " << line.substr(line.find("stage durations")) << "\n";
+}
+
+// how far the later stages moved one place, and the loop edges at it
+static void print_place_moved(const LaterStages &l, const ReportPlace &pl, std::ostream &out)
+{
+    const PlaceMoved pm = place_moved(l, pl);
+    out << "  " << pl.id << ": ";
+    if (pm.before_m && pm.after_m)
+        out << fixed(*pm.before_m, 2) << " m before, " << fixed(*pm.after_m, 2) << " m after (change " << (*pm.after_m >= *pm.before_m ? "+" : "")
+            << fixed(*pm.after_m - *pm.before_m, 2) << " m)";
+    else
+        out << "before " << (pm.before_m ? fixed(*pm.before_m, 2) + " m" : std::string("not measured")) << ", after "
+            << (pm.after_m ? fixed(*pm.after_m, 2) + " m" : std::string("not measured"));
+    if (pm.largest_step_m)
+        out << "; largest step " << fixed(*pm.largest_step_m, 2) << " m at w" << pm.step_window;
+    if (pm.peak_m)
+        out << "; peak " << fixed(*pm.peak_m, 4) << " m at w" << pm.peak_window;
+    if (l.loop_outcome == "applied")
+    {
+        const std::vector<LoopEdgeApplied> at = edges_at(l, pl);
+        out << "; loop edges applied here (read from " << loop_source(l) << "): " << at.size();
+        for (const LoopEdgeApplied &e : at)
+            out << " [segments " << e.segment_i << (e.cross_floor ? "=>" : "->") << e.segment_j << ": windows " << e.first_i << "-"
+                << e.last_i << " / " << e.first_j << "-" << e.last_j << "]";
+    }
+    out << "\n";
+}
+
+// part 5: the later stages
+static void print_later_stages(const RunReport &rep, std::ostream &out)
+{
+    out << "\n5. WHAT THE LATER STAGES DID (how far the map was moved, not an error against the truth)\n";
+    const LaterStages &l = rep.later;
+    if (!l.moved_not_measured.empty())
+        out << "  hand-off to final distance: not measured (" << l.moved_not_measured << ")\n";
+    else
+    {
+        out << "  the distance between the odometry's hand-off and the final trajectory, per window. A distance that is the same before\n"
+               "  and after a place was carried in from earlier; where it changes, the later stages moved the map.\n";
+        const std::vector<WindowStep> steps = moved_steps(l);
+        out << "  largest changes from one window to the next (over " << steps.size() << " steps):";
+        for (size_t k = 0; k < steps.size() && k < 8; k++)
+            out << (k ? "," : "") << " w" << steps[k].window << " " << fixed(steps[k].step_m, 2) << " m";
+        out << "\n";
+        for (size_t k = 0; k < rep.places.places.size() && int(k) < rep.top; k++)
+            print_place_moved(l, rep.places.places[k], out);
+    }
+    if (l.loop_outcome.empty())
+        out << "  loop closure: not read (no log named)\n";
+    else
+    {
+        out << "  loop closure (read from " << loop_source(l) << "): " << l.loop_outcome;
+        if (l.loop_outcome == "applied")
+            out << ", " << l.applied.size() << " edges" << (l.edges_consistent ? "" : " (the log's count: " + (l.logged_count ? std::to_string(*l.logged_count) : std::string("none")) + ")");
+        out << "\n";
+    }
+    out << "  passage fit" << (l.log_read ? " (read from the log): " + (l.passage_summary.empty() ? "no summary line" : l.passage_summary) : ": not read (no log named)")
+        << "\n";
 }
 
 void print_run_report(const RunReport &rep, std::ostream &out)
@@ -232,54 +305,7 @@ void print_run_report(const RunReport &rep, std::ostream &out)
             }
         }
 
-    out << "\n5. WHAT THE LATER STAGES DID (how far the map was moved, not an error against the truth)\n";
-    const LaterStages &l = rep.later;
-    if (!l.moved_not_measured.empty())
-        out << "  hand-off to final distance: not measured (" << l.moved_not_measured << ")\n";
-    else
-    {
-        out << "  the distance between the odometry's hand-off and the final trajectory, per window. A distance that is the same before\n"
-               "  and after a place was carried in from earlier; where it changes, the later stages moved the map.\n";
-        const std::vector<WindowStep> steps = moved_steps(l);
-        out << "  largest changes from one window to the next (over " << steps.size() << " steps):";
-        for (size_t k = 0; k < steps.size() && k < 8; k++)
-            out << (k ? "," : "") << " w" << steps[k].window << " " << fixed(steps[k].step_m, 2) << " m";
-        out << "\n";
-        for (size_t k = 0; k < p.places.size() && int(k) < rep.top; k++)
-        {
-            const ReportPlace &pl = p.places[k];
-            const PlaceMoved pm = place_moved(l, pl);
-            out << "  " << pl.id << ": ";
-            if (pm.before_m && pm.after_m)
-                out << fixed(*pm.before_m, 2) << " m before, " << fixed(*pm.after_m, 2) << " m after (change " << (*pm.after_m >= *pm.before_m ? "+" : "")
-                    << fixed(*pm.after_m - *pm.before_m, 2) << " m)";
-            else
-                out << "before " << (pm.before_m ? fixed(*pm.before_m, 2) + " m" : std::string("not measured")) << ", after "
-                    << (pm.after_m ? fixed(*pm.after_m, 2) + " m" : std::string("not measured"));
-            if (pm.largest_step_m)
-                out << "; largest step " << fixed(*pm.largest_step_m, 2) << " m at w" << pm.step_window;
-            if (pm.peak_m)
-                out << "; peak " << fixed(*pm.peak_m, 4) << " m at w" << pm.peak_window;
-            if (l.log_read && l.loop_outcome == "applied")
-            {
-                const std::vector<LoopEdgeFromLog> at = edges_at(l, pl);
-                out << "; loop edges applied here (read from the log): " << at.size();
-                for (const LoopEdgeFromLog &e : at)
-                    out << " [segments " << e.segment_i << (e.cross_floor ? "=>" : "->") << e.segment_j << ": windows " << e.first_i << "-"
-                        << e.last_i << " / " << e.first_j << "-" << e.last_j << "]";
-            }
-            out << "\n";
-        }
-    }
-    if (l.log_read)
-    {
-        out << "  loop closure (read from the log): " << l.loop_outcome;
-        if (l.loop_outcome == "applied")
-            out << ", " << l.applied.size() << " edges" << (l.edges_consistent ? "" : " (the log's count: " + (l.logged_count ? std::to_string(*l.logged_count) : std::string("none")) + ")");
-        out << "\n  passage fit (read from the log): " << (l.passage_summary.empty() ? "no summary line" : l.passage_summary) << "\n";
-    }
-    else
-        out << "  loop closure and passage fit: not read (no log named)\n";
+    print_later_stages(rep, out);
 
     out << "\n6. WHAT THE REPORT COULD NOT MEASURE, AND ITS SCOPE\n";
     for (const std::string &n : rep.not_measured)
@@ -297,6 +323,34 @@ static void csv_run_sources(const RunResult &r, const Line &line)
         line(1, "", "", "recording_" + f.role + "_sha256", f.sha256, "");
 }
 
+// part 5, as the CSV's lines
+template <class Line>
+static void csv_later_stages(const RunReport &rep, const Line &line)
+{
+    for (size_t k = 0; k < rep.places.places.size(); k++)
+    {
+        const PlaceMoved pm = place_moved(rep.later, rep.places.places[k]);
+        if (pm.before_m)
+            line(5, rep.places.places[k].id, "", "hand_off_to_final_before", num(*pm.before_m), "m");
+        if (pm.after_m)
+            line(5, rep.places.places[k].id, "", "hand_off_to_final_after", num(*pm.after_m), "m");
+        if (pm.largest_step_m)
+            line(5, rep.places.places[k].id, std::to_string(pm.step_window), "hand_off_to_final_largest_step", num(*pm.largest_step_m), "m");
+    }
+    for (const WindowMoved &m : rep.later.moved)
+        if (m.distance_m)
+            line(5, "", std::to_string(m.window), "hand_off_to_final", num(*m.distance_m), "m");
+    if (!rep.later.loop_outcome.empty())
+    {
+        const std::string from = rep.later.loop_from_results ? "_from_results" : "_from_log";
+        line(5, "", "", "loop_closure" + from, rep.later.loop_outcome, "");
+        for (const LoopEdgeApplied &e : rep.later.applied)
+            line(5, "", "", "loop_edge" + from, std::to_string(e.segment_i) + (e.cross_floor ? "=>" : "->") + std::to_string(e.segment_j), "");
+    }
+    if (rep.later.log_read)
+        line(5, "", "", "passage_fit_from_log", rep.later.passage_summary, "");
+}
+
 void print_run_report_csv(const RunReport &rep, std::ostream &out)
 {
     const RunResult &r = *rep.result;
@@ -305,12 +359,6 @@ void print_run_report_csv(const RunReport &rep, std::ostream &out)
     const auto line = [&](int part, const std::string &place, const std::string &window, const std::string &item, const std::string &value,
                           const std::string &unit)
     { out << part << "," << csv_field(place) << "," << window << "," << csv_field(item) << "," << csv_field(value) << "," << unit << "\n"; };
-    const auto num = [](double v)
-    {
-        std::ostringstream s;
-        s << std::setprecision(17) << v;
-        return s.str();
-    };
     line(1, "", "", "run", r.run, "");
     line(1, "", "", "settings_version", r.settings_version, "");
     line(1, "", "", "windows", std::to_string(r.windows.size()), "");
@@ -354,26 +402,7 @@ void print_run_report_csv(const RunReport &rep, std::ostream &out)
             line(4, t.place, "", "windows_" + d.unknown, std::to_string(d.moments), "");
             line(4, t.place, "", "fighting_" + d.unknown, std::to_string(d.fighting), "");
         }
-    for (size_t k = 0; k < p.places.size(); k++)
-    {
-        const PlaceMoved pm = place_moved(rep.later, p.places[k]);
-        if (pm.before_m)
-            line(5, p.places[k].id, "", "hand_off_to_final_before", num(*pm.before_m), "m");
-        if (pm.after_m)
-            line(5, p.places[k].id, "", "hand_off_to_final_after", num(*pm.after_m), "m");
-        if (pm.largest_step_m)
-            line(5, p.places[k].id, std::to_string(pm.step_window), "hand_off_to_final_largest_step", num(*pm.largest_step_m), "m");
-    }
-    for (const WindowMoved &m : rep.later.moved)
-        if (m.distance_m)
-            line(5, "", std::to_string(m.window), "hand_off_to_final", num(*m.distance_m), "m");
-    if (rep.later.log_read)
-    {
-        line(5, "", "", "loop_closure_from_log", rep.later.loop_outcome, "");
-        for (const LoopEdgeFromLog &e : rep.later.applied)
-            line(5, "", "", "loop_edge_from_log", std::to_string(e.segment_i) + (e.cross_floor ? "=>" : "->") + std::to_string(e.segment_j), "");
-        line(5, "", "", "passage_fit_from_log", rep.later.passage_summary, "");
-    }
+    csv_later_stages(rep, line);
     for (const std::string &n : rep.not_measured)
         line(6, "", "", "not_measured", n, "");
 }

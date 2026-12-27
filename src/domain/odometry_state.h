@@ -7,6 +7,7 @@
 #include "settled_steps.h"
 #include "ndt_map.h"
 #include "odometry_config.h"
+#include "loop_closure_summary.h"
 #include "passage_fit_summary.h"
 #include "window_verdict.h"
 
@@ -40,7 +41,7 @@ struct OdometryState
     std::vector<WindowVerdict> window_verdicts; // the odometry's, which its verdict summary in the log counts (in the windows'
                                                 // order; empty before the odometry's end or from a snapshot)
     std::vector<WindowIteration> window_iterations; // log_iteration_convergence: every iteration of every window
-    std::optional<int> loops_closed;            // the loop edges the loop closure applied (empty: it did not run)
+    std::optional<LoopClosureSummary> loop_closure; // what the loop closure did (empty: it did not run)
     PassageFitSummary passage_fit; // what the passage stage did (ran = false: not asked for)
 };
 

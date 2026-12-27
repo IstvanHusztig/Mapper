@@ -173,6 +173,40 @@ TEST_CASE("report later stages: the change across a place, and the run's largest
     CHECK_FALSE(place_moved(l, q).before_m.has_value());
 }
 
+TEST_CASE("report later stages: the loop edges come from the results file, whatever the log's sentences say")
+{
+    RunResult r;
+    for (int w = 1; w <= 25; w++)
+        r.windows.push_back(window(w, 0.4 * (w - 1), 0.4));
+    r.settings.loop_closure_segment_windows = 10;
+    r.log_given = true;
+    r.log_lines = {"loop closure START", "loop edge 0 to 1, in other words", "loop closure: 5 loop(s) accepted, largest segment correction 0.40 m",
+                   "passage fit summary: no blind stretch"};
+    r.loop_closure = LoopClosureSummary{"applied", {{0, 2, false}, {1, 2, true}}};
+    const LaterStages l = later_stages(r);
+    CHECK(l.loop_from_results);
+    CHECK(l.loop_outcome == "applied");
+    CHECK(l.edges_consistent);
+    REQUIRE(l.applied.size() == 2);
+    CHECK(l.applied[0].segment_j == 2);
+    CHECK(l.applied[0].first_i == 1);
+    CHECK(l.applied[0].last_i == 10);
+    CHECK(l.applied[0].first_j == 21);
+    CHECK(l.applied[0].last_j == 25); // the last segment is shorter
+    CHECK(l.applied[1].cross_floor);
+    CHECK(l.passage_summary == "no blind stretch"); // still the log's
+
+    // not applied, and no log at all
+    r.log_given = false;
+    r.log_lines.clear();
+    r.loop_closure = LoopClosureSummary{"implausible", {}};
+    const LaterStages none = later_stages(r);
+    CHECK(none.loop_outcome == "not applied");
+    CHECK(none.applied.empty());
+    r.loop_closure = LoopClosureSummary{"too_few_windows", {}};
+    CHECK(later_stages(r).loop_outcome == "not run");
+}
+
 TEST_CASE("report later stages: a result without a log names the log's parts as not read")
 {
     RunResult r;

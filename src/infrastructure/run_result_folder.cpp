@@ -1,4 +1,5 @@
 #include "run_result_folder.h"
+#include "loop_closure_summary_json.h"
 #include "result_layout.h"
 
 #include "odometry_snapshot_file.h"
@@ -323,9 +324,17 @@ RunResult read_run_result(const fs::path &folder, const std::optional<fs::path> 
     if (r.trajectory.empty())
         throw std::runtime_error(folder.string() + ": the trajectory files hold no nodes");
 
+    if (const std::optional<fs::path> results = newest_run_file(folder, "dMapper_results_", ".json"))
+    {
+        std::string why;
+        r.loop_closure = read_loop_closure_summary(*results, why);
+        if (!why.empty())
+            r.not_recorded.push_back("the loop edges in the results file (" + why + ")");
+    }
     if (const std::optional<fs::path> own = log ? log : newest_run_file(folder, run_log_prefix, ".txt"))
         read_log(*own, r);
     else
-        r.not_recorded.push_back("the log (none named, none in the folder): the applied loop edges and the passage fit's outcome");
+        r.not_recorded.push_back(std::string("the log (none named, none in the folder): ") + (r.loop_closure ? "" : "the applied loop edges and ") +
+                                 "the passage fit's outcome");
     return r;
 }

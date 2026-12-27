@@ -3,8 +3,8 @@
 // The report of one run, parts 4 and 5 (per-term-probes, design D26, task 9.4).
 // Part 4: what held and what pushed at a place, from the per-term tool's own queries (term_who, term_fights; design
 // D30), with the sources grouped for reading. Part 5: what the later stages did: per window the distance between the
-// odometry's hand-off and the final trajectory, and, from a log named on the command line, the loop edges applied and
-// the passage fit's outcome, labelled as read from the log.
+// odometry's hand-off and the final trajectory; the loop edges applied, from the results file (from the log for a result
+// of a build that did not write them there, labelled so); and the passage fit's outcome, from the log.
 
 #include "report_places.h"
 #include "run_result.h"
@@ -51,22 +51,24 @@ struct WindowMoved
     std::optional<double> distance_m; // handed-on last node to the final trajectory's node at the same time
 };
 
-struct LoopEdgeFromLog
+struct LoopEdgeApplied
 {
     int segment_i = 0, segment_j = 0;
     bool cross_floor = false;
     int first_i = 0, last_i = 0, first_j = 0, last_j = 0; // window numbers (1-based) of the two segments
 };
+using LoopEdgeFromLog = LoopEdgeApplied; // its name while only the log gave them (tests/report_later_test.cpp)
 
 struct LaterStages
 {
     std::vector<WindowMoved> moved;   // one per window, in window order
     std::string moved_not_measured;   // why no distance at all, empty otherwise
-    bool log_read = false;            // the parts below come from a log named on the command line
-    std::string loop_outcome;         // "applied", "not applied", "not run" (as read from the log)
-    std::vector<LoopEdgeFromLog> applied; // the edges the log leaves applied
+    bool log_read = false;            // a log was there: the passage fit's part, and the loop closure's without a results file's
+    bool loop_from_results = false;   // the loop closure's part comes from the results file, not from the log
+    std::string loop_outcome;         // "applied", "not applied", "not run"; empty: nothing to read it from
+    std::vector<LoopEdgeApplied> applied; // the edges applied
     std::optional<int> logged_count;  // the count of the log's "N loop(s) accepted" line
-    bool edges_consistent = false;    // applied.size() equals logged_count
+    bool edges_consistent = false;    // from the log: applied.size() equals logged_count; true from the results file
     std::string passage_summary;      // the text after "passage fit summary: ", empty without
 };
 
@@ -97,9 +99,13 @@ std::vector<WindowMoved> hand_off_to_final(const RunResult &result, std::string 
 
 // The loop closure's edges as the log leaves them: accepted candidates less those the pruning dropped, the match check
 // dropped, the time-support limit took out and the blind-edge rule did not use; segments of segment_windows windows.
+// For results whose results file has no loop closure block; it also reads the passage fit's summary line. A log line whose text changes breaks it.
 void loop_edges_from_log(const std::vector<std::string> &log_lines, int segment_windows, int n_windows, LaterStages &out);
+
+// The same from the results file's summary; it leaves the passage fit's part alone.
+void loop_edges_from_summary(const LoopClosureSummary &summary, int segment_windows, int n_windows, LaterStages &out);
 
 LaterStages later_stages(const RunResult &result);
 
 // the applied edges with a segment overlapping the place's windows
-std::vector<LoopEdgeFromLog> edges_at(const LaterStages &later, const ReportPlace &place);
+std::vector<LoopEdgeApplied> edges_at(const LaterStages &later, const ReportPlace &place);
