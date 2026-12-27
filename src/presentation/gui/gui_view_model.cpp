@@ -546,7 +546,8 @@ RunSummary GuiViewModel::summary(const fs::path &folder, double elapsed_seconds)
     s.folder = folder.string();
     s.trajectory_length_m = state.total_length_of_calculated_trajectory;
     s.elapsed_seconds = elapsed_seconds;
-    s.loops_closed = state.loops_closed;
+    if (state.loop_closure)
+        s.loops_closed = static_cast<int>(state.loop_closure->edges.size());
     s.passage_fit = state.passage_fit;
     s.warnings = state.warnings;
     s.windows_judged = static_cast<int>(state.window_verdicts.size());

@@ -1073,6 +1073,10 @@ python tools/compare_baseline.py "<raw data>/44_short_check" tools/baseline/44_s
 
 All earlier baselines came from the unsynchronized data and were deleted, together with the other recordings' results.
 
+**2026-12-27:** new baselines for 44, 44_short and Livox 3, because the results JSON gained the `loop_closure` block
+(the loop closure's outcome and edges). Every other file was identical; in the results JSON only the new block (and
+the date, run time and commit) differs. The old folders carry the suffix `_2026-12-27`.
+
 The folders `raw data/44_baseline` and `raw data/44_short_baseline` hold the output the manifests were written from. Keep them: a change that deliberately alters numbers compares its output with them to measure the effect, with `--tolerance`, before it writes new baselines:
 
 ```
@@ -1196,7 +1200,11 @@ dMapper-cmd --probe diff    <base window_poses.csv> <changed window_poses.csv> [
   to check, the ranked observations, the readings at each place, what held and what pushed (`who` over the place's
   windows, the largest holder per window, the fights), and what the later stages did (the distance between each
   window's hand-off and the final trajectory: before, after and the largest step across a place, and the loop edges
-  applied there, read from the log and checked against its accepted count). Places: runs of weak windows (the loop
+  applied there). The loop closure's outcome and edges are read from the results file's `loop_closure` block ("read
+  from the results file"; CSV `loop_closure_from_results`, `loop_edge_from_results`). A result without the block
+  (older builds) is read from the log's sentences, the edges checked against its accepted count ("read from the log";
+  CSV `loop_closure_from_log`, `loop_edge_from_log`); a broken results file is named under "not recorded" and the log
+  is used. The passage fit's summary line and the stage durations still come from the log. Places: runs of weak windows (the loop
   closure's own readings rule, one readable window bridged) and windows the verdict flags or the time limit stopped;
   ordered with a severe bend first, then the weak runs by sigma, then the flag places; ids `P<first>-<last>` do not
   depend on the order. Observations: the top 5 of the jump along the weak axis, the velocity chi²,

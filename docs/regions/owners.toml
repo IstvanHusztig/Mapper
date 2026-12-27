@@ -154,6 +154,8 @@ files = [
     "src/application/loop_edge_search.*",
     "src/application/loop_edge_reading.*",
     "src/application/close_loops.cpp",
+    "src/domain/loop_closure_summary.h",
+    "src/infrastructure/loop_closure_summary_json.*",
     "src/domain/cloud_registration.h",
     "src/domain/cloud_registration.cpp",
     "tests/cloud_registration_test.cpp",

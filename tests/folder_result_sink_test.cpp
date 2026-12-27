@@ -2,6 +2,7 @@
 
 #include "folder_result_sink.h"
 #include "lidar_odometry.h"
+#include "loop_closure_summary_json.h"
 #include "memory_point_store.h"
 #include "synthetic_recording.h"
 #include "toml_config_repository.h"
@@ -124,4 +125,33 @@ TEST_CASE("FolderResultSink writes a folder named with an umlaut in UTF-8, and i
     CHECK(read_paths.current_output_dir == paths.current_output_dir);
     CHECK(read_paths.working_directory_preview == paths.working_directory_preview);
     fs::remove_all(folder);
+}
+
+TEST_CASE("the results file gives back the loop closure's outcome and edges; without the block or with a broken one it says so")
+{
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "lidar_odometry_tests_loop_summary";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    const auto written = [&](const std::string &text)
+    {
+        std::ofstream(folder / "results.json", std::ios::binary) << text;
+        return folder / "results.json";
+    };
+    std::string why;
+    const LoopClosureSummary s{"applied", {{3, 14, false}, {2, 15, true}}};
+    const std::optional<LoopClosureSummary> back = read_loop_closure_summary(written(nlohmann::json{{"loop_closure", loop_closure_summary_to_json(s)}}.dump()), why);
+    REQUIRE(back);
+    CHECK(why.empty());
+    CHECK(back->applied());
+    REQUIRE(back->edges.size() == 2);
+    CHECK(back->edges[0].segment_i == 3);
+    CHECK(back->edges[0].segment_j == 14);
+    CHECK_FALSE(back->edges[0].cross_floor);
+    CHECK(back->edges[1].cross_floor);
+
+    CHECK_FALSE(read_loop_closure_summary(written("{\"elapsed_time_seconds\": 1.0}"), why)); // an older result
+    CHECK(why.empty());
+    CHECK_FALSE(read_loop_closure_summary(written("{\"loop_closure\": {\"outcome\": \"applied\"}}"), why));
+    CHECK(why.find("results.json") != std::string::npos);
+    std::filesystem::remove_all(folder);
 }

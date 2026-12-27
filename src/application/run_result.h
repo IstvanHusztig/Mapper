@@ -60,6 +60,7 @@ struct RunResult
     // the solver's own readings per window (window number - 1), where the result holds them (its window record or
     // odometry_snapshot.bin)
     std::optional<std::vector<std::optional<WindowReadings>>> solver_readings;
+    std::optional<LoopClosureSummary> loop_closure; // from its results file; empty where that has no such block
     bool log_given = false;
     std::vector<std::string> log_lines;  // the run's own log, or the one named on the command line
     std::vector<std::string> not_recorded; // what the report cannot read from this result, by name

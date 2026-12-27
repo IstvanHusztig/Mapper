@@ -377,6 +377,16 @@ namespace
     };
 } // namespace
 
+LoopClosureSummary loop_closure_summary(const LoopClosureReport &report)
+{
+    LoopClosureSummary summary;
+    summary.outcome = report.outcome;
+    if (summary.applied())
+        for (const LoopClosureEdge &e : report.kept)
+            summary.edges.push_back({e.i, e.j, e.cross_floor});
+    return summary;
+}
+
 int close_loops(std::vector<Window> &windows, const std::vector<LoopClosureSegment> &segments, LoopClosureRegistrations &registrations,
                 const OdometryConfig &params, Logger &logger, LoopClosureReport *report, LoopFineTimeScores *fine_time_scores)
 {

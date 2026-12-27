@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 #include "input_ports.h"
+#include "loop_closure_summary.h"
 #include "loop_fine_time.h"
 #include "odometry_config.h"
 #include "passage_portions.h"
@@ -481,6 +482,9 @@ struct LoopClosureReport
     // loop_closure_fine_time_placement: what the fine-time step did (loop_fine_time_step)
     LoopFineTimeReport fine_time;
 };
+
+// the report as the run keeps it: the outcome, and the kept edges when they were applied
+LoopClosureSummary loop_closure_summary(const LoopClosureReport &report);
 
 // ---- the fine-time step (change loop-closure-fine-time-guard; the rule and its pure parts: loop_fine_time.h) ----
 

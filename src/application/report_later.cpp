@@ -150,6 +150,26 @@ std::vector<WindowStep> moved_steps(const LaterStages &later)
     return out;
 }
 
+namespace
+{
+    LoopEdgeApplied applied_edge(int segment_i, int segment_j, bool cross_floor, int segment_windows, int n_windows)
+    {
+        const int n = std::max(1, segment_windows);
+        const auto last_of = [&](int segment) { return std::min(n_windows, segment * n + n); };
+        return {segment_i, segment_j, cross_floor, segment_i * n + 1, last_of(segment_i), segment_j * n + 1, last_of(segment_j)};
+    }
+}
+
+void loop_edges_from_summary(const LoopClosureSummary &summary, int segment_windows, int n_windows, LaterStages &out)
+{
+    out.loop_from_results = true;
+    out.loop_outcome = !summary.started() ? "not run" : summary.applied() ? "applied" : "not applied";
+    out.applied.clear();
+    for (const LoopClosureLink &e : summary.edges)
+        out.applied.push_back(applied_edge(e.segment_i, e.segment_j, e.cross_floor, segment_windows, n_windows));
+    out.edges_consistent = true;
+}
+
 void loop_edges_from_log(const std::vector<std::string> &log_lines, int segment_windows, int n_windows, LaterStages &out)
 {
     using Key = std::tuple<int, int, bool>;
@@ -202,22 +222,12 @@ void loop_edges_from_log(const std::vector<std::string> &log_lines, int segment_
             out.passage_summary = line.substr(p + 21);
     }
     out.loop_outcome = !started ? "not run" : (not_applied || !out.logged_count) ? "not applied" : "applied";
-    const int n = std::max(1, segment_windows);
-    const auto windows_of = [&](int segment, int &first, int &last)
-    {
-        first = segment * n + 1;
-        last = std::min(n_windows, segment * n + n);
-    };
     if (out.loop_outcome == "applied")
         for (const Key &k : accepted)
         {
-            if (removed.count(k))
-                continue;
-            LoopEdgeFromLog e;
-            std::tie(e.segment_i, e.segment_j, e.cross_floor) = k;
-            windows_of(e.segment_i, e.first_i, e.last_i);
-            windows_of(e.segment_j, e.first_j, e.last_j);
-            out.applied.push_back(e);
+            const auto &[i, j, cross_floor] = k;
+            if (!removed.count(k))
+                out.applied.push_back(applied_edge(i, j, cross_floor, segment_windows, n_windows));
         }
     out.edges_consistent = out.logged_count && int(out.applied.size()) == *out.logged_count;
 }
@@ -231,14 +241,16 @@ LaterStages later_stages(const RunResult &result)
         out.log_read = true;
         loop_edges_from_log(result.log_lines, result.settings.loop_closure_segment_windows, int(result.windows.size()), out);
     }
+    if (result.loop_closure)
+        loop_edges_from_summary(*result.loop_closure, result.settings.loop_closure_segment_windows, int(result.windows.size()), out);
     return out;
 }
 
-std::vector<LoopEdgeFromLog> edges_at(const LaterStages &later, const ReportPlace &place)
+std::vector<LoopEdgeApplied> edges_at(const LaterStages &later, const ReportPlace &place)
 {
-    std::vector<LoopEdgeFromLog> out;
+    std::vector<LoopEdgeApplied> out;
     const auto overlaps = [&](int a, int b) { return a <= place.last_window && b >= place.first_window; };
-    for (const LoopEdgeFromLog &e : later.applied)
+    for (const LoopEdgeApplied &e : later.applied)
         if (overlaps(e.first_i, e.last_i) || overlaps(e.first_j, e.last_j))
             out.push_back(e);
     return out;

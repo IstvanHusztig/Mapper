@@ -384,6 +384,7 @@ TEST_CASE("run log: a run's result folder holds its log and can be reported on a
     CHECK(report.str().find("windows read from the window record record_") != std::string::npos);
     CHECK(report.str().find("recording: lidar lidar0000.laz") != std::string::npos);
     CHECK(report.str().find("from the log: stage durations") != std::string::npos);
+    CHECK(report.str().find("loop closure (read from the results file): not applied") != std::string::npos);
 
     // what the feature table and the record both hold is equal (the table writes 9 digits)
     const RunResult table = read_run_result(with_terms);
