@@ -2,7 +2,7 @@
 #include "cloud_registration.h"
 #include "passage_stations.h"
 #include "loop_closure_capture.h"
-#include "loop_height_drift.h"
+#include "loop_edge_search.h"
 #include "holdout.h"
 #include "chi_square.h"
 #include <transformations.h>
@@ -30,17 +30,6 @@ using namespace cloud_registration;
 namespace
 {
     constexpr double DEG = M_PI / 180.0;
-
-    // the path walked between two segments and their horizontal centre distance, for the candidate log line
-    std::string path_note(const LoopClosureSegment &earlier, const LoopClosureSegment &later)
-    {
-        const double walked = later.path_begin - earlier.path_end;
-        const double distance = (later.center - earlier.center).head<2>().norm();
-        std::ostringstream s;
-        s << std::fixed << std::setprecision(1) << ", path " << walked << " m, distance " << distance << " m, ratio " << std::setprecision(2)
-          << (walked > 0.0 ? distance / walked : 0.0);
-        return s.str();
-    }
 
     void add_relative_pose_edge(std::vector<Eigen::Triplet<double>> &A, Eigen::VectorXd &b, const std::vector<TaitBryanPose> &poses,
                                 int from, int to, const Eigen::Matrix<double, 6, 1> &measurement_in, double w_t, double w_r)
@@ -1380,8 +1369,6 @@ namespace
         return out;
     }
 
-    using EdgeTries = std::map<std::tuple<int, int, bool>, const LoopClosureTry *>;
-
     // the kept edges read at the times of their information along each weak run's axis (RULE.md section 7, the source side;
     // before / after = every window's poses before and after the node correction; of windows only the times are read);
     // edge_tries: each kept edge's registration; without a run nothing is read (before and after may then be empty)
@@ -1389,7 +1376,7 @@ namespace
                                                                        const std::vector<std::vector<Eigen::Affine3d>> &after,
                                                                        const std::vector<Window> &windows, const std::vector<LoopClosureSegment> &segments,
                                                                        const std::vector<LoopClosureEdge> &loops,
-                                                                       const EdgeTries &edge_tries,
+                                                                       const LoopEdgeTries &edge_tries,
                                                                        const std::vector<LoopOdometryRun> &runs)
     {
         std::vector<LoopEdgeTimeSupportReading> out;
@@ -1471,7 +1458,7 @@ namespace
     // (outcome time_support_information_missing).
     bool take_out_edges_beyond_time_support(const std::vector<std::vector<Eigen::Affine3d>> &odometry_poses, const std::vector<Window> &windows,
                                             const std::vector<LoopClosureSegment> &segments, const std::vector<Eigen::Affine3d> &initial,
-                                            std::vector<LoopClosureEdge> &loops, const EdgeTries &edge_tries, const OdometryConfig &params,
+                                            std::vector<LoopClosureEdge> &loops, const LoopEdgeTries &edge_tries, const OdometryConfig &params,
                                             const LoopOdometryEdgeInformation *odometry_information, Logger &logger, LoopClosureReport &rep,
                                             std::vector<Eigen::Affine3d> &optimized, std::vector<LoopEdgeResidual> &residuals)
     {
@@ -1536,45 +1523,130 @@ namespace
         return true;
     }
 
-    void log_cross_floor_move(const LoopClosureEdge &e, const Eigen::Vector3d &centre, Logger &logger)
+    // the ranges of windows without readings (first, last)
+    std::vector<std::pair<int, int>> windows_without_readings(const std::vector<Window> &windows)
     {
-        const Eigen::Vector3d move = e.correction * centre - centre;
-        log_info(logger) << "  cross-floor edge " << e.i << " -> " << e.j << ": shared region centre " << std::fixed << std::setprecision(2)
-                         << centre.x() << " " << centre.y() << " " << centre.z() << ", its move " << move.x() << " " << move.y() << " " << move.z()
-                         << " m";
-    }
-
-    // a cross-floor registration that is neither accepted nor named for rejection, kept for add_height_drift_edges
-    void collect_height_drift(const LoopClosureTry &t, bool accepted, bool named, const std::vector<LoopClosureSegment> &segments,
-                              const OdometryConfig &params, const LoopHeightDriftRule &rule, std::vector<LoopHeightDriftCandidate> &candidates)
-    {
-        if (!accepted && !named && loop_height_drift_candidate(t, segments[t.j].path_begin - segments[t.i].path_end, params, rule))
-            candidates.push_back(make_loop_height_drift_candidate(t));
-    }
-
-    // loop_closure_height_drift_max_m (loop_height_drift.h): the refused cross-floor registrations that agree become edges
-    void add_height_drift_edges(const std::vector<LoopHeightDriftCandidate> &candidates, const LoopHeightDriftRule &rule,
-                                const std::vector<LoopClosureSegment> &segments, const OdometryConfig &params,
-                                const std::function<bool(const LoopClosureEdge &)> &use_edge, Logger &logger, std::vector<LoopClosureEdge> &loops,
-                                EdgeTries &edge_tries)
-    {
-        if (!(rule.max_m > 0.0) || !params.loop_closure_cross_floor_only_near.empty()) // cross-floor edges of one place only
-            return;
-        const std::vector<LoopHeightDriftCandidate> agreeing = agreeing_height_drifts(candidates, rule);
-        log_info(logger) << "loop closure height drift: " << candidates.size() << " refused cross-floor registration(s) within the limits, "
-                         << agreeing.size() << " later segment(s) where they agree on the move";
-        for (const LoopHeightDriftCandidate &c : agreeing)
+        std::vector<std::pair<int, int>> without;
+        for (int w = 0; w < static_cast<int>(windows.size()); w++)
         {
-            const std::optional<LoopClosureEdge> e = loop_height_drift_edge(c, segments, params);
-            const bool has_edge = std::any_of(loops.begin(), loops.end(), [&](const LoopClosureEdge &l) { return l.cross_floor && l.j == c.registration->j; });
-            if (!e || has_edge || !use_edge(*e)) // one cross-floor edge per segment, as in the search
+            if (windows[w].readings)
                 continue;
-            log_info(logger) << "  height drift edge " << e->i << " -> " << e->j << " (overlap " << std::fixed << std::setprecision(2)
-                             << c.registration->overlap_before << " -> " << e->fitness << "), move " << c.move.x() << " " << c.move.y() << " " << c.move.z()
-                             << " m";
-            edge_tries[std::make_tuple(e->i, e->j, true)] = c.registration;
-            loops.push_back(*e);
+            if (!without.empty() && without.back().second == w - 1)
+                without.back().second = w;
+            else
+                without.emplace_back(w, w);
         }
+        return without;
+    }
+
+    // the odometry steps' information from the windows' readings (loop_closure_odometry_from_readings); none (outcome
+    // readings_missing) when no window has any
+    std::optional<LoopOdometryInformation> odometry_steps_from_readings(const std::vector<Window> &windows, const std::vector<LoopClosureSegment> &segments,
+                                                                        const OdometryConfig &params, Logger &logger, LoopClosureReport &rep)
+    {
+        const std::vector<std::pair<int, int>> without = windows_without_readings(windows);
+        int missing = 0;
+        for (const auto &[a, b] : without)
+            missing += b - a + 1;
+        rep.windows_without_readings = missing;
+        if (missing == static_cast<int>(windows.size()))
+        {
+            rep.outcome = "readings_missing";
+            log_error(logger) << "loop closure: loop_closure_odometry_from_readings is on, but none of the " << windows.size()
+                              << " windows has readings (a snapshot or capture written before they were kept); loop closure not run, "
+                              << "trajectory unchanged";
+            return std::nullopt;
+        }
+        if (missing > 0)
+        {
+            auto line = log_warning(logger);
+            line << "loop closure: " << missing << " of " << windows.size() << " windows have no readings (not solved by the odometry): windows";
+            for (size_t k = 0; k < without.size(); k++)
+                line << (k ? ", " : " ") << without[k].first << "-" << without[k].second;
+            line << " (from 0); the rule doesn't read them, their steps keep the fixed sigmas unless a run's time lies in them";
+        }
+        std::vector<std::optional<WindowReadings>> readings;
+        for (const Window &w : windows)
+            readings.push_back(w.readings);
+        LoopOdometryInformation steps = loop_odometry_step_information(readings, segments, loop_odometry_rule(params));
+        log_loop_odometry_runs(steps, windows, params, logger);
+        rep.odometry_runs = steps.runs;
+        return steps;
+    }
+
+    // the settings that can't go together (outcome and message of the first): true when one is refused
+    bool refused_settings(const OdometryConfig &params, Logger &logger, LoopClosureReport &rep)
+    {
+        for (const auto &refused : {loop_match_check_refusal(params), loop_fine_time_refusal(params), loop_skip_blind_edges_refusal(params),
+                                    loop_time_support_refusal(params)})
+            if (refused)
+            {
+                rep.outcome = refused->first;
+                log_error(logger) << "loop closure: " << refused->second << "; loop closure not run, trajectory unchanged";
+                return true;
+            }
+        return false;
+    }
+
+    // every window's poses, or its motion model poses
+    std::vector<std::vector<Eigen::Affine3d>> poses_of(const std::vector<Window> &windows, std::vector<Eigen::Affine3d> Window::*poses)
+    {
+        std::vector<std::vector<Eigen::Affine3d>> out;
+        for (const Window &w : windows)
+            out.push_back(w.*poses);
+        return out;
+    }
+
+    // step 4: the pose graph over the segments' poses, solved and pruned. false: nothing is to be applied (rep.outcome)
+    bool solve_segments(const std::vector<Window> &windows, const std::vector<LoopClosureSegment> &segments, std::vector<LoopClosureEdge> &loops,
+                        const LoopEdgeTries &edge_tries, const OdometryConfig &params, const LoopOdometryEdgeInformation *odometry_information,
+                        Logger &logger, LoopClosureReport &rep, std::vector<Eigen::Affine3d> &optimized)
+    {
+        std::vector<Eigen::Affine3d> initial;
+        for (const auto &s : segments)
+            initial.push_back(s.pose);
+        std::vector<LoopEdgeResidual> residuals;
+        if (!solve_and_prune_loop_pose_graph(initial, loops, params, odometry_information, logger, rep, optimized, residuals))
+            return false;
+        if (params.loop_closure_time_support_limit &&
+            !take_out_edges_beyond_time_support(poses_of(windows, &Window::poses), windows, segments, initial, loops, edge_tries, params,
+                                                odometry_information, logger, rep, optimized, residuals))
+            return false;
+        rep.kept = loops;
+        rep.kept_residuals = residuals;
+        if (loop_pose_graph_plausible(initial, optimized, loops, params, rep.largest_segment_correction_m))
+            return true;
+        rep.outcome = "implausible";
+        log_warning(logger) << "loop closure: the pose graph result is implausible (largest segment correction " << std::fixed << std::setprecision(2)
+                            << rep.largest_segment_correction_m << " m), discarded; trajectory unchanged";
+        return false;
+    }
+
+    // step 6: the fine-time placement of the eligible weak runs (loop_closure_fine_time_placement) on the corrected windows.
+    // false: it can't run, the windows' poses from before the node correction are put back (rep.outcome)
+    bool place_in_fine_time(std::vector<Window> &windows, const std::vector<std::vector<Eigen::Affine3d>> &odometry_poses,
+                            const std::vector<std::vector<Eigen::Affine3d>> &odometry_model_poses, const std::vector<LoopClosureSegment> &segments,
+                            const std::vector<LoopClosureEdge> &loops, const LoopEdgeTries &edge_tries, const std::vector<Eigen::Affine3d> &optimized,
+                            const OdometryConfig &params, LoopFineTimeScores *scores, Logger &logger, LoopClosureReport &rep)
+    {
+        std::vector<const LoopClosureTry *> kept_tries;
+        for (const LoopClosureEdge &e : loops)
+        {
+            const auto it = edge_tries.find(std::make_tuple(e.i, e.j, e.cross_floor));
+            kept_tries.push_back(it != edge_tries.end() ? it->second : nullptr);
+        }
+        std::string why = "no source of score curves";
+        if (scores && loop_fine_time_step(windows, odometry_poses, segments, rep.odometry_runs, loops, kept_tries, optimized, params, *scores, logger,
+                                          rep.fine_time, why))
+            return true;
+        for (size_t w = 0; w < windows.size(); w++)
+        {
+            windows[w].poses = odometry_poses[w];
+            windows[w].motion_model_poses = odometry_model_poses[w];
+        }
+        rep.outcome = "fine_time_curves_unavailable";
+        log_error(logger) << "loop closure: the fine-time step can't run: " << why << "; loop closure not applied, trajectory unchanged";
+        return false;
     }
 } // namespace
 
@@ -1584,254 +1656,29 @@ int close_loops(std::vector<Window> &windows, const std::vector<LoopClosureSegme
     LoopClosureReport local;
     LoopClosureReport &rep = report ? *report : local;
     rep = LoopClosureReport{};
-    const int windows_per_segment = std::max(1, params.loop_closure_segment_windows);
-    const int n_windows = static_cast<int>(windows.size());
-    if (n_windows < 2 * windows_per_segment)
+    if (static_cast<int>(windows.size()) < 2 * std::max(1, params.loop_closure_segment_windows))
         return 0;
     log_info(logger) << "loop closure START";
+    if (refused_settings(params, logger, rep))
+        return 0;
 
-    for (const auto &refused : {loop_match_check_refusal(params), loop_fine_time_refusal(params), loop_skip_blind_edges_refusal(params),
-                                loop_time_support_refusal(params)})
-        if (refused)
-        {
-            rep.outcome = refused->first;
-            log_error(logger) << "loop closure: " << refused->second << "; loop closure not run, trajectory unchanged";
-            return 0;
-        }
-
-    // the odometry steps' information from the windows' readings (loop_closure_odometry_from_readings)
     std::optional<LoopOdometryInformation> odometry_steps;
     if (params.loop_closure_odometry_from_readings)
     {
-        std::vector<std::optional<WindowReadings>> readings;
-        std::vector<std::pair<int, int>> without; // ranges of windows without readings
-        for (int w = 0; w < n_windows; w++)
-        {
-            readings.push_back(windows[w].readings);
-            if (windows[w].readings)
-                continue;
-            if (!without.empty() && without.back().second == w - 1)
-                without.back().second = w;
-            else
-                without.emplace_back(w, w);
-        }
-        int missing = 0;
-        for (const auto &[a, b] : without)
-            missing += b - a + 1;
-        rep.windows_without_readings = missing;
-        if (missing == n_windows)
-        {
-            rep.outcome = "readings_missing";
-            log_error(logger) << "loop closure: loop_closure_odometry_from_readings is on, but none of the " << n_windows
-                              << " windows has readings (a snapshot or capture written before they were kept); loop closure not run, "
-                              << "trajectory unchanged";
+        odometry_steps = odometry_steps_from_readings(windows, segments, params, logger, rep);
+        if (!odometry_steps)
             return 0;
-        }
-        if (missing > 0)
-        {
-            auto line = log_warning(logger);
-            line << "loop closure: " << missing << " of " << n_windows << " windows have no readings (not solved by the odometry): windows";
-            for (size_t k = 0; k < without.size(); k++)
-                line << (k ? ", " : " ") << without[k].first << "-" << without[k].second;
-            line << " (from 0); the rule doesn't read them, their steps keep the fixed sigmas unless a run's time lies in them";
-        }
-        odometry_steps = loop_odometry_step_information(readings, segments, loop_odometry_rule(params));
-        log_loop_odometry_runs(*odometry_steps, windows, params, logger);
-        rep.odometry_runs = odometry_steps->runs;
     }
-    const LoopOdometryEdgeInformation *odometry_information = odometry_steps ? &odometry_steps->information : nullptr;
 
     // 2.+3. revisit candidates and their registration
-    std::vector<LoopClosureEdge> loops;
-    EdgeTries edge_tries; // each accepted edge's registration
-    const bool use_cross_floor = params.loop_closure_cross_floor_max_vertical_m > params.loop_closure_max_vertical_offset_m;
-    double near_x = 0.0, near_y = 0.0, near_r = -1.0; // loop_closure_cross_floor_only_near, r < 0: off
-    std::sscanf(params.loop_closure_cross_floor_only_near.c_str(), "%lf %lf %lf", &near_x, &near_y, &near_r);
-    int cross_floor_tries = 0;
-    int cross_floor_accepted = 0;
-    const LoopHeightDriftRule drift_rule = loop_height_drift_rule(params);
-    std::vector<LoopHeightDriftCandidate> drift_candidates; // loop_closure_height_drift_max_m
-    std::vector<RevisitSegment> revisit_segments;
-    for (const auto &s : segments)
-        revisit_segments.push_back({s.center, s.path_begin, s.path_end});
-    // loop_closure_skip_blind_edges: an accepted edge whose segments touch a weak run or one of the passage stage's blind
-    // stretches inside a protected range (a portion to be fitted, listed from the windows as they come) is no loop edge
-    // (logged and listed)
-    std::vector<std::pair<int, int>> protected_windows;
+    LoopEdgeSearch search(segments, registrations, params, logger, rep);
     if (params.loop_closure_skip_blind_edges)
-    {
-        {
-            auto line = log_info(logger);
-            line << "loop closure: blind stretches of the passage stage (windows):";
-            for (const PassageStretch &s : passage_blind_stretches(windows, PassageRule{}))
-            {
-                rep.blind_stretches.emplace_back(s.first, s.last);
-                line << " " << s.first << "-" << s.last;
-            }
-            if (rep.blind_stretches.empty())
-                line << " none";
-        }
-        rep.protected_ranges = passage_protected_ranges(windows, passage_portion_rule(params.passage_fit_margin_s));
-        auto line = log_info(logger);
-        line << "loop closure: protected ranges (portions to be fitted, windows):";
-        for (const PassageProtectedRange &p : *rep.protected_ranges)
-        {
-            protected_windows.emplace_back(p.first_window, p.last_window);
-            line << " " << p.first_window << "-" << p.last_window << " (portion " << p.portion << ", " << std::fixed << std::setprecision(1) << p.t0 << "-"
-                 << p.t1 << " s)";
-        }
-        if (rep.protected_ranges->empty())
-            line << " none: every accepted edge is used";
-    }
-    const auto use_edge = [&](const LoopClosureEdge &e)
-    {
-        if (!params.loop_closure_skip_blind_edges)
-            return true;
-        const std::optional<LoopBlindTouch> touch = loop_blind_touch(e, segments, rep.odometry_runs, rep.blind_stretches, protected_windows);
-        if (!touch)
-            return true;
-        auto line = log_info(logger);
-        line << "  " << (e.cross_floor ? "cross-floor " : "") << "loop edge " << e.i << " -> " << e.j << " not used: blind stretch (segment "
-             << touch->segment << ", windows " << touch->first_window << "-" << touch->last_window << " of the " << loop_blind_kind_name(touch->kind) << " ";
-        if (touch->kind == LoopBlindKind::WeakRun)
-        {
-            const LoopOdometryRun &run = rep.odometry_runs[touch->index];
-            line << run.first_window << "-" << run.last_window << ", " << std::fixed << std::setprecision(1) << run.duration_s << " s)";
-        }
-        else
-            line << rep.blind_stretches[touch->index].first << "-" << rep.blind_stretches[touch->index].second << ")";
-        const PassageProtectedRange &range = (*rep.protected_ranges)[touch->protected_range];
-        line << " in the protected range " << range.first_window << "-" << range.last_window << " (portion " << range.portion << ")";
-        rep.not_used_blind.push_back({e, *touch});
-        return false;
-    };
-    for (int j = 0; j < static_cast<int>(segments.size()); j++)
-    {
-        // the earlier segments that qualify. Pass 0: the same floor, every try of revisit_tries registered and the edges
-        // chosen afterwards (revisit_slots). Pass 1 (cross-floor loops): the floors above and below, nearest first, the
-        // next one tried when a registration is rejected, as one more edge
-        for (int pass = 0; pass < (use_cross_floor ? 2 : 1); pass++)
-        {
-            const bool cross_floor = pass == 1;
-            std::vector<int> candidates;
-            std::vector<RevisitTry> same_floor_tries;
-            std::vector<AcceptedRevisit> same_floor_accepted;
-            if (!cross_floor)
-            {
-                same_floor_tries = revisit_tries(revisit_segments, j, params);
-                for (const auto &t : same_floor_tries)
-                    candidates.push_back(t.i);
-            }
-            else
-                candidates = cross_floor_revisits(segments, j, params);
-            const int tries = std::min(static_cast<int>(candidates.size()), std::max(1, params.loop_closure_candidates));
-            for (int c = 0; c < tries; c++)
-            {
-                const int best_i = candidates[c];
-                const LoopClosureTry *registration = registrations.registration(best_i, j, cross_floor);
-                if (!registration || !registration->registered)
-                    continue;
-                const LoopClosureTry &r = *registration;
-                const bool named = registrations.rejected(best_i, j, cross_floor);
-                const bool accepted = !named && loop_try_accepted(r, params);
-                if (cross_floor)
-                    cross_floor_tries++;
-                log_info(logger) << (cross_floor ? "cross-floor " : "") << "loop candidate segments " << best_i << " -> " << j << " (t "
-                                 << std::fixed << std::setprecision(1) << segments[best_i].t_begin - segments[0].t_begin << " s / "
-                                 << segments[j].t_begin - segments[0].t_begin << " s): overlap " << std::setprecision(2) << r.overlap_before
-                                 << " -> " << r.overlap_after << ", correction " << r.shift_m << " m " << std::setprecision(1) << r.angle_deg
-                                 << " deg"
-                                 << (cross_floor ? ", information ratio " + std::to_string(r.information_ratio) : path_note(segments[best_i], segments[j]))
-                                 << (accepted ? " ACCEPTED" : named ? " rejected (named for rejection)" : " rejected");
-                collect_height_drift(r, accepted, named, segments, params, drift_rule, drift_candidates);
-                if (accepted)
-                {
-                    edge_tries[std::make_tuple(best_i, j, cross_floor)] = registration;
-                    LoopClosureEdge e;
-                    e.i = best_i;
-                    e.j = j;
-                    e.correction = r.correction;
-                    e.fitness = r.overlap_after;
-                    e.cross_floor = cross_floor;
-                    e.shift_m = r.shift_m;
-                    e.angle_deg = r.angle_deg;
-                    const Eigen::Vector3d &centre = r.centre;
-                    if (cross_floor && near_r >= 0.0 && std::hypot(centre.x() - near_x, centre.y() - near_y) > near_r)
-                    {
-                        log_info(logger) << "  cross-floor edge " << best_i << " -> " << j << " not used: shared region outside "
-                                         << params.loop_closure_cross_floor_only_near;
-                        continue; // the next candidate, as after a rejected registration
-                    }
-                    if (cross_floor)
-                        log_cross_floor_move(e, centre, logger);
-                    if (!cross_floor)
-                    {
-                        // weighted by what the registration determines (height kept); a registration whose information is
-                        // unusable keeps the fixed sigmas loop_closure_edge_sigma_m / _deg
-                        bool ok = false;
-                        e.omega = loop_edge_information(segments[best_i].pose, segments[j].pose, e.correction, r.information, false,
-                                                        params.loop_closure_edge_sigma_m, ok);
-                        e.information = ok;
-                    }
-                    if (cross_floor)
-                    {
-                        // weighted by what the registration determines, without the height (a shaft fixes neither its
-                        // height nor the turn about its axis)
-                        bool ok = false;
-                        e.omega = loop_edge_information(segments[best_i].pose, segments[j].pose, e.correction, r.information, cross_floor,
-                                                        params.loop_closure_edge_sigma_m, ok);
-                        e.information = ok;
-                        auto line = log_info(logger);
-                        line << "  cross-floor edge " << best_i << " -> " << j;
-                        if (!ok)
-                        {
-                            line << ": registration information unusable, edge not used";
-                            continue; // the next candidate, as after a rejected registration
-                        }
-                        {
-                            const Eigen::Matrix<double, 6, 1> s = loop_edge_region_sigmas(segments[best_i].pose, segments[j].pose, e, centre);
-                            const auto put = [&](double v, double scale, double free_above)
-                            {
-                                if (v > free_above)
-                                    line << " free";
-                                else
-                                    line << " " << v * scale;
-                            };
-                            line << ": information sigmas at the shared region, move x y z [cm]" << std::fixed << std::setprecision(1);
-                            for (int k = 0; k < 3; k++)
-                                put(s(k), 100.0, 10.0);
-                            line << ", rotation roll pitch yaw [deg]";
-                            for (int k = 3; k < 6; k++)
-                                put(s(k), 1.0, 90.0);
-                        }
-                    }
-                    if (cross_floor)
-                    {
-                        if (use_edge(e))
-                            loops.push_back(e);
-                        cross_floor_accepted++;
-                        break; // accepted, used or not: the search stops as with the setting off
-                    }
-                    // G2b: all tries are registered, the slots are chosen afterwards
-                    same_floor_accepted.push_back({e, same_floor_tries[c].near, same_floor_tries[c].far});
-                }
-            }
-            if (!cross_floor)
-                for (const auto &e : revisit_slots(same_floor_accepted, params.loop_closure_edges_per_segment))
-                    if (use_edge(e))
-                    {
-                        log_info(logger) << "  loop edge " << e.i << " -> " << j << " kept (overlap " << std::fixed << std::setprecision(2) << e.fitness << ")";
-                        loops.push_back(e);
-                    }
-        }
-    }
-    add_height_drift_edges(drift_candidates, drift_rule, segments, params, use_edge, logger, loops, edge_tries);
-    if (use_cross_floor)
-        log_info(logger) << "loop closure: " << cross_floor_accepted << " of " << cross_floor_tries << " cross-floor registrations accepted";
+        search.protect_portions(windows);
+    search.run();
+    std::vector<LoopClosureEdge> loops = search.edges();
     std::string not_used_note; // the summary's count (loop_closure_skip_blind_edges)
     if (params.loop_closure_skip_blind_edges)
         not_used_note = ", " + std::to_string(rep.not_used_blind.size()) + " accepted edge(s) not used: blind stretch";
-
     if (loops.empty())
     {
         rep.outcome = "no_loops";
@@ -1840,39 +1687,13 @@ int close_loops(std::vector<Window> &windows, const std::vector<LoopClosureSegme
     }
 
     // 4. pose graph over the segment poses
-    std::vector<Eigen::Affine3d> initial;
-    for (const auto &s : segments)
-        initial.push_back(s.pose);
     std::vector<Eigen::Affine3d> optimized;
-    std::vector<LoopEdgeResidual> residuals;
-    if (!solve_and_prune_loop_pose_graph(initial, loops, params, odometry_information, logger, rep, optimized, residuals))
+    if (!solve_segments(windows, segments, loops, search.tries(), params, odometry_steps ? &odometry_steps->information : nullptr, logger, rep, optimized))
         return 0;
-    // the poses before the node correction, kept for the time-support readings and the fine-time step
-    std::vector<std::vector<Eigen::Affine3d>> odometry_poses, odometry_model_poses;
-    if (!rep.odometry_runs.empty() || params.loop_closure_fine_time_placement)
-        for (const Window &w : windows)
-            odometry_poses.push_back(w.poses);
-    if (params.loop_closure_time_support_limit &&
-        !take_out_edges_beyond_time_support(odometry_poses, windows, segments, initial, loops, edge_tries, params, odometry_information, logger, rep,
-                                            optimized, residuals))
-        return 0;
-    rep.kept = loops;
-    rep.kept_residuals = residuals;
-    double max_shift = 0.0;
-    const bool plausible = loop_pose_graph_plausible(initial, optimized, loops, params, max_shift);
-    rep.largest_segment_correction_m = max_shift;
-    if (!plausible)
-    {
-        rep.outcome = "implausible";
-        log_warning(logger) << "loop closure: the pose graph result is implausible (largest segment correction " << std::fixed << std::setprecision(2)
-                            << max_shift << " m), discarded; trajectory unchanged";
-        return 0;
-    }
 
-    // 5. interpolate the per-segment correction onto every node
-    if (params.loop_closure_fine_time_placement) // restored if the fine-time step can't run
-        for (const Window &w : windows)
-            odometry_model_poses.push_back(w.motion_model_poses);
+    // 5. interpolate the per-segment correction onto every node; the poses before it are kept for the readings below
+    const std::vector<std::vector<Eigen::Affine3d>> odometry_poses = poses_of(windows, &Window::poses);
+    const std::vector<std::vector<Eigen::Affine3d>> odometry_model_poses = poses_of(windows, &Window::motion_model_poses);
     const std::vector<std::vector<Eigen::Affine3d>> corrected = corrected_poses(windows, segments, optimized);
     for (size_t w = 0; w < windows.size(); w++)
     {
@@ -1880,34 +1701,15 @@ int close_loops(std::vector<Window> &windows, const std::vector<LoopClosureSegme
         windows[w].motion_model_poses = corrected[w];
     }
     if (!rep.odometry_runs.empty())
-        rep.edge_time_support = edge_time_support_readings(odometry_poses, corrected, windows, segments, loops, edge_tries, rep.odometry_runs);
+        rep.edge_time_support = edge_time_support_readings(odometry_poses, corrected, windows, segments, loops, search.tries(), rep.odometry_runs);
 
-    // 6. the fine-time placement of the eligible weak runs (loop_closure_fine_time_placement)
-    if (params.loop_closure_fine_time_placement)
-    {
-        std::vector<const LoopClosureTry *> kept_tries;
-        for (const LoopClosureEdge &e : loops)
-        {
-            const auto it = edge_tries.find(std::make_tuple(e.i, e.j, e.cross_floor));
-            kept_tries.push_back(it != edge_tries.end() ? it->second : nullptr);
-        }
-        std::string why = "no source of score curves";
-        if (!fine_time_scores || !loop_fine_time_step(windows, odometry_poses, segments, rep.odometry_runs, loops, kept_tries, optimized, params,
-                                                      *fine_time_scores, logger, rep.fine_time, why))
-        {
-            for (size_t w = 0; w < windows.size(); w++)
-            {
-                windows[w].poses = odometry_poses[w];
-                windows[w].motion_model_poses = odometry_model_poses[w];
-            }
-            rep.outcome = "fine_time_curves_unavailable";
-            log_error(logger) << "loop closure: the fine-time step can't run: " << why << "; loop closure not applied, trajectory unchanged";
-            return 0;
-        }
-    }
+    // 6. the fine-time placement of the eligible weak runs
+    if (params.loop_closure_fine_time_placement &&
+        !place_in_fine_time(windows, odometry_poses, odometry_model_poses, segments, loops, search.tries(), optimized, params, fine_time_scores, logger, rep))
+        return 0;
     rep.outcome = "applied";
     log_info(logger) << "loop closure: " << loops.size() << " loop(s) accepted, largest segment correction " << std::fixed << std::setprecision(2)
-                     << max_shift << " m" << not_used_note;
+                     << rep.largest_segment_correction_m << " m" << not_used_note;
     return static_cast<int>(loops.size());
 }
 
