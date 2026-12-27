@@ -6,8 +6,10 @@
 #include "remote_scanner.h"
 
 #include <cstddef>
+#include <algorithm>
 #include <optional>
 #include <string>
+#include <string_view>
 
 // the memory a password was in, before it is given back; volatile, or the compiler may leave it out
 inline void wipe(std::string &secret)
@@ -16,6 +18,14 @@ inline void wipe(std::string &secret)
     for (std::size_t k = 0; k < secret.size(); k++)
         p[k] = 0;
     secret.clear();
+}
+
+// one device under both names: the network makes no difference between "ONE.local", "one.local" and "one.local."
+inline bool same_host(std::string_view a, std::string_view b)
+{
+    const auto without_dot = [](std::string_view host) { return host.ends_with('.') ? host.substr(0, host.size() - 1) : host; };
+    const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; };
+    return std::ranges::equal(without_dot(a), without_dot(b), {}, lower, lower);
 }
 
 // who answered: the same dLidar has the same key until its card is written anew

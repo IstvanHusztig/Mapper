@@ -302,6 +302,8 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/windows_password_store.cpp
   src/infrastructure/dlidar_search.cpp
   src/infrastructure/scan_copier.cpp
+  src/infrastructure/durable_file.cpp
+  src/infrastructure/keep_awake.cpp
   src/infrastructure/console_reporting.cpp)
 target_include_directories(lo_infrastructure
   PUBLIC src/infrastructure

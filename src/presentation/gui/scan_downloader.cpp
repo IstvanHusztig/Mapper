@@ -121,7 +121,7 @@ void ScanDownloader::connect(const Login &login)
         std::lock_guard<std::mutex> lock(mutex_);
         if (state_.copying != Copying::No || state_.link == Link::Connecting)
             return;
-        if (state_.host != login.host) // another dLidar: its scans are not in the table
+        if (!same_host(state_.host, login.host)) // another dLidar: its scans are not in the table
             state_.rows.clear();
         session_++;
         wipe(login_.password);
@@ -271,6 +271,12 @@ bool ScanDownloader::working() const
     return copies_;
 }
 
+bool ScanDownloader::copying() const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return state_.copying == Copying::Goes || state_.copying == Copying::DlidarRecords;
+}
+
 void ScanDownloader::close()
 {
     {
@@ -385,17 +391,15 @@ void ScanDownloader::failed(const RemoteError &error)
     const bool gone = error.kind() == RemoteError::Kind::Lost || error.kind() == RemoteError::Kind::NotReached;
     if (gone)
         remote_.reset();
-    if (error.kind() == RemoteError::Kind::Refused)
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (wanted())
-            wipe(login_.password);
-    }
     change([&](DownloaderState &s) {
         s.error = error.what();
         if (!remote_)
             s.link = s.rows.empty() ? Link::Off : Link::Lost;
     });
+    std::lock_guard<std::mutex> lock(mutex_);
+    // only a connection lost needs it again, for the next Start
+    if (wanted() && (error.kind() == RemoteError::Kind::Refused || state_.link == Link::Off))
+        wipe(login_.password);
 }
 
 bool ScanDownloader::log_in()

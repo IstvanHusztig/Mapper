@@ -25,6 +25,7 @@
 #include "panels/panels.h"
 #include "panels/settings_editor.h"
 #include "hidden_marks.h"
+#include "keep_awake.h"
 #include "picking.h"
 #include "renderer.h"
 #include "run_follower.h"
@@ -145,6 +146,7 @@ namespace
         // waits in the gate for the frame's depths, which draw_map answers once the clouds are drawn
         std::optional<ViewClick> take_view_click(const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
         void answer_click();
+        KeepAwake keep_awake_; // while scans are copied or processed
         ClickGate click_gate_;
         // the crosshair (10.4b, D36): its keys, the cursor, the surface under it; a click places, a right click cancels
         void placing_frame(const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
@@ -1502,6 +1504,8 @@ namespace
             show_front_tab();
         const bool more = run_follower_.update(visible);
         switch_from(from);
+        if (!keep_awake_.set(view_model_.must_stay_awake()))
+            log_warning(view_model_.log()) << "Windows can't be kept awake: the PC may go to sleep before the scans are done";
         return more;
     }
 

@@ -43,6 +43,7 @@
 <li>A folder ending in <code>.part</code> is not complete yet.</li>
 <li>Copying waits while dLidar records or saves a scan, and while a scan is processed on this PC. It then goes on by itself.</li>
 <li><b>Stop</b> ends the copying, and nothing is processed. What is copied stays, and the next <b>Start</b> goes on with it. The same after a lost connection. An old scan without a timing file starts again from the beginning.</li>
+<li>You can leave the PC alone: it does not go to sleep while scans are copied or processed. Keep it plugged in and the lid open.</li>
 <li>Closing the Downloader tab ends the connection and the copying.</li>
 </ul>
 <p>When <b>all</b> chosen downloads have ended, each scan ticked for processing gets a <b>Processing</b> tab of its own, with the default settings. They are processed one after the other, in the order of the table. A scan that could not be copied is named in the table, and the others go on.</p>
@@ -58,6 +59,7 @@
 </ol>
 <p>More on the panel, the queue and pausing is in <a href="window.html">The window</a>.</p>
 <ul>
+<li>You can leave the PC alone while the window processes: it does not go to sleep by itself. Keep it plugged in and the lid open.</li>
 <li>Use the settings file of your sensor. The window and the command line run the same steps and give the same result.</li>
 <li>To process several recordings, give each a <b>Processing</b> tab of its own (<b>+</b> adds a tab of the type chosen in the upper left corner) and click Start in each. They go one after the other, and each result opens in a Results tab of its own.</li>
 <li>The IMU and LiDAR timestamps must agree within a few milliseconds. If the IMU lags the LiDAR, measure the offset with <code>tools/imu_time_offset.py</code> and correct it with <code>tools/restamp_imu.py</code> before processing (see <a href="pages/tools-README.html">the tools</a>).</li>

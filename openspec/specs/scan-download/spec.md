@@ -50,15 +50,26 @@ The system SHALL offer only finished scans, and SHALL wait with copying while dL
 - **THEN** it cannot be ticked and the reason is shown
 
 ### Requirement: A copy is whole or marked as partial
-The system SHALL give a copied scan its final folder name only when all its files are complete, SHALL continue an interrupted copy, and SHALL NOT overwrite a folder that exists.
+The system SHALL give a copied scan its final folder name only when all its files are complete, SHALL continue an interrupted copy, and SHALL NOT overwrite a folder that exists. A continued copy SHALL read the last 64 MB again, and each file SHALL be forced to the disk every 32 MB and at its end.
 
 #### Scenario: The connection is lost
 - **WHEN** the Wi-Fi drops during a copy and the user starts it again
 - **THEN** the copy goes on where it stopped and the result equals dLidar's files
 
+#### Scenario: A power cut during a copy
+- **WHEN** the power is cut during a copy and the user starts it again
+- **THEN** the last 64 MB of what was copied are read again and the result equals dLidar's files
+
 #### Scenario: A cut-off point cloud
 - **WHEN** the sizes match but the LAZ file does not open to its end
-- **THEN** the scan is named as damaged and not processed
+- **THEN** the scan is named as damaged and not processed, the point cloud is deleted on the PC, and the next start copies it again
+
+### Requirement: The PC stays awake
+The window SHALL keep the PC from going to sleep by itself while a scan is copied or processed or waits for its turn, and SHALL NOT do so while the run is paused and nothing is copied.
+
+#### Scenario: The user leaves the PC alone
+- **WHEN** scans are copied or processed and nobody touches the PC, with its lid open and power connected
+- **THEN** it does not go to sleep by itself, and its screen may turn off
 
 ### Requirement: Chosen scans are processed after the downloads
 The system SHALL process the scans ticked for it once all chosen downloads have ended, one after the other in the table's order.
