@@ -1,7 +1,7 @@
 #include "loop_closure_capture_file.h"
 #include "binary_io.h"
 #include "odometry_snapshot_file.h"
-#include "toml_io.h"
+#include "setting_rules.h"
 
 #include <nlohmann/json.hpp>
 
@@ -11,7 +11,6 @@
 #include <fstream>
 #include <iomanip>
 #include <limits>
-#include <set>
 #include <sstream>
 #include <type_traits>
 #include <variant>
@@ -32,29 +31,29 @@ namespace
     // (the NDT grids), and it counts as an odometry setting
     const char *const ODOMETRY_HASH_KEY = "odometry_settings_hash";
 
-    // [loop_closure] settings that change the segments or a registration: a capture holds neither the points nor the
-    // registrations they would give (next to the odometry settings hash's added_later list in odometry_snapshot_file.cpp)
-    const std::set<std::string> &registration_settings()
+    // one setting's value as the capture holds it
+    template <typename T>
+    std::string value_as_text(const T &value)
     {
-        static const std::set<std::string> keys = {"loop_closure_segment_windows", "loop_closure_max_correction_m",
-                                                   "loop_closure_cross_floor_search_m"};
-        return keys;
+        std::ostringstream s;
+        if constexpr (std::is_same_v<T, bool>)
+            s << (value ? "true" : "false");
+        else
+            s << std::setprecision(17) << value;
+        return s.str();
     }
 
-    // [loop_closure] settings removed from dMapper, with the value (as settings_as_text writes it) whose behaviour remains:
-    // a capture made with another value asked for a behaviour that no longer exists (the robust kernel, removed 2026-11-25)
-    const std::map<std::string, std::string> &removed_settings()
-    {
-        static const std::map<std::string, std::string> keys = {{"loop_closure_kernel_scale", "0"}};
-        return keys;
-    }
+    enum class Difference { of_no_matter, changed, refused };
 
-    // categories whose settings neither the odometry nor the loop closure reads (passage_fit: the stage runs after the
-    // loop closure, on its result; its passage_fit_margin_s is the exception, loop_closure_replay_settings; output: the saved cloud's reflectivity)
-    const std::set<std::string> &output_only_categories()
+    // what it means for a replay with `config` that this setting differs from the capture's
+    Difference replay_difference(const SettingRule &rule, SettingStage stage, const OdometryConfig &config)
     {
-        static const std::set<std::string> c = {"consistency", "lidar_odometry_debug_info", "output", "passage_fit", "paths", "misc", "version_info"};
-        return c;
+        if (rule.loop_replay == LoopReplay::with_skip_blind_edges && config.loop_closure_skip_blind_edges)
+            return Difference::changed;
+        if (stage == SettingStage::neither)
+            return Difference::of_no_matter;
+        const bool replayable = stage == SettingStage::loop_closure && rule.loop_replay != LoopReplay::needs_registrations;
+        return replayable ? Difference::changed : Difference::refused;
     }
 
     void write_text(Writer &w, const std::string &s)
@@ -367,35 +366,26 @@ namespace
 
 std::map<std::string, std::string> settings_as_text(const OdometryConfig &config)
 {
-    TomlIO io;
     std::map<std::string, std::string> out;
-    for (const auto &[name, member] : io.POINTERS)
-        std::visit(
-            [&](auto pointer)
-            {
-                const auto &v = config.*pointer;
-                using T = std::decay_t<decltype(v)>;
-                std::ostringstream s;
-                if constexpr (std::is_same_v<T, std::string>)
-                    s << v;
-                else if constexpr (std::is_same_v<T, bool>)
-                    s << (v ? "true" : "false");
-                else
-                    s << std::setprecision(17) << v;
-                out[name] = s.str();
-            },
-            member);
+    for (const SettingSection &section : setting_sections())
+        for (const SettingRule &rule : section.settings)
+            std::visit(
+                [&](auto member)
+                {
+                    if constexpr (requires { config.*member; })
+                        out[rule.name] = value_as_text(config.*member);
+                },
+                rule.member);
     out[ODOMETRY_HASH_KEY] = std::to_string(odometry_settings_hash(config));
     return out;
 }
 
 LoopClosureSettingsDifference loop_closure_replay_settings(const std::map<std::string, std::string> &captured, const OdometryConfig &config)
 {
-    TomlIO io;
-    std::map<std::string, std::string> category_of;
-    for (const auto &[category, keys] : io.CATEGORIES)
-        for (const auto &key : keys)
-            category_of[key] = category;
+    std::map<std::string, SettingStage> stage_of;
+    for (const SettingSection &section : setting_sections())
+        for (const SettingRule &rule : section.settings)
+            stage_of[rule.name] = section.stage;
     const std::map<std::string, std::string> now = settings_as_text(config);
     const std::map<std::string, std::string> when_added = settings_as_text(settings_when_added());
 
@@ -406,26 +396,20 @@ LoopClosureSettingsDifference loop_closure_replay_settings(const std::map<std::s
         const std::string &then = it != captured.end() ? it->second : when_added.at(name);
         if (then == value)
             continue;
-        const auto c = category_of.find(name);
-        const std::string category = c != category_of.end() ? c->second : std::string();
-        // the one [passage_fit] setting the loop closure reads: the portions whose edges it leaves out are widened by it
-        if (name == "passage_fit_margin_s" && config.loop_closure_skip_blind_edges)
-        {
+        const SettingRule *rule = find_setting(name); // null for the odometry settings hash: refused
+        const Difference difference = rule ? replay_difference(*rule, stage_of.at(name), config) : Difference::refused;
+        if (difference == Difference::changed)
             d.changed.push_back(name);
-            continue;
-        }
-        if (output_only_categories().count(category))
-            continue;
-        if (category == "loop_closure" && !registration_settings().count(name))
-            d.changed.push_back(name);
-        else
+        else if (difference == Difference::refused)
             d.refused.push_back(name);
     }
-    for (const auto &[name, kept] : removed_settings())
+    for (const RemovedSetting &removed : removed_settings())
     {
-        const auto it = captured.find(name);
-        if (it != captured.end() && it->second != kept)
-            d.refused.push_back(name);
+        if (removed.trace != RemovedSetting::Trace::in_loop_closure_capture)
+            continue;
+        const auto it = captured.find(removed.name);
+        if (it != captured.end() && it->second != value_as_text(*removed.accepted))
+            d.refused.push_back(removed.name);
     }
     return d;
 }
