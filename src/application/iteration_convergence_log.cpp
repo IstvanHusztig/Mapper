@@ -39,16 +39,16 @@ void keep_convergence(WindowOptimization &result, const std::vector<IterationSta
     result.iterations = window_iterations(0, duration_s, after, window_travel_direction(window.poses, Eigen::Vector3d::Zero()));
 }
 
-void log_iteration_convergence(int i, const OdometryConfig &params, const WindowOptimization &optimization, WindowLoopCarry &carry, Logger &logger)
+void log_iteration_convergence(int i, const OdometryConfig &params, const WindowOptimization &optimization, LoopReports &reports, Logger &logger)
 {
     if (!params.log_iteration_convergence)
         return;
     const IterationConvergence &c = optimization.convergence;
-    carry.convergence.push_back(c);
+    reports.convergence.push_back(c);
     for (WindowIteration row : optimization.iterations)
     {
         row.window = i + 1;
-        carry.iterations.push_back(row);
+        reports.iterations.push_back(row);
     }
     auto msg = log_info(logger);
     msg << "convergence window " << i + 1 << ": settled after " << c.settled_after << "/" << c.iterations << " iterations ("

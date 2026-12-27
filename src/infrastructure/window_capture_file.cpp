@@ -101,6 +101,8 @@ namespace
         return r.ok();
     }
 
+    static_assert(kCarriedValues == 13, "a value was added to RecordedCarry: write and read it below and raise the format's version");
+
     void write_carry(Writer &w, const WindowLoopCarry &c, std::uint32_t version)
     {
         w.matrix(c.bias.mean);

@@ -14,6 +14,7 @@
 #include "reference_map_step.h"
 #include "scan_to_map.h"
 #include "window_diagnostics.h"
+#include "window_hand_off.h"
 #include "window_loop.h"
 #include "window_record.h"
 #include "window_term_records.h"
@@ -81,23 +82,6 @@ namespace
         return s;
     }
 
-    // the carried state before the first window (window 0 already placed)
-    WindowLoopCarry start_carry(const OdometryRunSetup &setup, const Window &first)
-    {
-        WindowLoopCarry c;
-        c.bias.covariance = Eigen::Matrix3d::Identity() * (setup.bias_sigma0_rad * setup.bias_sigma0_rad);
-        // accelerometer term: gravity in the odometry frame [accelerometer units], taken from the first window
-        // (the recording starts at rest); the acceleration offset e is folded into it after every window
-        if (setup.always_on)
-        {
-            for (size_t k = 0; k < first.imu_acc.size(); k++)
-                c.acc_gravity += rotation_of(first.poses[k]) * first.imu_acc[k];
-            c.acc_gravity /= double(first.imu_acc.size());
-        }
-        c.acc_offset_cov = Eigen::Matrix3d::Identity() * (setup.acc_offset_sigma0 * setup.acc_offset_sigma0);
-        return c;
-    }
-
     // The Levenberg-Marquardt iterations of a window: lm_solve (lm_solver.h) on the window's WindowProblem, with the run's
     // settings. forced_last_iteration >= 0 (a replay, window_replay.h): the iterations end after that one, as they did in
     // the run that was captured, and the time limit is not checked, so the result doesn't depend on the computer's speed.
@@ -162,46 +146,6 @@ namespace
             intermediate_points, window.poses,
             0, nullptr, global_pointcloud, intensity, timestamps, false, params.save_index_pose);
         preview.window_cloud(i, global_pointcloud, intensity, timestamps);
-    }
-
-    // adds the window's travelled distance to carry.acc_distance; if it is NaN, the window's poses are restored,
-    // ts_failure is set and false is returned (the run is cancelled)
-    bool add_window_distance(Window &window, const std::vector<Eigen::Affine3d> &poses_before_optimization, WindowLoopCarry &carry,
-                             double &ts_failure, Logger &logger)
-    {
-        auto acc_distance_tmp = carry.acc_distance;
-        carry.acc_distance += ((window.poses[0].inverse()) *
-                         window.poses[window.poses.size() - 1])
-                            .translation()
-                            .norm();
-
-        if (!(carry.acc_distance == carry.acc_distance)) // NaN check
-        {
-            window.poses = poses_before_optimization;
-            log_info(logger) << "CHALLENGING DATA OCCURED!!!";
-            carry.acc_distance = acc_distance_tmp;
-            log_info(logger) << "please split data set into subsets";
-            ts_failure = window.timestamps[0].first;
-            log_info(logger) << "calculations canceled for TIMESTAMP: " << (long long int)window.timestamps[0].first;
-            return false;
-        }
-        return true;
-    }
-
-    // The next window continues from the end of window i, moved if the place was found again (use_place_after_lost_hold),
-    // and what it is matched against takes in the window's points. The windows after it are placed in their own turn,
-    // since no step reads a window's placement before the window before it is done. The same for a window solved now and
-    // for one taken from a record. Returns the move.
-    std::optional<PlaceMove> continue_after(std::vector<Window> &windows, std::size_t i, const std::vector<Point3Di> &points,
-                                            const OdometryRunSetup &setup, WindowLoopCarry &carry, const OdometryConfig &params, Logger &logger)
-    {
-        keep_surface_reference(setup.surface_pattern, points, windows[i], carry);
-        std::optional<PlaceMove> move;
-        if (params.use_place_after_lost_hold)
-            move = follow_lost_hold(points, windows, i, carry, logger);
-        if (i + 1 < windows.size())
-            place_window_after(windows[i + 1], end_to_continue_from(windows, i, carry));
-        return move;
     }
 
     // after the last window: the motion-model poses follow the result, the trajectory length and the summary
@@ -569,23 +513,12 @@ namespace
             c.range.outcomes->push_back(WindowOutcome{w.optimization.last_iteration, windows[i].poses, w.optimization.rejected_steps, w.steps_not_applied});
 
         log_surface_pattern(i + 1, params, w.intermediate_points, windows[i], w.surface_match, carry, c.logger);
-        continue_after(windows, i, w.intermediate_points, setup, carry, params, c.logger);
-        PhaseTimer add_to_map_timer(c.timed(carry.timing.add_to_map));
-        const bool map_rebuilt = add_window_to_map(w.intermediate_points, windows[i], carry, c.state, params);
-        if (map_rebuilt)
+        const HandOff handed = hand_on_window(c.loop, windows, i, w.intermediate_points, params, c.state, c.logger, c.timed(carry.timing.add_to_map));
+        if (handed.map_rebuilt)
             log_warning(c.logger) << "window " << i + 1 << ": reference map rebuilt from the newer half of its points "
                                   << "(sliding_window_trajectory_length_threshold " << params.sliding_window_trajectory_length_threshold << " m reached)";
-        add_to_map_timer.stop();
-
-        if (i > 1)
-        {
-            double translation = (windows[i - 1].poses[0].translation() -
-                                  windows[i - 2].poses[0].translation())
-                                     .norm();
-            c.state.consecutive_distance += translation;
-        }
         write_window_record(c, w, WindowHandOff::done);
-        append_record_row(c, w, true, map_rebuilt);
+        append_record_row(c, w, true, handed.map_rebuilt);
 
         // reported only now, after its row (per-term-probes D14): from here on the odometry doesn't change this window
         // again (a viewer may read it)
@@ -691,28 +624,25 @@ bool rebuild_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::si
         if (!take_from_record(window, row, i, why))
             return false;
 
-        // finish_window's distance, placement of the next window and map update, at the recorded poses
+        // the end of a window as in finish_window, at the recorded poses
         std::vector<Point3Di> points;
         if (!read_window_points(point_store, i, params, points, why))
             return false;
         double ts_failure = 0.0;
         if (!add_window_distance(window, window.poses, carry, ts_failure, logger))
             return differs(i, "the distance (not a number)");
-        const std::optional<PlaceMove> move = continue_after(windows, i, points, loop.setup, carry, params, logger);
-        if (why = why_moves_differ(record.rows, i, first, move); !why.empty())
+        const HandOff handed = hand_on_window(loop, windows, i, points, params, state, logger);
+        if (why = why_moves_differ(record.rows, i, first, handed.move); !why.empty())
             return false;
-        const bool map_rebuilt = add_window_to_map(points, window, carry, state, params);
-        if (i > 1)
-            state.consecutive_distance += (windows[i - 1].poses[0].translation() - windows[i - 2].poses[0].translation()).norm();
 
         // checked against the record: the same distances and map rebuilds, so the same map
-        if (map_rebuilt != row.map_rebuilt || carry.map_rebuilds != row.carry.map_rebuilds)
+        if (handed.map_rebuilt != row.map_rebuilt || carry.map_rebuilds != row.carry.map_rebuilds)
             return differs(i, "the map rebuild");
         if (carry.acc_distance != row.carry.acc_distance)
             return differs(i, "the distance since the last map rebuild");
         if (state.consecutive_distance != row.consecutive_distance)
             return differs(i, "the consecutive distance");
-        apply_recorded_carry(row.carry, carry);
+        static_cast<RecordedCarry &>(carry) = row.carry;
     }
     log_info(logger) << "window loop rebuilt from the record: windows 1 to " << first << " added to the map at their recorded poses, "
                      << carry.points_global.size() << " map points since the last rebuild";
