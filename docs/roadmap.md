@@ -17,7 +17,7 @@ stands. The status column is updated when a step starts or finishes; the days ar
 As of 2026-12-27. Everything planned for the release of 27.1a is built and on master: the result view, the merge of two
 scans, the Downloader, the guide as a website and the fixes of the start-up gyro bias.
 
-- Until 5 January: the clean-up and housekeeping ([the calendar](#the-calendar)). Steps 1 and 2 are done (2026-12-27).
+- Until 5 January: the clean-up and housekeeping ([the calendar](#the-calendar)). Steps 1 and 2 are done (2026-12-27); step 3 is built and checked on its branch.
 - All the time: what the user notices while using dMapper is fixed first.
 - 6-7 January: the last check and the version number 27.1a.
 - 8 January: the release. 9 January: the presentation.
@@ -36,7 +36,7 @@ Updated with every step that starts or ends (the user, 2026-12-19). As of 2026-1
 
 | Work | Branch or place | State | Next |
 |---|---|---|---|
-| Clean-up and housekeeping before the release: steps 1 to 7 of the calendar | - | steps 1 and 2 done 2026-12-27, on master; no branch in work | step 3 (the loop closure, 29-30 December; first a replay check of its own for it), on the user's go |
+| Clean-up and housekeeping before the release: steps 1 to 7 of the calendar | `cleanup/2026-12-27-loop-closure` | steps 1 and 2 done 2026-12-27, on master; step 3's code and checks done 2026-12-27 on the side branch; open: the report still reads the loop edges from the log's text | the user's word to merge step 3 |
 | What the user notices while using dMapper | - | open all the time | fixed first, as it comes up |
 | The version number 27.1a | - | a small code change: the build knows numbers only | 6-7 January; shown to the user first |
 | Recording 9: the run after the fix "gyro bias removed once" | master | done 2026-12-26 (about 40 min); the median velocity chi-square went from 21.8 to 14.9 | the maps are not compared yet: the user's look |
@@ -71,7 +71,7 @@ One PC: one heavy job at a time, long runs into the nights.
 | 26-27 Dec | D2 and D3 done on 25 December (pulled forward from 3-5 January); P17 (b), items 10 and 3, pulled forward (the user, 2026-12-25) and done on 25 December; the Downloader with its review fixes (done 2026-12-27); the run of recording 9 (done 2026-12-26) | |
 | 27 Dec | step 1: the four faults the map of the code found: notes lost when a result has no window record; a point cloud file that cannot be opened or breaks off midway; a failed consistency step that says nothing; the setting `passage_fit_margin_s` without effect. **Done** 2026-12-27, on master (merged 1902dab5) | |
 | 28 Dec | step 2, housekeeping and unused code: the regions' file list (`owners.toml`) completed with the files of the merge and the Downloader; the small leftovers of the Downloader's code and the compiler warning from libssh2; P15; the unused structs and functions from HDMapping (`structures.h`, `transformations.h`; about 800 lines, mostly unused) and other dead code no test calls. What needs a changed test waits (the tests are for later, the user). **Done** 2026-12-27, on master (merged 457998e2): about 670 lines of unused code removed, results identical. Open: R69 (the user's decision); `ts_failure`, the debug flag and `optimize_lidar_odometry` (only tests call it) need changed tests, later; `revisit_fit`'s results nobody reads (`terms`, `jumps`, `levels`): remove or write out, the user's decision; a `ProcessingSetup` is still made for every tab type, harmless | |
-| 29-30 Dec | step 3, the loop closure, P17 item 1, larger than thought. First a replay check of its own for the loop closure (the step checks replay only two window captures). Then `close_loops`, `weak_runs` and `optimize_loop_pose_graph` split, also `loop_fine_time_step` (349 lines, complexity 82), which reads the edges by its own copy of the same rule; the report no longer reads results back from the log's text | |
+| 29-30 Dec | step 3, the loop closure, P17 item 1, larger than thought. First a replay check of its own for the loop closure (the step checks replay only two window captures). Then `close_loops`, `weak_runs` and `optimize_loop_pose_graph` split, also `loop_fine_time_step` (349 lines, complexity 82), which reads the edges by its own copy of the same rule; the report no longer reads results back from the log's text. Code and checks **done** 2026-12-27 on `cleanup/2026-12-27-loop-closure`, results identical, waits for the user's word to merge. Open: the report (`loop_edges_from_log` still reads the log's text; changing it needs a new block in the results JSON and new baselines for 44 and 44_short; not decided) | |
 | 31 Dec | step 4, P17 item 2: what one window passes to the next, in one place | |
 | 1-2 Jan | step 5, P17 item 4: the rules about the settings in one place | |
 | 3 Jan | step 6, P17 item 8: the passage fit's check code out of the stage. The guide's pictures (the user) | |
@@ -157,7 +157,7 @@ complete. The sizes are the reviewer's rough estimates for a developer. The list
 
 | No. | What | Why it costs | Size | When |
 |---|---|---|---|---|
-| 1 | Loop closure: one 300-line function does everything (`close_loops`), and the report reads its results back from the log text; `loop_fine_time_step` (349 lines, complexity 82) reads the edges by its own copy of the same rule | every new rule means editing that function; a changed log sentence can break the report | 2+ days | before the release: step 3, 29-30 December |
+| 1 | Loop closure: one 300-line function does everything (`close_loops`), and the report reads its results back from the log text; `loop_fine_time_step` (349 lines, complexity 82) reads the edges by its own copy of the same rule | every new rule means editing that function; a changed log sentence can break the report | 2+ days | split done 2026-12-27 on `cleanup/2026-12-27-loop-closure`, waits for the merge; the report still reads the log's text (the user has not decided) |
 | 2 | Odometry, from one window to the next: what is passed on is spread over several places and mixed with counters and diagnostics (`WindowLoopCarry`) | a new value has to be added in several places; a missed one breaks replays | 2 days | before the release: step 4, 31 December |
 | 3 | The odometry's main file (`run_odometry.cpp`): computing, logging and measuring mixed in about 1,750 lines | changes are hard to check | 2 days | done 2026-12-25, no number changed |
 | 4 | Settings: the rules about them are kept in about seven places | two of those had already drifted apart, a real fault (fixed) | 2+ days | before the release: step 5, 1-2 January |

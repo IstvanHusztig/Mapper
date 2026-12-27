@@ -60,7 +60,12 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
 - `src/application/loop_closure.h` / `.cpp`: `run_loop_closure` and its public steps (`path_at_windows`,
   `same_floor_revisits`, `revisit_tries`, `revisit_slots`, `loop_edge_information`, `loop_edge_region_sigmas`,
   `optimize_loop_pose_graph`, `loop_edge_residuals`, `loop_pose_graph_cost`, `loop_edge_to_drop`, `loop_edge_drop_ratio`,
-  `loop_pose_graph_plausible`).
+  `loop_pose_graph_plausible`). Also declares `close_loops`, `loop_edge_time_support` and `loop_fine_time_step`.
+- `src/application/close_loops.cpp`: `close_loops` (class `LoopCloser`: odometry steps, find edges, solve, time-support
+  limit, correct nodes, fine time).
+- `src/application/loop_edge_search.{h,cpp}`: the search for loop edges (class `LoopEdgeSearch`).
+- `src/application/loop_edge_reading.{h,cpp}`: the one reading of an edge at the times of its information, for the
+  time-support limit and the fine-time step (`LoopEdgeReader`, `edge_time_support_readings`, `loop_edge_time_support`).
 - `src/domain/cloud_registration.{h,cpp}`: the fitting of one piece of cloud onto another (voxel helpers,
   `crop_to_shared_footprint`, `information_ratio`, `overlap`, `coarse_search` (0.5 m then 0.2 m voxel overlap search),
   `ndt_refine` (0.5 / 0.25 m NDT, 15 iterations each)). Used by the loop closure and by the merge. `ndt_refine` damps its
@@ -77,7 +82,8 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
 - `src/application/loop_closure_replay.{h,cpp}`, `loop_closure_capture.h`,
   `src/infrastructure/loop_closure_capture_file.{h,cpp}`.
 - `src/application/loop_fine_time.{h,cpp}`: the fine-time placement (rule constants, patches, score curves, profile, edge
-  classes, `loop_fine_time_step`, the scores port with its point and capture sources).
+  classes, the scores port with its point and capture sources); the step itself, `loop_fine_time_step` (class
+  `FineTimeStep`), is in `loop_fine_time_step.cpp`.
 - `src/application/loop_height_drift.{h,cpp}`: the height-drift edges.
 - `src/application/consistency.{h,cpp}`: `ConsistencyData` (points with nodes, chunks of 1e6 points, kept Cholesky
   analysis), `Consistency`.
@@ -118,9 +124,9 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
   `fine_time`. A replay whose pose graph result or eligible runs differ is refused (exit 1): rule variants are screened with
   `tools/loop_fine_time.py` (reads the recording's `cache`) and confirmed by a `--from-snapshot` run. The JSON's
   `edge_time_support` is written from a format 3 capture on, with the step on or off.
-- **Replays do not reach this region:** `dMapper-cmd --replay` runs only the window loop. `python tools/step_checks.py`
-  covers it through the unit tests and 44_short against its manifest, but 44_short (30 s) hardly exercises loop closure;
-  only the full 44 does.
+- **The loop closure's replay check:** `python tools/loop_replay_check.py` (part of `step_checks.py`; about 1 minute)
+  replays six kept captures and compares with references. It does not reach the registrations themselves nor the
+  height-drift edges (only unit tests do); `dMapper-cmd --replay` runs only the window loop.
 - **From a snapshot:** `dMapper-cmd <input> <params.toml> <output> --from-snapshot <odometry_snapshot.bin>` reruns loop
   closure, consistency and saving (44: 178 s against 1338 s for the full run, 2026-10-10). It loads the recording and uses
   its cache, so for the gate it is a full run: the orchestrator starts it and hands you the result folder and log.
@@ -191,9 +197,8 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
 
 ## To split in the first job
 
-From `python tools/function_sizes.py src --min 80` (2026-12-23): `loop_fine_time_step` (`loop_fine_time.cpp`, 364 lines),
-`close_loops` (`loop_closure.cpp`, 332), `Consistency` (`consistency.cpp`, 308), `write_loop_closure_replay_json` (162),
-`optimize_loop_pose_graph` and `loop_fine_time_curves_from_points` (116), `weak_runs` (102),
+From `python tools/function_sizes.py src --min 80` (2026-12-27, after the loop closure split): `Consistency`
+(`consistency.cpp`, 292 lines), `write_loop_closure_replay_json` (162), `loop_fine_time_curves_from_points` (116),
 `read_loop_closure_capture` (96), `replay_loop_closure` (80). The CLI's `loop_closure_replay` is the orchestrator's.
 
 ## Experiments
@@ -353,11 +358,13 @@ From `python tools/function_sizes.py src --min 80` (2026-12-23): `loop_fine_time
     a run).
   - Master-reviewer on the push a7cb653..89e8047 (2026-11-25), no defect, four design points to test:
     the move (up to min(1.5 sigma, 8 m)) has no limit of its own and is accepted on any held-out gain
-    (`loop_fine_time.cpp:897`), while held-out patches neighbour the training ones (1 m hash), so a periodic passage could be
+    (`loop_fine_time_step.cpp`), while held-out patches neighbour the training ones (1 m hash), so a periodic passage could be
     shifted by one period (test: corridor with jambs every 2 m and a 2 m bump; log the held-out margin);
-    the eligibility cut (`:790`) and the overlap rule (`:409-413`, `:846`) switch the step on or off whole (test: replays
-    with min sigma 0.95 / 1.0 / 1.05); the offset grid's `floor(bound * 10)` (`:241`) can lose its last 0.1 m step (the
-    prototype does the same); the held-out split and the thinning keys depend on the world origin (`:212`, `:63`).
+    the eligibility cut (`loop_fine_time_step.cpp`) and the overlap rule (`loop_fine_time.cpp`,
+    `loop_fine_time_step.cpp`) switch the step on or off whole (test: replays
+    with min sigma 0.95 / 1.0 / 1.05); the offset grid's `floor(bound * 10)` (`loop_fine_time.cpp:239`) can lose its last 0.1 m step (the
+    prototype does the same); the held-out split and the thinning keys depend on the world origin (`fine_time_held_out`,
+    `voxel_of` in `loop_fine_time.cpp`).
 - (Settled 2026-11-18: `run_consistency` is this region's, by a function entry in `owners.toml`, although it then lay in
   the front-end's file (in `consistency.cpp` since 2026-12-25); `--from-snapshot` runs are the orchestrator's until this region's first job.)
 
