@@ -1,7 +1,20 @@
 #include "reference_map_step.h"
 
 #include "holdout.h"
+#include "map_points.h"
 #include "ndt_map.h"
+
+#include <utility>
+
+namespace
+{
+    void add_to_maps(OdometryState &state, std::vector<Point3Di> &points, const Eigen::Vector3d &viewport, const OdometryConfig &params)
+    {
+        update_rgd(params.in_out_params_indoor, state.buckets_indoor, points, viewport, params.use_exact_ndt_bucket_statistics);
+        if (params.ablation_study_use_hierarchical_rgd)
+            update_rgd(params.in_out_params_outdoor, state.buckets_outdoor, points, viewport, params.use_exact_ndt_bucket_statistics);
+    }
+}
 
 void seed_map(OdometryState &state, const OdometryConfig &params)
 {
@@ -10,54 +23,32 @@ void seed_map(OdometryState &state, const OdometryConfig &params)
     for (int i = 0; i < pp.size(); i++)
         pp[i].point = state.m_g * pp[i].point;
 
-    update_rgd(params.in_out_params_indoor, state.buckets_indoor, pp, state.m_g.translation(), params.use_exact_ndt_bucket_statistics);
-
-    if (params.ablation_study_use_hierarchical_rgd){
-        update_rgd(params.in_out_params_outdoor, state.buckets_outdoor, pp, state.m_g.translation(), params.use_exact_ndt_bucket_statistics);
-    }
+    add_to_maps(state, pp, state.m_g.translation(), params);
 }
 
-bool add_window_to_map(const std::vector<Point3Di> &intermediate_points, const Window &window, WindowLoopCarry &carry,
-                       OdometryState &state, const OdometryConfig &params)
+MapUpdate add_window_to_map(const std::vector<Point3Di> &intermediate_points, const Window &window, std::size_t i, WindowLoopCarry &carry,
+                            OdometryState &state, const OdometryConfig &params, PointStore &point_store)
 {
-    std::vector<Point3Di> placed = intermediate_points;
-    for (Point3Di &p : placed)
-        p.point = window.poses[p.index_pose] * p.point;
-    carry.points_global.insert(carry.points_global.end(), placed.begin(), placed.end());
+    carry.map_points.holdout_block_s = params.holdout_block_s;
+    carry.map_points.windows.push_back({i, intermediate_points.size(), window.poses});
 
-    const bool rebuild = carry.acc_distance > params.sliding_window_trajectory_length_threshold;
-    if (rebuild)
+    MapUpdate update;
+    if (carry.acc_distance > params.sliding_window_trajectory_length_threshold)
     {
+        std::vector<Point3Di> newer;
+        if (!newer_half_of_map_points(carry.map_points, point_store, params.decimation, newer, update.error))
+            return update;
+        update.rebuilt = true;
         carry.map_rebuilds++;
+        carry.acc_distance = 0;
+        carry.map_points.windows.clear();
+        carry.map_points.kept = std::move(newer);
         state.buckets_indoor.clear();
         state.buckets_outdoor.clear();
-
-        std::vector<Point3Di> points_global_new;
-        points_global_new.reserve(carry.points_global.size() / 2 + 1);
-        for (int k = carry.points_global.size() / 2; k < carry.points_global.size(); k++)
-            points_global_new.emplace_back(carry.points_global[k]);
-
-        carry.acc_distance = 0;
-        carry.points_global = points_global_new;
-
-        // decimate (decimate() returns the reduced cloud; its result used to be discarded)
-        if (params.decimation > 0){
-            carry.points_global = decimate(carry.points_global, params.decimation, params.decimation, params.decimation);
-        }
-
-        update_rgd(params.in_out_params_indoor, state.buckets_indoor, carry.points_global, window.poses[0].translation(), params.use_exact_ndt_bucket_statistics);
-        if (params.ablation_study_use_hierarchical_rgd)
-        {
-            update_rgd(params.in_out_params_outdoor, state.buckets_outdoor, carry.points_global, window.poses[0].translation(), params.use_exact_ndt_bucket_statistics);
-        }
+        add_to_maps(state, carry.map_points.kept, window.poses[0].translation(), params);
+        return update;
     }
-    else
-    {
-        update_rgd(params.in_out_params_indoor, state.buckets_indoor, placed, window.poses[0].translation(), params.use_exact_ndt_bucket_statistics);
-        if (params.ablation_study_use_hierarchical_rgd)
-        {
-            update_rgd(params.in_out_params_outdoor, state.buckets_outdoor, placed, window.poses[0].translation(), params.use_exact_ndt_bucket_statistics);
-        }
-    }
-    return rebuild;
+    std::vector<Point3Di> placed = placed_points(intermediate_points, window.poses);
+    add_to_maps(state, placed, window.poses[0].translation(), params);
+    return update;
 }

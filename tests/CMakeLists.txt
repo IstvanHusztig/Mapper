@@ -94,6 +94,7 @@ add_executable(lidar_odometry_tests
   gui_tab_closing_test.cpp
   gui_node_facts_test.cpp
   gui_view_cube_test.cpp
+  map_points_test.cpp
   surface_pattern_test.cpp
   place_after_lost_hold_test.cpp
   loop_height_drift_test.cpp

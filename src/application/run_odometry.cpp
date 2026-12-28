@@ -4,10 +4,10 @@
 #include "angle_units.h"
 #include "surface_pattern_step.h"
 #include "lost_hold_step.h"
-#include "holdout.h"
 #include "imu_kinematics.h"
 #include "inertial_state_step.h"
 #include "iteration_convergence_log.h"
+#include "map_points.h"
 #include "odometry_timing_log.h"
 #include "optimizer_options.h"
 #include "phase_timing.h"
@@ -229,26 +229,13 @@ namespace
         PhaseTime *timed(PhaseTime &t) const { return params.log_stage_timing ? &t : nullptr; }
     };
 
-    // a window's points as the odometry uses them, without the held-out ones (they stay out of the map as well)
-    bool read_window_points(PointStore &point_store, size_t window_index, const OdometryConfig &params, std::vector<Point3Di> &points,
-                            std::string &why)
-    {
-        if (!point_store.load(PointSet::WindowIntermediate, window_index, points))
-        {
-            why = "window " + std::to_string(window_index + 1) + ": its points cannot be read from " + point_store.location();
-            return false;
-        }
-        remove_held_out(points, params.holdout_block_s);
-        return true;
-    }
-
     // the window's points from the point store. Without them the window would be placed by the IMU alone and leave a hole in
     // the map, so the run stops there: the windows from this one on continue from the one before it.
     bool load_window_points(LoopContext &c, size_t window_index, std::vector<Point3Di> &points)
     {
         PhaseTimer point_load_timer(c.timed(c.loop.carry.timing.point_load));
         std::string why;
-        if (read_window_points(c.point_store, window_index, c.params, points, why))
+        if (read_window_points(c.point_store, window_index, c.params.holdout_block_s, points, why))
             return true;
         log_error(c.logger) << why << "; the odometry stops here";
         // the first window has none before it: it keeps its place, and the others follow it
@@ -470,8 +457,20 @@ namespace
         c.range.record->push_back(std::move(row));
     }
 
+    // the map could not be rebuilt after window w: as with a window whose points cannot be read, the odometry stops here.
+    // The window itself is solved and stays; the ones after it follow it
+    bool stop_after_window(LoopContext &c, WindowWork &w, const std::string &why)
+    {
+        log_error(c.logger) << why << " (needed to rebuild the reference map); the odometry stops here";
+        place_windows_after(c.windows, w.i + 2); // the next one is already placed
+        write_window_record(c, w, WindowHandOff::cancelled);
+        append_record_row(c, w, false, false);
+        return false;
+    }
+
     // step 4: the hand-off (bias and offset carried, the tail re-propagated), the distance check, the next window placed
-    // and this one added to the map. false: the run is cancelled (the window's distance was not a number)
+    // and this one added to the map. false: the run is cancelled (the window's distance was not a number, or the map
+    // could not be rebuilt)
     bool finish_window(LoopContext &c, WindowWork &w)
     {
         const OdometryConfig &params = c.params;
@@ -513,7 +512,10 @@ namespace
             c.range.outcomes->push_back(WindowOutcome{w.optimization.last_iteration, windows[i].poses, w.optimization.rejected_steps, w.steps_not_applied});
 
         log_surface_pattern(i + 1, params, w.intermediate_points, windows[i], w.surface_match, carry, c.logger);
-        const HandOff handed = hand_on_window(c.loop, windows, i, w.intermediate_points, params, c.state, c.logger, c.timed(carry.timing.add_to_map));
+        const HandOff handed = hand_on_window(c.loop, windows, i, w.intermediate_points,
+                                               {params, c.state, c.point_store, c.logger, c.timed(carry.timing.add_to_map)});
+        if (!handed.error.empty())
+            return stop_after_window(c, w, handed.error);
         if (handed.map_rebuilt)
             log_warning(c.logger) << "window " << i + 1 << ": reference map rebuilt from the newer half of its points "
                                   << "(sliding_window_trajectory_length_threshold " << params.sliding_window_trajectory_length_threshold << " m reached)";
@@ -583,7 +585,7 @@ namespace
         }
         if (!row.handoff_done)
         {
-            why = "the recorded run stopped at window " + std::to_string(i + 1) + " (its distance was not a number)";
+            why = "the recorded run stopped at window " + std::to_string(i + 1) + " (its log says why)";
             return false;
         }
         // the window as the loop left it
@@ -626,12 +628,14 @@ bool rebuild_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::si
 
         // the end of a window as in finish_window, at the recorded poses
         std::vector<Point3Di> points;
-        if (!read_window_points(point_store, i, params, points, why))
+        if (!read_window_points(point_store, i, params.holdout_block_s, points, why))
             return false;
         double ts_failure = 0.0;
         if (!add_window_distance(window, window.poses, carry, ts_failure, logger))
             return differs(i, "the distance (not a number)");
-        const HandOff handed = hand_on_window(loop, windows, i, points, params, state, logger);
+        const HandOff handed = hand_on_window(loop, windows, i, points, {params, state, point_store, logger});
+        if (why = handed.error; !why.empty())
+            return false;
         if (why = why_moves_differ(record.rows, i, first, handed.move); !why.empty())
             return false;
 
@@ -645,7 +649,7 @@ bool rebuild_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::si
         static_cast<RecordedCarry &>(carry) = row.carry;
     }
     log_info(logger) << "window loop rebuilt from the record: windows 1 to " << first << " added to the map at their recorded poses, "
-                     << carry.points_global.size() << " map points since the last rebuild";
+                     << carry.map_points.size() << " map points since the last rebuild";
     return true;
 }
 
@@ -691,6 +695,9 @@ namespace
         c.state.buckets_indoor = state.buckets_indoor;
         c.state.buckets_outdoor = state.buckets_outdoor;
         c.carry = loop.carry;
+        // a capture holds the map's points themselves; it is refused when it is written if they can't be read again
+        if (all_map_points(loop.carry.map_points, point_store, c.carry.map_points.kept, c.map_points_unread))
+            c.carry.map_points.windows.clear();
         return c;
     }
 }

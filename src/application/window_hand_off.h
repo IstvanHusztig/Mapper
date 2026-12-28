@@ -4,6 +4,7 @@
 // against. One code for a window just solved (finish_window) and one taken from a record (rebuild_window_loop), so that a
 // replay continues from the state the run had. What is handed on: window_carry.h.
 
+#include "input_ports.h"
 #include "odometry_config.h"
 #include "odometry_state.h"
 #include "phase_timing.h"
@@ -17,6 +18,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <string>
 #include <vector>
 
 // the carried state before the first window (window 0 already placed)
@@ -31,11 +33,22 @@ struct HandOff
 {
     std::optional<PlaceMove> move; // the place was found again and the path moved (use_place_after_lost_hold)
     bool map_rebuilt = false;      // sliding_window_trajectory_length_threshold reached
+    std::string error;             // the map had to be rebuilt and its points could not be read again: the loop can't go on
+};
+
+// what a hand-off works on beside the loop and the windows
+struct HandOffContext
+{
+    const OdometryConfig &params;
+    OdometryState &state;
+    PointStore &point_store;
+    Logger &logger;
+    PhaseTime *map_timing = nullptr; // the map's part, if it is measured
 };
 
 // After add_window_distance: window i + 1 is placed at the end of window i, moved if the place was found again, and what it
 // is matched against (the surface reference, the map) takes in the window's points; the run's distance grows by the step
 // before this window. The windows after i + 1 are placed in their own turn, since no step reads a window's placement
-// before the window before it is done. map_timing: the map's part, if it is measured.
+// before the window before it is done.
 HandOff hand_on_window(WindowLoop &loop, std::vector<Window> &windows, std::size_t i, const std::vector<Point3Di> &points,
-                       const OdometryConfig &params, OdometryState &state, Logger &logger, PhaseTime *map_timing = nullptr);
+                       const HandOffContext &context);

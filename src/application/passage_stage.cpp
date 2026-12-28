@@ -442,7 +442,7 @@ PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageF
         loop.error = why;
         return loop;
     };
-    const PassageTrack track = track_of(windows);
+    const PassageTrack track = passage_track_of(windows);
     if (plan.start.t != track.t || plan.along.size() != plan.portions.size())
         return fail("the plan does not belong to these windows (node times, or one stations' list per portion)");
     const RevisitParallelFor revisit_parallel = [&parallel](std::size_t n, const std::function<void(std::size_t)> &body) { parallel.for_each_index(n, body); };
@@ -768,7 +768,7 @@ PassageFitSummary run_passage_stage(std::vector<Window> &windows, const Odometry
     };
 
     // the stations (design D1) on the windows as the loop closure left them; they move no window
-    const PassageTrack track = track_of(windows);
+    const PassageTrack track = passage_track_of(windows);
     const Eigen::Vector3d gyro_scale(config.gyro_scale_x, config.gyro_scale_y, config.gyro_scale_z);
     if (const std::string why = passage_state_refusal(options, track.t.size(), gyro_scale); !why.empty())
         return failed("the state " + options.state_file + " is refused: " + why);

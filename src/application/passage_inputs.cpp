@@ -32,28 +32,6 @@ void keep(PassageReport *report, const PassageReportTable &table, Logger &logger
         log_warning(logger) << "passage fit: the table " << table.name << " could not be kept";
 }
 
-// the walk as the stations read it: every node's time and pose, the windows' first nodes and their readings
-PassageTrack track_of(const std::vector<Window> &windows)
-{
-    std::vector<double> t;
-    std::vector<Eigen::Matrix3d> R;
-    std::vector<Eigen::Vector3d> pos;
-    std::vector<std::size_t> first{0};
-    std::vector<PassageWindowReading> readings;
-    for (const Window &w : windows)
-    {
-        for (std::size_t k = 0; k < w.poses.size(); k++)
-        {
-            t.push_back(w.timestamps[k].first);
-            R.push_back(w.poses[k].linear());
-            pos.push_back(w.poses[k].translation());
-        }
-        first.push_back(t.size());
-        readings.push_back(passage_window_reading(w));
-    }
-    return passage_track(std::move(t), std::move(R), std::move(pos), std::move(first), std::move(readings));
-}
-
 std::vector<double> node_unix_seconds(const std::vector<Window> &windows)
 {
     std::vector<double> out;

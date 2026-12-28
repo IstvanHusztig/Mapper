@@ -39,7 +39,7 @@ lidar-matching's.
 - Cell key: `ndt_cell_index` = `floor(p / resolution)` per axis, cast to `int16_t` and packed into 48 bits
   (`ndt_cell_key`), so the index wraps beyond ±32 768 cells per axis (±4.9 km at 0.15 m). The same key is used by
   `tools/ndt_cell_history.py`.
-- **Default statistics** (`update_rgd_legacy`, `ndt_map.cpp:152`, with its steps `new_legacy_cell`,
+- **Default statistics** (`update_rgd_legacy`, `ndt_map.cpp`, with its steps `new_legacy_cell`,
   `add_point_to_legacy_cell`, `add_to_legacy_cov`, `legacy_cell_normal`; `refresh_cell_inverses` is shared with the exact
   path): a new cell's mean is its first point and never moves;
   its covariance starts at 0.03² I; the 2nd and 3rd points update the covariance about that mean; at the 3rd the normal
@@ -54,26 +54,32 @@ lidar-matching's.
   the distance check, the next window's placement, then `add_window_to_map`. So the points enter with the re-propagated
   tail poses (C32, inertial's).
 - **Sliding rebuild** (`add_window_to_map`, `reference_map_step.cpp`): when `carry.acc_distance` (the sum over windows
-  of the first-to-last-node distance) exceeds the threshold, both grids are cleared, the newer half by count of
-  `carry.points_global` (every window point since the last reset, world frame, including the current window) is kept,
-  decimated in the world frame (only if `decimation` > 0; the decimation comes after the choice of the newer half, so
-  the kept points are not those of the window loop's own decimated cloud) and inserted with the current window's
-  first node as viewport. The initial points are not
-  in `points_global`, so the first rebuild drops them. A warning line and the `map rebuilds` counter report it.
-- **Held-out points** (`holdout_block_s`) are removed by the callers before the map sees them: in `seed_map`
-  and in `run_odometry.cpp::read_window_points`, not inside `add_window_to_map`; the rebuild re-inserts
-  from `carry.points_global`, which is already filtered. `update_rgd` takes `points_global` by non-const reference
-  (`ndt_map.h:51`) and may change it.
+  of the first-to-last-node distance) exceeds the threshold, both grids are cleared and the newer half by count of the
+  points since the last reset (world frame, including the current window) is inserted again with the current window's
+  first node as viewport. It is decimated in the world frame (only if `decimation` > 0; the decimation comes after the
+  choice of the newer half, so the kept points are not those of the window loop's own decimated cloud). The initial
+  points are not among them, so the first rebuild drops them. A warning line and the `map rebuilds` counter report it.
+- **The points since the last rebuild** (`MapPoints`, `map_points.{h,cpp}`, in `RebuiltCarry::map_points`): in memory
+  are only the points the last rebuild left and, per window added since, its number, its count of points and the poses
+  it was placed at. At a rebuild the newer half is read again from the `PointStore` (the windows twice: first for the
+  cells, then for the points that stay). If a window's points cannot be read again, or not as they went into the map,
+  the odometry stops at that window and the run is saved. A window capture still holds all map points; its file format
+  is unchanged. Measured on 44 (2026-12-28, `--replay-from`, one run each): about 1.1 MB per window less in memory,
+  peak 2101 -> 1498 MB before window 500, poses identical with the record; no long slow walk was run.
+- **Held-out points** (`holdout_block_s`) are removed before the map sees them: in `seed_map` by the caller, and for the
+  windows in `read_window_points` (`map_points.cpp`), which the window loop and the rebuild both use. `update_rgd` takes
+  `points_global` by non-const reference (`ndt_map.h:60`) and may change it.
 
 ## Owns
 
 - `src/domain/ndt_map.{h,cpp}`: `ndt_cell_key`, `ndt_cell_index`, `decimate`, `update_rgd` (with `update_rgd_legacy`),
   `refresh_cell_inverse`, `ndt_cell_inverse`, `ndt_inverse_usable`.
 - `src/domain/ndt_types.h`: `NdtGridParameters`, `NdtBucket`.
-- `src/application/reference_map_step.{h,cpp}`: `seed_map`, `add_window_to_map`
-  (`carry.points_global`, `acc_distance` and `map_rebuilds` live in `WindowLoopCarry`, `window_carry.h`; it is
-  called from `hand_on_window`, `window_hand_off.cpp`; both the orchestrator's).
-- Test: `tests/ndt_map_test.cpp`.
+- `src/application/reference_map_step.{h,cpp}`: `seed_map`, `add_window_to_map`; `map_points.{h,cpp}`: the points
+  since the last rebuild (`carry.map_points`, `acc_distance` and `map_rebuilds` live in `WindowLoopCarry`,
+  `window_carry.h`; `add_window_to_map` is called from `hand_on_window`, `window_hand_off.cpp`; both the
+  orchestrator's).
+- Tests: `tests/ndt_map_test.cpp`, `tests/map_points_test.cpp`.
 
 ## How to check your work
 
@@ -82,7 +88,9 @@ lidar-matching's.
   below 3 points or for points on one line, the far side of a thin wall kept out; the default statistics (first point as
   mean, normal from the first 3); the stored inverse equal to `cov.inverse()` after one and two calls.
   `tests/scan_to_map_test.cpp` builds its room and corridor maps with `update_rgd` and the exact statistics.
-  Nothing tests `decimate`, `seed_map`, `add_window_to_map` or the rebuild directly.
+  `tests/map_points_test.cpp` (3 cases): the newer half made again from the point store equals the one of the points
+  kept in memory, bit for bit; a window that cannot be read again is named; between two rebuilds no point stays in
+  memory (`add_window_to_map`). Nothing tests `seed_map` directly.
 - **Replays** (`python tools/run_replay.py <capture> <settings>`): the captures (44_short 20–40 s, Livox 3 100–130 s)
   hold the maps from before their range, so `add_window_to_map` and `update_rgd` run in them; `seed_map` does not. The
   rebuild fires on the full 44 once, at window 586 (≈ 237 s, tracker C4); neither capture nor 44_short reaches 200 m.
@@ -111,17 +119,17 @@ lidar-matching's.
   together with a −100° yaw correction and the gyro-bias estimate collapsing at 240–260 s; one rebuild on each of
   s0/s1/s2. Planned as F1.
 - **C14** (reported; crosses to front-end). `ndt_map.cpp::decimate` keeps the first point of each cell after an unstable
-  `std::sort` (`ndt_map.cpp:44`). Stable sorts were tried and changed nothing (2026-10-16).
+  `std::sort` (`first_of_each_cell`). Stable sorts were tried and changed nothing (2026-10-16).
 - **C20** (verified). `ndt_map.cpp::update_rgd_legacy`: the mean is the first point, the covariance is about it, the
   normal fixed from the first 3 points. The exact statistics exist behind `use_exact_ndt_bucket_statistics`, off in all
   shipped settings (see Experiments). Next step recorded in the tracker (F2): exact statistics on top of C10 under the
   shipped thresholds, mean and covariance tested separately.
 - **C30** (reported; crosses to front-end). `compute_step_1` decimates in the sensor frame (`lidar_odometry.cpp:404`),
-  `decimate` returns the points in sensor-frame key order (`ndt_map.cpp:44–52`), and a new cell's mean is its first point
+  `decimate` returns the points in sensor-frame key order (`first_of_each_cell`), and a new cell's mean is its first point
   (`ndt_map.cpp::new_legacy_cell`): each new cell's mean is its smallest-key point, a constant body-fixed pull. Test asked: reversed /
   shuffled insertion order, yaw probe.
-- **C33** (reported; neutral for yaw). `update_rgd_legacy` increments `number_of_points` (`ndt_map.cpp:117`,
-  `add_point_to_legacy_cell`) before the viewpoint gate skips the covariance update (`:141`), so later updates are weighted by a count that includes skipped
+- **C33** (reported; neutral for yaw). `update_rgd_legacy` increments `number_of_points` (`ndt_map.cpp`,
+  `add_point_to_legacy_cell`) before the viewpoint gate skips the covariance update, so later updates are weighted by a count that includes skipped
   points.
 - **C21** (verified; crosses to front-end). `seed_map` places the ≈ 0.94 s of initial points with the one pose `m_g`.
 - **C32** (inertial's, crosses to map): the window's points enter the map with the tail re-propagated from the gyro

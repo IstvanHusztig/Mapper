@@ -25,7 +25,6 @@ std::string num(double x);                                             // every 
 std::string seconds_text(std::chrono::steady_clock::time_point since); // the seconds since then, one decimal
 void keep(PassageReport *report, const PassageReportTable &table, Logger &logger); // to the report, if there is one
 
-PassageTrack track_of(const std::vector<Window> &windows);
 std::vector<double> node_unix_seconds(const std::vector<Window> &windows); // every node's unix stamp
 
 struct FitPoints // a range's points: their node (global), their place in the node's frame, their time

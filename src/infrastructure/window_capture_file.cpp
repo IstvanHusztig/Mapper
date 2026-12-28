@@ -110,7 +110,7 @@ namespace
         w.matrix(c.acc_gravity);
         w.matrix(c.acc_offset_cov);
         w.value(c.acc_distance);
-        w.list(c.points_global, [&](const Point3Di &p) { write_point(w, p); });
+        w.list(c.map_points.kept, [&](const Point3Di &p) { write_point(w, p); });
         // the second count is the retired turn-window count, kept as 0 so the format does not change
         for (int v : {c.stationary_windows, 0, c.map_rebuilds, c.acc_term_windows, c.rest_windows})
             w.value(v);
@@ -133,7 +133,7 @@ namespace
         r.matrix(c.acc_gravity);
         r.matrix(c.acc_offset_cov);
         r.value(c.acc_distance);
-        if (!r.list(c.points_global, [&](Point3Di &p) { read_point(r, p); }))
+        if (!r.list(c.map_points.kept, [&](Point3Di &p) { read_point(r, p); }))
             return false;
         int retired_turn_windows = 0;
         for (int *v : {&c.stationary_windows, &retired_turn_windows, &c.map_rebuilds, &c.acc_term_windows, &c.rest_windows})
@@ -253,12 +253,12 @@ std::vector<std::string> window_capture_differences(const WindowCapture &a, cons
     check("carry (without the map points)", [](Writer &w, const WindowCapture &c)
           {
               WindowLoopCarry carry = c.carry;
-              carry.points_global.clear();
+              carry.map_points = {};
               write_carry(w, carry, FORMAT_VERSION);
           });
-    check("carry's map points", [](Writer &w, const WindowCapture &c) { w.list(c.carry.points_global, [&](const Point3Di &p) { write_point(w, p); }); });
+    check("carry's map points", [](Writer &w, const WindowCapture &c) { w.list(c.carry.map_points.kept, [&](const Point3Di &p) { write_point(w, p); }); });
     if (!differ.empty() && differ.back() == "carry's map points")
-        differ.back() += point_detail(a.carry.points_global, b.carry.points_global);
+        differ.back() += point_detail(a.carry.map_points.kept, b.carry.map_points.kept);
     check("outcomes", [](Writer &w, const WindowCapture &c)
           {
               w.list(c.outcomes, [&](const WindowOutcome &o)
@@ -273,6 +273,11 @@ std::vector<std::string> window_capture_differences(const WindowCapture &a, cons
 bool write_window_capture(const std::filesystem::path &file, const WindowCapture &capture, const OdometryConfig &config, std::string &why,
                           std::uint32_t format_version)
 {
+    if (!capture.map_points_unread.empty())
+    {
+        why = "the reference map's points: " + capture.map_points_unread;
+        return false;
+    }
     const std::uint32_t version = format_version == 0 ? FORMAT_VERSION : format_version;
     std::error_code ec;
     if (file.has_parent_path())

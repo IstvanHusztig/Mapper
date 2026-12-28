@@ -231,19 +231,7 @@ PassageWindowReading passage_window_reading(const Window &window)
 
 std::vector<PassageStretch> passage_blind_stretches(const std::vector<Window> &windows, const PassageRule &rule)
 {
-    // the nodes' times of all windows in order and each window's first node among them; passage_track gives each window's
-    // start and end from them, as it does for the stage (the poses are not needed for the stretches)
-    std::vector<double> t;
-    std::vector<std::size_t> first{0};
-    std::vector<PassageWindowReading> readings;
-    for (const Window &w : windows)
-    {
-        for (std::size_t k = 0; k < w.poses.size(); k++)
-            t.push_back(w.timestamps[k].first);
-        first.push_back(t.size());
-        readings.push_back(passage_window_reading(w));
-    }
-    const PassageTrack track = passage_track(std::move(t), {}, {}, std::move(first), std::move(readings));
+    const PassageTrack track = passage_track_of(windows);
     return passage_blind_stretches(track.readings, track.start, track.end, rule);
 }
 
@@ -1437,6 +1425,29 @@ PassageTrack passage_track(std::vector<double> t, std::vector<Eigen::Matrix3d> R
     if (W > 0)
         track.end[W - 1] = track.t.back();
     return track;
+}
+
+PassageTrack passage_track_of(const std::vector<Window> &windows)
+{
+    std::vector<double> t;
+    std::vector<Eigen::Matrix3d> R;
+    std::vector<Eigen::Vector3d> pos;
+    std::vector<std::size_t> first{0};
+    std::vector<PassageWindowReading> readings;
+    for (const Window &w : windows)
+    {
+        for (std::size_t k = 0; k < w.poses.size(); k++)
+        {
+            t.push_back(w.timestamps[k].first);
+            R.push_back(w.poses[k].linear());
+            pos.push_back(w.poses[k].translation());
+        }
+        first.push_back(t.size());
+        readings.push_back(passage_window_reading(w));
+    }
+    if (t.empty())
+        return {};
+    return passage_track(std::move(t), std::move(R), std::move(pos), std::move(first), std::move(readings));
 }
 
 // ---- the standing reader (tools/gait.py detect) ---------------------------------------------------------------------------
