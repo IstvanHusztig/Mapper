@@ -20,8 +20,8 @@ GLFW_ICON               ICON                    "../../../resources/dMapper.ico"
 //
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 0, 0, 9, 5
-PRODUCTVERSION 0, 0, 9, 5
+FILEVERSION DMAPPER_VERSION_MAJOR, DMAPPER_VERSION_MINOR, 0, 0
+PRODUCTVERSION DMAPPER_VERSION_MAJOR, DMAPPER_VERSION_MINOR, 0, 0
 FILEFLAGSMASK 0x3fL
 FILEOS 0x40004
 FILETYPE 0x1
@@ -32,11 +32,11 @@ BLOCK "040904B0"
 BEGIN
 VALUE "CompanyName", "dMapper\0"
 VALUE "FileDescription", "dMapper - LiDAR + IMU mapping\0"
-VALUE "FileVersion", "0.9.5\0"
+VALUE "FileVersion", DMAPPER_VERSION
 VALUE "InternalName", "dMapper\0"
 VALUE "LegalCopyright", "dMapper; based on HDMapping (c) 2025 github.com/MapsHD/HDMapping\0"
 VALUE "OriginalFilename", "dMapper.exe\0"
-VALUE "ProductVersion", "0.9.5\0"
+VALUE "ProductVersion", DMAPPER_VERSION
 VALUE "ProgramID", "dMapper\0"
 VALUE "ProductName", "dMapper\0"
 END

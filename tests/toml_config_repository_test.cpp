@@ -5,6 +5,7 @@
 #include <dmapper_version.h>
 
 #include <filesystem>
+#include <fstream>
 
 namespace fs = std::filesystem;
 
@@ -57,6 +58,18 @@ TEST_CASE("TomlConfigRepository saves and loads the settings")
         CHECK(loaded_paths.current_output_dir == "out_dir");
         CHECK(loaded_paths.working_directory_preview == "preview_dir");
         CHECK(loaded_gui.clear_color[0] == 0.25f);
+    }
+
+    SUBCASE("the version a file was written for")
+    {
+        const auto warning_of = [&](const std::string &version) {
+            std::ofstream(file, std::ios::binary) << "[version_info]\nsoftware_version = \"" << version << "\"\nconfig_version = \"1.0\"\nbuild_date = \"\"\n";
+            return repo.version_warning(file.string());
+        };
+        CHECK(warning_of(dmapper_version()).empty());
+        const std::string older = warning_of("0.1.0");
+        CHECK(older.find("0.1.0") != std::string::npos);
+        CHECK(older.find(dmapper_version()) != std::string::npos);
     }
 
     SUBCASE("missing file")

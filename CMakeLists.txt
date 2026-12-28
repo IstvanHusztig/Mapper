@@ -6,10 +6,17 @@ set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 set(APP_NAME dMapper)
 project(${APP_NAME})
 
-# dMapper's version (src/domain/dmapper_version.h): in the result files' names and contents and the GUI title
-add_definitions(-DDMAPPER_VERSION_MAJOR=0)
-add_definitions(-DDMAPPER_VERSION_MINOR=1)
-add_definitions(-DDMAPPER_VERSION_PATCH=0)
+# dMapper's version, set only here: year, release of the year, and a letter before the final one (27.1a = 2027, first
+# release, alpha). In the result files' names and contents, the window and the program files' properties
+# (src/domain/dmapper_version.h, src/presentation/gui/resource.rc).
+set(DMAPPER_VERSION_MAJOR 27)
+set(DMAPPER_VERSION_MINOR 1)
+set(DMAPPER_VERSION_LETTER "a")
+add_compile_definitions(
+  DMAPPER_VERSION_MAJOR=${DMAPPER_VERSION_MAJOR}
+  DMAPPER_VERSION_MINOR=${DMAPPER_VERSION_MINOR}
+  DMAPPER_VERSION="${DMAPPER_VERSION_MAJOR}.${DMAPPER_VERSION_MINOR}${DMAPPER_VERSION_LETTER}"
+)
 
 set(OpenGL_GL_PREFERENCE GLVND)
 set(CMAKE_CXX_STANDARD 20)
@@ -338,7 +345,8 @@ add_custom_target(build_info ALL
           "-DCOMPILE_DEFINITIONS=${DMAPPER_DIRECTORY_DEFINITIONS}"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/build_info.cmake
   BYPRODUCTS ${BUILD_INFO_HEADER}
-  COMMENT "build_info.h")
+  COMMENT "build_info.h"
+  VERBATIM) # the version is a text: its quotes would cut the definitions off
 add_dependencies(lo_infrastructure build_info)
 target_include_directories(lo_infrastructure PRIVATE ${CMAKE_BINARY_DIR}/generated)
 

@@ -67,7 +67,7 @@ namespace fs = std::filesystem;
 
 namespace
 {
-    const std::string window_title = "dMapper v " + dmapper_version_short();
+    const std::string window_title = "dMapper " + dmapper_version();
 
     // folder of the running executable (the build copies default_settings.toml next to it)
     fs::path exe_folder()
