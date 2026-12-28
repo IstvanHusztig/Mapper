@@ -1,7 +1,6 @@
 #include "scan_downloader.h"
 
 #include <run_reporting.h>
-#include <scan_copier.h>
 #include <sftp_scanner.h>
 #include <windows_password_store.h>
 
@@ -499,10 +498,13 @@ void ScanDownloader::copy_chosen()
     const std::vector<DownloadRow> rows = chosen();
     const std::string folder = scan_folder();
     Job job{state().destination, folder, RecordingWatch(folder)};
-    std::uint64_t all = 0;
+    std::uint64_t all = 0, room = 0;
     for (const DownloadRow &row : rows)
-        all += bytes_to_copy(row.scan, job.destination);
-    check_space(all, job.destination);
+    {
+        all += bytes_to_copy(row.scan, job.destination, part_read_again, &written_);
+        room += room_needed(row.scan, job.destination);
+    }
+    check_space(room, job.destination);
     change([&](DownloaderState &s) {
         s.all = all;
         s.of = rows.size();
@@ -543,8 +545,9 @@ void ScanDownloader::copy_chosen()
 std::optional<fs::path> ScanDownloader::copy_one(Job &job, const DownloadRow &row)
 {
     job.size = row.scan.bytes();
-    job.to_copy = bytes_to_copy(row.scan, job.destination);
+    job.to_copy = bytes_to_copy(row.scan, job.destination, part_read_again, &written_);
     CopyHooks hooks;
+    hooks.written = &written_;
     hooks.progress = [&](std::uint64_t bytes) { copied_so_far(job, bytes); };
     hooks.checkpoint = [&] {
         pause_point();

@@ -100,6 +100,8 @@ def check_capture(paths, capture, recording, say):
 def run(paths, recording, say):
     """[(name, ok, text)] of every loop closure capture, in their order; as many at once as the gate lets through."""
     captures = paths.get("loop_capture", [])
+    if not captures:
+        return [("loop closure captures", False, "none listed in tools/local_paths.toml ([[loop_capture]])")]
     with ThreadPoolExecutor(max(1, int(paths["gate"]["replay_slots"]))) as pool:
         return list(pool.map(lambda c: check_capture(paths, c, recording, say), captures))
 
@@ -111,7 +113,7 @@ def main():
     results = run(kit.load_paths(), args.record, lambda text: print(text, flush=True))
     for name, ok, text in results:
         print(f"{name}: {text}")
-    sys.exit(0 if results and all(ok for _, ok, _ in results) else 1)
+    sys.exit(0 if all(ok for _, ok, _ in results) else 1)
 
 
 if __name__ == "__main__":

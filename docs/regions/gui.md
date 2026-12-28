@@ -43,7 +43,8 @@ number of the processing.
   copied. The screen may turn off; the lid, the sleep button and an empty battery still put it to sleep, and on battery
   Windows may after a while (plug it in for long jobs).
 - A copy that goes on after an interruption reads the last 64 MB again (after a power cut that part can be empty
-  although the size is right); each file is forced to the disk every 32 MB and at its end (`DurableFile`). A point cloud
+  although the size is right) and writes over them in place: the file never gets shorter. Within one running dMapper it
+  goes on exactly where the connection was lost (`WrittenHere`). Each file is forced to the disk every 32 MB and at its end (`DurableFile`). A point cloud
   whose end is missing is deleted on the PC and copied again by the next Start. Host names are compared without regard
   to capitals or a dot at the end (`same_host`). A typed password is wiped after a failed connection unless a lost
   connection still needs it.

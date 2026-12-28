@@ -36,7 +36,8 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
      holds the scaled data: `--replay` with another factor does not rescale.
      The chunks are merged and sorted by time.
    - `points_per_file`: `Point3Di` per chunk, sorted by `timestamp` (`std::sort`, not stable), in the sensor frame
-     shifted by the lever arm (translation only, `load_point_cloud`). The xy radius filter acts on the raw point,
+     shifted by the lever arm (translation only, `load_point_cloud`). A local of `OdometryPipeline::load`: freed once the
+     windows are cut. The xy radius filter acts on the raw point,
      before the shift; points with timestamp 0 are dropped. Point time (`gps_time`) and IMU time share one clock (the
      recorder's contract, memory `dlidar-recording-format.md`). The points arrive factory-calibrated: never re-apply the
      L2 calibration.

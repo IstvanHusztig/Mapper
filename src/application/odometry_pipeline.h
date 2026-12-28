@@ -81,7 +81,6 @@ public:
 
     const OdometryConfig &config() const { return *config_; }
 
-    std::vector<std::vector<Point3Di>> points_per_file;
     Imu imu;
     ImuTrajectory imu_trajectory; // AHRS orientation per IMU sample
     std::vector<Window> windows;

@@ -6,6 +6,7 @@
 
 #include <remote_login.h>
 #include <remote_scans.h>
+#include <scan_copier.h>
 
 #include <condition_variable>
 #include <cstddef>
@@ -165,6 +166,7 @@ private:
     Logger &log_;
     std::function<void()> changed_;
     std::unique_ptr<RemoteLogin> remote_; // the thread's
+    WrittenHere written_;                 // the thread's
 
     mutable std::mutex mutex_; // of what follows
     std::condition_variable wake_;

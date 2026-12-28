@@ -33,11 +33,10 @@ MapUpdate add_window_to_map(const std::vector<Point3Di> &intermediate_points, co
     carry.map_points.windows.push_back({i, intermediate_points.size(), window.poses});
 
     MapUpdate update;
-    if (carry.acc_distance > params.sliding_window_trajectory_length_threshold)
+    std::vector<Point3Di> newer;
+    const bool due = carry.acc_distance > params.sliding_window_trajectory_length_threshold;
+    if (due && newer_half_of_map_points(carry.map_points, point_store, params.decimation, newer, update.error))
     {
-        std::vector<Point3Di> newer;
-        if (!newer_half_of_map_points(carry.map_points, point_store, params.decimation, newer, update.error))
-            return update;
         update.rebuilt = true;
         carry.map_rebuilds++;
         carry.acc_distance = 0;

@@ -19,7 +19,9 @@ void seed_map(OdometryState &state, const OdometryConfig &params);
 struct MapUpdate
 {
     bool rebuilt = false;
-    std::string error; // the map had to be rebuilt and a window's points could not be read again; the grids are as before
+    // the map was due to be rebuilt and a window's points could not be read again: this window's points went into the map
+    // as it was, and the next window tries the rebuild again
+    std::string error;
 };
 
 // window i's points go into the reference map; after sliding_window_trajectory_length_threshold metres the map

@@ -63,7 +63,8 @@ lidar-matching's.
   are only the points the last rebuild left and, per window added since, its number, its count of points and the poses
   it was placed at. At a rebuild the newer half is read again from the `PointStore` (the windows twice: first for the
   cells, then for the points that stay). If a window's points cannot be read again, or not as they went into the map,
-  the odometry stops at that window and the run is saved. A window capture still holds all map points; its file format
+  the map stays as it is, with the current window's points added: the odometry goes on, writes a warning per such window
+  into the log and one on the result card, and tries again at the next window. A window capture still holds all map points; its file format
   is unchanged. Measured on 44 (2026-12-28, `--replay-from`, one run each): about 1.1 MB per window less in memory,
   peak 2101 -> 1498 MB before window 500, poses identical with the record; no long slow walk was run.
 - **Held-out points** (`holdout_block_s`) are removed before the map sees them: in `seed_map` by the caller, and for the
@@ -79,7 +80,8 @@ lidar-matching's.
   since the last rebuild (`carry.map_points`, `acc_distance` and `map_rebuilds` live in `WindowLoopCarry`,
   `window_carry.h`; `add_window_to_map` is called from `hand_on_window`, `window_hand_off.cpp`; both the
   orchestrator's).
-- Tests: `tests/ndt_map_test.cpp`, `tests/map_points_test.cpp`.
+- Tests: `tests/ndt_map_test.cpp`, `tests/map_points_test.cpp`; in `tests/window_record_test.cpp` (the orchestrator's)
+  the case `window loop: a map that cannot be rebuilt*`: the run goes on with the map it has and rebuilds it later.
 
 ## How to check your work
 

@@ -59,6 +59,19 @@ namespace
     }
 }
 
+TEST_CASE("report command: a loop closure that was switched off is not reported as not read")
+{
+    for (const bool on : {false, true})
+    {
+        RunResult r = made_up();
+        r.settings.use_loop_closure = on;
+        std::ostringstream out;
+        print_run_report(make_run_report(r, 5), out);
+        CHECK((out.str().find("loop closure: switched off in the settings") != std::string::npos) == !on);
+        CHECK((out.str().find("loop closure: not read (no log named)") != std::string::npos) == on);
+    }
+}
+
 TEST_CASE("report command: the six parts and the scope line are in the text")
 {
     std::string out, err;
