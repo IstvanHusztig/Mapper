@@ -4,7 +4,7 @@ dMapper turns a recording of a handheld LiDAR with a built-in IMU (a folder of `
 samples) into a motion-compensated point cloud and a trajectory. It started as a standalone build of the LiDAR odometry
 (step 1) application of [HDMapping](https://github.com/MapsHD/HDMapping) and has since been rebuilt around its own
 layers, tests and tools. The target is cave surveys hundreds of metres long, so precision and map quality come before
-speed. Version 0.1.0.
+speed. Version 27.1a.
 
 **Full documentation:** open [`docs/index.html`](docs/index.html) in a browser: the user guide (the pipeline step by
 step, every setting of the sensor files in `settings/`, the analysis tools) with a map of every other page.

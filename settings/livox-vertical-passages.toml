@@ -19,7 +19,7 @@
 # The walk must rest at least 4 s at the start and at the end: the gyro bias is taken from those two rests.
 
 [version_info]
-software_version = "0.1.0"
+software_version = "27.1a"
 config_version = "1.0"
 build_date = "Mar 28 2026"
 

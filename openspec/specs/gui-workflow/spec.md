@@ -41,11 +41,11 @@ The GUI SHALL NOT offer selecting ranges of windows, exporting parts of a result
 - **THEN** the GUI shows the trajectory, and there is no export or editing action
 
 ### Requirement: Application name and window title
-The application SHALL be named dMapper. The executable SHALL be `dMapper` (`dMapper.exe` on Windows), and the GUI window title SHALL be exactly "dMapper v 0.1": the name and dMapper's version, without a folder name. The GUI's texts (dialogs, tooltips) SHALL NOT refer to other products' workflows, such as Mandeye or HDMapping's registration steps.
+The application SHALL be named dMapper. The executable SHALL be `dMapper` (`dMapper.exe` on Windows), and the GUI window title SHALL be exactly "dMapper 27.1a" (the version the program was built with): the name and dMapper's version, without a folder name. The GUI's texts (dialogs, tooltips) SHALL NOT refer to other products' workflows, such as Mandeye or HDMapping's registration steps.
 
 #### Scenario: Window title during a run
 - **WHEN** the GUI has started and a recording folder has been picked and is being processed
-- **THEN** the window title still reads exactly "dMapper v 0.1"
+- **THEN** the window title still reads exactly "dMapper 27.1a"
 
 #### Scenario: Folder dialog
 - **WHEN** the user chooses the recording's Load action in the run panel

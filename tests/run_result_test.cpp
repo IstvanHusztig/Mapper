@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include "dmapper_version.h"
 #include "run_result.h"
 #include "run_result_folder.h"
 
@@ -79,7 +80,7 @@ namespace
         write_mrp(dir, {Eigen::Affine3d::Identity(), second});
         {
             std::ofstream p(dir / "params.toml");
-            p << "[version_info]\nsoftware_version = \"0.1.0\"\nconfig_version = \"1.0\"\n";
+            p << "[version_info]\nsoftware_version = \"" << dmapper_version() << "\"\nconfig_version = \"1.0\"\n";
         }
         return dir;
     }
@@ -137,7 +138,7 @@ TEST_CASE("run result: a folder is read, the rotated second chunk placed by its 
     CHECK_FALSE(r.windows[1].value("information_ratio").has_value()); // NOT MEASURED
     CHECK(*r.windows[0].value("information_ratio") == doctest::Approx(0.5));
     CHECK(r.settings_read);
-    CHECK(r.settings_version.find("0.1.0") != std::string::npos);
+    CHECK(r.settings_version == dmapper_version());
     REQUIRE(r.trajectory.size() == 8);
     // the second chunk's node 1 m along its x lies 1 m along the world's y from (10, 0, 0)
     CHECK(r.trajectory[5].pose.translation().isApprox(Eigen::Vector3d(10, 1, 0), 1e-9));

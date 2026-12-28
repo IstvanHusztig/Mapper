@@ -447,11 +447,11 @@ bool TomlIO::IsVersionCompatible(const std::string &file_version, const std::str
     auto file_parts = parse_version(file_version);
     auto current_parts = parse_version(current_version);
     
-    // Ensure both have at least 3 parts (major.minor.patch)
-    while (file_parts.size() < 3) file_parts.push_back(0);
-    while (current_parts.size() < 3) current_parts.push_back(0);
+    // Ensure both have at least the 2 parts compared (year.release)
+    while (file_parts.size() < 2) file_parts.push_back(0);
+    while (current_parts.size() < 2) current_parts.push_back(0);
     
-    // Compatible if major and minor versions match
+    // Compatible if the first two numbers match; the letter of 27.1a does not count (stoi stops before it)
     return (file_parts[0] == current_parts[0]) && (file_parts[1] == current_parts[1]);
 }
 
