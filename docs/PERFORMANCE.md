@@ -350,6 +350,8 @@ Result-changing levers come later, each judged with `eval_odometry.py`: a conver
   - GUI: 1.3 → 4.3 GB during the odometry, peak 7.8 GB;
   - CLI: 1.1–1.5 GB, peak 4.5 GB.
 
+  These figures include the raw recording, held for the whole run until 2026-12-28; it is now freed once the windows are cut (full 44 peak 4.3 → 3.5 GB, one run each; [R105](code-review-tracker.md)).
+
   The cause is not known yet: the preview's voxel set, or the graphics driver. Next steps when picked up:
   - log the preview's point count;
   - a switch to turn the preview off;

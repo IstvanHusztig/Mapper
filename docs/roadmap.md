@@ -17,7 +17,7 @@ stands. The status column is updated when a step starts or finishes; the days ar
 As of 2026-12-28. Everything planned for the release of 27.1a is built and on master: the result view, the merge of two
 scans, the Downloader, the guide as a website and the fixes of the start-up gyro bias.
 
-- Until 5 January: the clean-up and housekeeping ([the calendar](#the-calendar)). Steps 1 to 6 are done and on master (2026-12-27); step 7 (P9 and P17 item 9) is done and on master (2026-12-28). The review planned for 5 January was done on 28 December; its fixes are on a side branch.
+- Until 5 January: the clean-up and housekeeping ([the calendar](#the-calendar)). Steps 1 to 6 are done and on master (2026-12-27); step 7 (P9 and P17 item 9) is done and on master (2026-12-28). The review planned for 5 January was done on 28 December; its fixes are on master (2026-12-28): step checks passed, 44 identical. Nothing is in work on a side branch.
 - All the time: what the user notices while using dMapper is fixed first.
 - 6-7 January: the last check and the version number 27.1a.
 - 8 January: the release. 9 January: the presentation.
@@ -38,7 +38,7 @@ Updated with every step that starts or ends (the user, 2026-12-19). As of 2026-1
 | Work | Branch or place | State | Next |
 |---|---|---|---|
 | Clean-up and housekeeping before the release: steps 1 to 7 of the calendar | master | steps 1 to 6 done 2026-12-27, on master. The report change (the loop closures used are in the results JSON, `--probe report` reads them there, the log only for older results) is merged and pushed 2026-12-27, with new baselines for 44, 44_short and Livox 3. Step 4 (P17 item 2): the step checks passed, results identical. Step 5 (P17 item 4, the rules about the settings): the step checks passed, results identical. Step 6 (P17 item 8, the passage fit's check code): done, no result changed. Step 7 (P9 and P17 item 9, the user 2026-12-28): done 2026-12-28, step checks passed, 44 identical, on master | all seven steps done |
-| The review of 5 January, pulled forward to 28 December: everything pushed since 27 December | `fix/2026-12-28-master-review` | reviewed in four parts; no fault that changes the map of a normally processed recording. Three faults and three small ones fixed on the branch, three noted as open ([code review tracker](code-review-tracker.md), R105-R113) | the step checks and the full 44 |
+| The review of 5 January, pulled forward to 28 December: everything pushed since 27 December | master | done 2026-12-28: reviewed in four parts; no fault that changes the map of a normally processed recording. Three faults and three small ones fixed and on master, step checks passed, 44 identical; three noted as open ([code review tracker](code-review-tracker.md), R105-R113). Nothing is in work on a side branch | the outdated places in the documents (5 January), then the version 27.1a (6-7 January, shown to the user first) |
 | What the user notices while using dMapper | - | open all the time | fixed first, as it comes up |
 | The version number 27.1a | - | a small code change: the build knows numbers only | 6-7 January; shown to the user first |
 | Recording 9: the run after the fix "gyro bias removed once" | master | done 2026-12-26 (about 40 min); the median velocity chi-square went from 21.8 to 14.9 | the maps are not compared yet: the user's look |
@@ -78,7 +78,7 @@ One PC: one heavy job at a time, long runs into the nights.
 | 1-2 Jan | step 5, P17 item 4: the rules about the settings in one place. **Done** 2026-12-27, on master (`src/domain/setting_rules`; no result changed) | |
 | 3 Jan | step 6, P17 item 8: the passage fit's check code out of the stage. **Done** 2026-12-27, on master (`passage_checks`, `passage_inputs`; no result changed). The guide's pictures (the user) | |
 | 4 Jan | step 7: P9 (the memory of a long slow walk) and P17 item 9 (the user, 2026-12-28). Done 2026-12-28: step checks passed, 44 identical, on master. P17 item 5 and task 1.3 of `merge-two-clouds` are after 9 January | |
-| 5 Jan | the review of everything merged since 27 December was done on 28 December. Left: after the clean-up, the outdated places in the documents (`CLAUDE.md`, `ARCHITECTURE.md`, the regions' notes) updated once; a short review of only what is pushed after 28 December; the full runs. No code change after 4 January but fixes of what is found | the full runs |
+| 5 Jan | the review of everything merged since 27 December was done on 28 December. Left: after the clean-up, the outdated places in the documents (`CLAUDE.md`, `ARCHITECTURE.md`, the regions' notes) updated once; a short review of only what is pushed after 28 December; the full runs. No code change after 4 January but fixes of what is found | the full runs: the full 44 done for this state (28 December), Livox 3 not |
 | 6-7 Jan | the last check of the version released; the version number set to 27.1a (the build knows only numbers today, 0.1.0, so the letter needs a small code change, agreed with the user first). The version is more than a number: `resource.rc` still says 0.9.5 (the program files' properties), and results and settings files of 0.1 will give a version warning | |
 | 8 Jan | the release of dMapper 27.1a (the user, 2026-12-26: 27 from 2027, 1 = the first release, a = alpha) | |
 | 9 Jan | the presentation | |
