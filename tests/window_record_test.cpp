@@ -134,6 +134,21 @@ namespace
         std::size_t window_;
     };
 
+    // a window's points can be read once, by its own solve, and not again when the map is rebuilt
+    class ReadableOnce : public MemoryPointStore
+    {
+    public:
+        explicit ReadableOnce(std::size_t window) : window_(window) {}
+        bool load(PointSet set, std::size_t index, std::vector<Point3Di> &points) override
+        {
+            return (index != window_ || reads_++ == 0) && MemoryPointStore::load(set, index, points);
+        }
+
+    private:
+        std::size_t window_;
+        int reads_ = 0;
+    };
+
     bool same(const std::vector<Eigen::Affine3d> &a, const std::vector<Eigen::Affine3d> &b)
     {
         if (a.size() != b.size())
@@ -984,6 +999,54 @@ TEST_CASE("replay from the record: the command line")
     CHECK(parse({"res", "rec", "p.toml", "--windows", "1-2", "--frobnicate"}) == 2);         // unknown option
     // --replay does not take the record's options
     CHECK(parse_replay_command({"cap", "p.toml", "--windows", "1-2"}, c, why) == 2);
+}
+
+TEST_CASE("window loop: a map that cannot be rebuilt stays, the run goes on with a warning and rebuilds it later")
+{
+    const Recording r = loop_recording(1);
+    const OdometryConfig c = record_config();
+    const std::size_t none = r.points.size();
+    struct Run
+    {
+        Loaded l;
+        WindowRecord record;
+    };
+    const auto run_with = [&](std::size_t lost)
+    {
+        Run run{load(r), {}};
+        ReadableOnce store(lost);
+        for (std::size_t w = 0; w < r.points.size(); w++)
+            store.save(PointSet::WindowIntermediate, w, r.points[w]);
+        NoPreview preview;
+        NoProgress progress;
+        NullLogger logger;
+        double ts_failure = 0.0;
+        KeepRecord record;
+        CHECK(optimize_windows(run.l.windows, c, run.l.state, ts_failure, false, store, preview, logger, progress, nullptr, nullptr, nullptr, &record));
+        run.record = record.kept;
+        return run;
+    };
+    const auto first_rebuild = [](const WindowRecord &record)
+    {
+        const auto row = std::find_if(record.rows.begin(), record.rows.end(), [](const WindowRecordRow &w) { return w.map_rebuilt; });
+        return static_cast<std::size_t>(row - record.rows.begin());
+    };
+    const Run usual = run_with(none);
+    CHECK(usual.l.state.warnings.empty());
+    const std::size_t due = first_rebuild(usual.record);
+    REQUIRE(due > 0);
+    REQUIRE(due + 1 < none);
+
+    const Run kept = run_with(due - 1);
+    CHECK(kept.record.end == RecordEnd::complete);
+    REQUIRE(kept.record.rows.size() == none);
+    CHECK(kept.record.rows[due].handoff_done);
+    CHECK(kept.l.state.warnings.size() == 1); // however often it was tried
+    for (std::size_t w = 0; w <= due; w++)
+        CHECK(same(kept.l.windows[w].poses, usual.l.windows[w].poses));
+    const std::size_t later = first_rebuild(kept.record); // when the window is no longer in the newer half
+    CHECK(later > due);
+    CHECK(later < none);
 }
 
 TEST_CASE("window loop: a window whose points cannot be read stops the run, with the windows after it placed behind the last solved one")

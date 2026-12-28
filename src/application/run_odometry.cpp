@@ -457,20 +457,21 @@ namespace
         c.range.record->push_back(std::move(row));
     }
 
-    // the map could not be rebuilt after window w: as with a window whose points cannot be read, the odometry stops here.
-    // The window itself is solved and stays; the ones after it follow it
-    bool stop_after_window(LoopContext &c, WindowWork &w, const std::string &why)
+    // the map was due to be rebuilt after window i and could not be: every such window is in the log, the run's result says
+    // it once
+    void warn_map_not_rebuilt(LoopContext &c, std::size_t i, const std::string &why)
     {
-        log_error(c.logger) << why << " (needed to rebuild the reference map); the odometry stops here";
-        place_windows_after(c.windows, w.i + 2); // the next one is already placed
-        write_window_record(c, w, WindowHandOff::cancelled);
-        append_record_row(c, w, false, false);
-        return false;
+        log_warning(c.logger) << "window " << i + 1 << ": the reference map was not rebuilt: " << why
+                              << "; the odometry goes on with the map it has and tries again at the next window";
+        const std::string warning = "A part of the walk was matched against an older map: when the map was to be rebuilt, points of an "
+                                    "earlier part could not be read from the disk again. The log says where.";
+        std::vector<std::string> &warnings = c.state.warnings;
+        if (std::find(warnings.begin(), warnings.end(), warning) == warnings.end())
+            warnings.push_back(warning);
     }
 
     // step 4: the hand-off (bias and offset carried, the tail re-propagated), the distance check, the next window placed
-    // and this one added to the map. false: the run is cancelled (the window's distance was not a number, or the map
-    // could not be rebuilt)
+    // and this one added to the map. false: the run is cancelled (the window's distance was not a number)
     bool finish_window(LoopContext &c, WindowWork &w)
     {
         const OdometryConfig &params = c.params;
@@ -515,7 +516,7 @@ namespace
         const HandOff handed = hand_on_window(c.loop, windows, i, w.intermediate_points,
                                                {params, c.state, c.point_store, c.logger, c.timed(carry.timing.add_to_map)});
         if (!handed.error.empty())
-            return stop_after_window(c, w, handed.error);
+            warn_map_not_rebuilt(c, w.i, handed.error);
         if (handed.map_rebuilt)
             log_warning(c.logger) << "window " << i + 1 << ": reference map rebuilt from the newer half of its points "
                                   << "(sliding_window_trajectory_length_threshold " << params.sliding_window_trajectory_length_threshold << " m reached)";

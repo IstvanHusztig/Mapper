@@ -33,7 +33,7 @@ struct HandOff
 {
     std::optional<PlaceMove> move; // the place was found again and the path moved (use_place_after_lost_hold)
     bool map_rebuilt = false;      // sliding_window_trajectory_length_threshold reached
-    std::string error;             // the map had to be rebuilt and its points could not be read again: the loop can't go on
+    std::string error;             // it was reached, but the map's points could not be read again: the map stayed as it was
 };
 
 // what a hand-off works on beside the loop and the windows

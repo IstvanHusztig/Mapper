@@ -141,6 +141,63 @@ TEST_CASE("scan copier: what a power cut left empty at the end of an interrupted
     CHECK_FALSE(c.scanner.opened.front().ends_with("@0")); // not all of it
 }
 
+TEST_CASE("scan copier: a copy interrupted again and again never has less than before, and arrives")
+{
+    Copying c;
+    const RemoteScan scan = c.scan();
+    const fs::path laz = c.destination / "dLidar-scan-0007.part" / "lidar0007.laz";
+    int left = 0;
+    c.scanner.before_read = [&] {
+        if (left-- == 0)
+            throw RemoteError(RemoteError::Kind::Lost, "Wi-Fi");
+    };
+    left = 40;
+    CHECK_THROWS_AS(c.copy(scan), RemoteError);
+    const std::uint64_t first = fs::file_size(laz);
+    REQUIRE(first > 10000);
+    for (const int parts : {0, 3, 3}) // each time less than what is read again
+    {
+        left = parts;
+        CHECK_THROWS_AS(c.copy(scan, {.read_again = 10000}), RemoteError);
+        CHECK(fs::file_size(laz) == first);
+    }
+
+    // in one program it goes on exactly where the connection was lost
+    WrittenHere written;
+    const CopyHooks hooks{.read_again = 10000, .written = &written};
+    std::uint64_t to_copy = bytes_to_copy(scan, c.destination, 10000, &written);
+    CHECK(to_copy == scan.bytes() - (fs::file_size(laz) - 10000) - scan.files[0].size - scan.files[1].size);
+    for (int start = 0; start < 5; ++start)
+    {
+        left = 3; // of 1000 bytes
+        CHECK_THROWS_AS(c.copy(scan, hooks), RemoteError);
+        const std::uint64_t now = bytes_to_copy(scan, c.destination, 10000, &written);
+        CHECK(now == to_copy - 3000);
+        to_copy = now;
+    }
+    c.scanner.before_read = nullptr;
+    CHECK(content(c.copy(scan, hooks) / "lidar0007.laz") == c.laz);
+}
+
+TEST_CASE("scan copier: what is read again needs no more room on the disk")
+{
+    Copying c;
+    const RemoteScan scan = c.scan();
+    CHECK(room_needed(scan, c.destination) == scan.bytes());
+    int reads = 0;
+    c.scanner.before_read = [&] {
+        if (++reads == 40)
+            throw RemoteError(RemoteError::Kind::Lost, "Wi-Fi");
+    };
+    CHECK_THROWS_AS(c.copy(scan), RemoteError);
+    c.scanner.before_read = nullptr;
+    const std::uint64_t there = fs::file_size(c.destination / "dLidar-scan-0007.part" / "lidar0007.laz");
+    CHECK(room_needed(scan, c.destination) == scan.files.back().size - there);
+    CHECK(bytes_to_copy(scan, c.destination) == scan.files.back().size); // under 64 MB: all of it is read again
+    c.copy(scan);
+    CHECK(room_needed(scan, c.destination) == 0);
+}
+
 TEST_CASE("scan copier: a small file whose copy was the last thing done is copied anew")
 {
     Copying c;

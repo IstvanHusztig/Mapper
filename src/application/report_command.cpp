@@ -210,7 +210,7 @@ static void print_later_stages(const RunReport &rep, std::ostream &out)
             print_place_moved(l, rep.places.places[k], out);
     }
     if (l.loop_outcome.empty())
-        out << "  loop closure: not read (no log named)\n";
+        out << "  loop closure: " << (rep.result->settings.use_loop_closure ? "not read (no log named)" : "switched off in the settings") << "\n";
     else
     {
         out << "  loop closure (read from " << loop_source(l) << "): " << l.loop_outcome;

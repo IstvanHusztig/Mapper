@@ -104,6 +104,7 @@ bool OdometryPipeline::load()
     inputs_.recording->set_checkpoint([progress = progress_] { progress->checkpoint(); });
     state.paths.working_directory_preview = inputs_.preview->location();
     state.paths.working_directory_cache = inputs_.points->location();
+    std::vector<std::vector<Point3Di>> points_per_file; // the raw recording: only until the windows are cut
     {
         StepTiming timing(params, *logger_, "load_data");
         if (!load_data(*inputs_.recording, *inputs_.preview, params, points_per_file, imu, debug_, *services_.parallel, *logger_))

@@ -1515,6 +1515,9 @@ class LoopReplayCheckTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn('loop_closure_edges.json', text)
 
+    def test_without_a_capture_listed_the_check_fails(self):
+        self.assertEqual([ok for _, ok, _ in loops.run({}, False, print)], [False])
+
     def test_without_a_reference_the_check_fails(self):
         ok, text = loops.compare(self.folder('new'), Path(self.tmp.name) / 'nothing')
         self.assertFalse(ok)

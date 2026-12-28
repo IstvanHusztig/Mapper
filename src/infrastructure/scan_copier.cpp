@@ -103,31 +103,40 @@ bool has_its_end(const fs::path &laz)
 }
 
 // How much of its k-th file an interrupted copy has for certain. A file is forced to the disk before the next one begins.
-std::uint64_t certain_bytes(const RemoteScan &scan, std::size_t k, const fs::path &part, std::uint64_t read_again)
+std::uint64_t certain_bytes(const RemoteScan &scan, std::size_t k, const fs::path &part, std::uint64_t read_again, const WrittenHere *written)
 {
     const std::uint64_t have = size_of(part / scan.files[k].name), size = scan.files[k].size;
     if (have > size) // not a beginning of this file
         return 0;
     if (have == size && k + 1 < scan.files.size() && fs::exists(part / scan.files[k + 1].name))
         return size;
+    if (written)
+        if (const auto here = written->find(part / scan.files[k].name); here != written->end())
+            return std::min(here->second, have);
     return have > read_again ? have - read_again : 0;
 }
 
-// have: how much of it is there for certain; what follows is read again
+// have: how much of it is there for certain; what follows is read again and written over, so that a copy interrupted once
+// more has not less than before
 void copy_file(RemoteScanner &scanner, const std::string &from, const RemoteFile &file, const fs::path &to, std::uint64_t have,
                std::uint64_t before, const CopyHooks &hooks)
 {
     if (have == file.size && fs::exists(to))
         return;
-    std::error_code error;
-    if (have > 0)
-        fs::resize_file(to, have, error);
-    DurableFile out(to, have > 0);
-    if (error || !out.is_open())
+    DurableFile out(to, fs::exists(to) && size_of(to) <= file.size);
+    if (!out.is_open() || !out.go_to(have))
         throw CopyError("\"" + to.string() + "\" can't be written.");
+    const auto note_written = [&] {
+        if (hooks.written)
+            (*hooks.written)[to] = have;
+    };
+    note_written();
     const auto check = [&](bool written) {
-        if (!written)
-            throw CopyError("\"" + to.string() + "\" can't be written: is the disk full?");
+        if (written)
+            return;
+        if (hooks.written) // what was written just before may be lost as well: the next Start reads it again
+            hooks.written->erase(to);
+        throw CopyError("\"" + to.string() + "\" can't be written: is the disk full?");
     };
     std::uint64_t forced = have;
     const auto reader = scanner.open(from, have);
@@ -141,6 +150,7 @@ void copy_file(RemoteScanner &scanner, const std::string &from, const RemoteFile
             throw CopyError(file.name + " ended early: it was changed on dLidar meanwhile. List the scans again.");
         check(out.write(part.data(), got));
         have += got;
+        note_written();
         if (have - forced >= forced_every)
         {
             check(out.force_to_disk());
@@ -202,14 +212,25 @@ std::optional<fs::path> copy_already_there(const RemoteScan &scan, const fs::pat
     return std::nullopt;
 }
 
-std::uint64_t bytes_to_copy(const RemoteScan &scan, const fs::path &destination, std::uint64_t read_again)
+std::uint64_t bytes_to_copy(const RemoteScan &scan, const fs::path &destination, std::uint64_t read_again, const WrittenHere *written)
 {
     if (copy_already_there(scan, destination))
         return 0;
     std::uint64_t bytes = scan.bytes();
     if (const auto part = interrupted_copy(scan, destination))
         for (std::size_t k = 0; k < scan.files.size(); ++k)
-            bytes -= certain_bytes(scan, k, *part, read_again);
+            bytes -= certain_bytes(scan, k, *part, read_again, written);
+    return bytes;
+}
+
+std::uint64_t room_needed(const RemoteScan &scan, const fs::path &destination)
+{
+    if (copy_already_there(scan, destination))
+        return 0;
+    std::uint64_t bytes = scan.bytes();
+    if (const auto part = interrupted_copy(scan, destination))
+        for (const RemoteFile &file : scan.files)
+            bytes -= std::min(size_of(*part / file.name), file.size);
     return bytes;
 }
 
@@ -231,7 +252,8 @@ fs::path copy_scan(RemoteScanner &scanner, const std::string &root, const Remote
     for (std::size_t k = 0; k < scan.files.size(); ++k)
     {
         const RemoteFile &file = scan.files[k];
-        copy_file(scanner, root + "/" + scan.name + "/" + file.name, file, part / file.name, certain_bytes(scan, k, part, hooks.read_again), before, hooks);
+        const std::uint64_t have = certain_bytes(scan, k, part, hooks.read_again, hooks.written);
+        copy_file(scanner, root + "/" + scan.name + "/" + file.name, file, part / file.name, have, before, hooks);
         before += file.size;
     }
     if (!all_sizes_match(scan, part))
