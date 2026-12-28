@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 959 cases (7 should_fail, 42 skip), 7214 assertions, 771 python tests
-# assertions by macro: CHECK 5140, CHECK_FALSE 714, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 10, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1270, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 167 of them in asserting helpers; 433 calls of helpers, 2582 values, 1236 loop lines, 3478 number lines; 113 built files; 2478 python assertions
+# totals: 962 cases (7 should_fail, 42 skip), 7234 assertions, 771 python tests
+# assertions by macro: CHECK 5152, CHECK_FALSE 717, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 10, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1275, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 167 of them in asserting helpers; 433 calls of helpers, 2592 values, 1244 loop lines, 3489 number lines; 114 built files; 2478 python assertions
 # python lines by kind: assert 2500, call 122, conditional 2, default 111, guarded 108, loop 165, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -103,6 +103,7 @@
   built: gui_tab_closing_test.cpp
   built: gui_node_facts_test.cpp
   built: gui_view_cube_test.cpp
+  built: map_points_test.cpp
   built: surface_pattern_test.cpp
   built: place_after_lost_hold_test.cpp
   built: loop_height_drift_test.cpp
@@ -6108,6 +6109,66 @@
 
 [file] tests/main.cpp
   conditional: #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+
+[file] tests/map_points_test.cpp
+  value: constexpr double cell_m = 0.1
+  value: window_points() :: std::uniform_real_distribution<double> along(-1.0, 1.0)
+  loop: window_points() :: for (std::size_t k = 0; k < n; k++)
+  number: window_points() :: points[k].point = {along(random), along(random), 0.2 * along(random)}
+  number: window_points() :: points[k].lidarid = 0
+  loop: window_poses() :: for (std::size_t k = 0; k < nodes; k++)
+  number: window_poses() :: poses.push_back(Eigen::Translation3d(0.3 * double(window) + 0.01 * double(k), 0.0, 0.0) * Eigen::AngleAxisd(0.1 * double(window) + 0.02 * double(k), Eigen::Vector3d::UnitZ()))
+  loop: same() :: for (std::size_t k = 0; k < a.size(); k++)
+  value: Walk() :: std::mt19937 random(7)
+  number: Walk() :: map.kept = window_points(random, kept_first, 1, 0.0)
+  loop: Walk() :: for (std::size_t w = 0; w < 6; w++)
+  value: Walk() :: std::vector<Point3Di> points = window_points(random, 400 + 50 * w, 5, double(w))
+  number: Walk() :: map.windows.push_back({w, points.size(), window_poses(w, 5)})
+  value: newer_half_as_before() :: const std::vector<Point3Di> newer(all.begin() + all.size() / 2, all.end())
+  number: newer_half_as_before() :: return cell > 0.0 ? decimate(newer, cell, cell, cell) : newer
+
+[case] tests/map_points_test.cpp :: map points: the newer half made again from the point store is the one of the points kept in memory, bit for bit
+  markers: -
+  loop: for (const std::size_t kept : {std::size_t(0), std::size_t(700), std::size_t(9000)})
+  loop: for (const double holdout : {0.0, 0.25})
+  loop: for (const double cell : {0.0, cell_m})
+  assert: REQUIRE(walk.map.size() == walk.all.size())
+  assert: REQUIRE(newer_half_of_map_points(walk.map, walk.store, cell, made, why))
+  assert: CHECK(same(made, walk.newer_half_as_before(cell)))
+  assert: REQUIRE(all_map_points(walk.map, walk.store, made, why))
+  assert: CHECK(same(made, walk.all))
+
+[case] tests/map_points_test.cpp :: map points: a window that cannot be read again, or not as it went into the map, is named
+  markers: -
+  value: Walk missing(0, 0.0)
+  number: missing.map.windows.back().window = 99
+  assert: CHECK_FALSE(newer_half_of_map_points(missing.map, missing.store, cell_m, made, why))
+  assert: CHECK(why.find("window 100") != std::string::npos)
+  value: Walk other(0, 0.0)
+  value: std::mt19937 random(1)
+  number: other.store.save(PointSet::WindowIntermediate, 5, window_points(random, 10, 5, 5.0))
+  assert: CHECK_FALSE(newer_half_of_map_points(other.map, other.store, cell_m, made, why))
+  assert: CHECK(why.find("window 6") != std::string::npos)
+
+[case] tests/map_points_test.cpp :: map points: between two rebuilds no point stays in memory, and a rebuild leaves its thinned half
+  markers: -
+  value: Walk walk(0, 0.0)
+  number: params.sliding_window_trajectory_length_threshold = 200.0
+  loop: for (std::size_t w = 0; w < 5; w++)
+  assert: CHECK_FALSE(add(w).rebuilt)
+  assert: CHECK(carry.map_points.kept.empty())
+  number: carry.acc_distance = 201.0
+  value: const MapUpdate update = add(5)
+  assert: CHECK(update.error.empty())
+  assert: CHECK(update.rebuilt)
+  assert: CHECK(carry.map_rebuilds == 1)
+  assert: CHECK(carry.map_points.windows.empty())
+  assert: CHECK(same(carry.map_points.kept, walk.newer_half_as_before(cell_m)))
+  number: update_rgd(params.in_out_params_indoor, expected, half, walk.map.windows[5].poses[0].translation(), params.use_exact_ndt_bucket_statistics)
+  assert: REQUIRE(state.buckets_indoor.size() == expected.size())
+  assert: REQUIRE(state.buckets_indoor.count(key) == 1)
+  assert: CHECK(state.buckets_indoor.at(key).mean == cell.mean)
+  assert: CHECK(state.buckets_indoor.at(key).cov == cell.cov)
 
 [file] tests/memory_scanner.h
   value: MemoryScanner :: Folder :: std::int64_t modified_s = 0
