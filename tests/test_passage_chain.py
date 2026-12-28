@@ -560,6 +560,9 @@ class Settings(unittest.TestCase):
                 want[(section, key)] = True
             self.assertNotIn(("loop_closure", "loop_closure_height_drift_max_m"), want)
             want[("loop_closure", "loop_closure_height_drift_max_m")] = 3.0
+            # the version stamp is no setting: it says which dMapper the file is of; the user's decision 2026-12-28
+            for settings in (got, want):
+                del settings[("version_info", "software_version")]
             diff = sorted(str(k) for k in set(got) | set(want) if got.get(k, "<missing>") != want.get(k, "<missing>"))
             self.assertEqual(diff, [], f"{role} ({fixture[role]['file']})")
             for k in want:   # the types too (0.0001 a float, true a bool)
