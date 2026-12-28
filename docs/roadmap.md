@@ -14,10 +14,10 @@ stands. The status column is updated when a step starts or finishes; the days ar
 
 ## Where we stand
 
-As of 2026-12-27. Everything planned for the release of 27.1a is built and on master: the result view, the merge of two
+As of 2026-12-28. Everything planned for the release of 27.1a is built and on master: the result view, the merge of two
 scans, the Downloader, the guide as a website and the fixes of the start-up gyro bias.
 
-- Until 5 January: the clean-up and housekeeping ([the calendar](#the-calendar)). Steps 1 to 6 are done and on master (2026-12-27); step 7 (P9 and P17 item 9) is done and on master (2026-12-28).
+- Until 5 January: the clean-up and housekeeping ([the calendar](#the-calendar)). Steps 1 to 6 are done and on master (2026-12-27); step 7 (P9 and P17 item 9) is done and on master (2026-12-28). The review planned for 5 January was done on 28 December; its fixes are on a side branch.
 - All the time: what the user notices while using dMapper is fixed first.
 - 6-7 January: the last check and the version number 27.1a.
 - 8 January: the release. 9 January: the presentation.
@@ -33,11 +33,12 @@ Decisions that still hold:
 
 ## In work now
 
-Updated with every step that starts or ends (the user, 2026-12-19). As of 2026-12-27.
+Updated with every step that starts or ends (the user, 2026-12-19). As of 2026-12-28.
 
 | Work | Branch or place | State | Next |
 |---|---|---|---|
-| Clean-up and housekeeping before the release: steps 1 to 7 of the calendar | master | steps 1 to 6 done 2026-12-27, on master. The report change (the loop closures used are in the results JSON, `--probe report` reads them there, the log only for older results) is merged and pushed 2026-12-27, with new baselines for 44, 44_short and Livox 3. Step 4 (P17 item 2): the step checks passed, results identical. Step 5 (P17 item 4, the rules about the settings): the step checks passed, results identical. Step 6 (P17 item 8, the passage fit's check code): done, no result changed. Step 7 (P9 and P17 item 9, the user 2026-12-28): done 2026-12-28, step checks passed, 44 identical, on master | the review on 5 January |
+| Clean-up and housekeeping before the release: steps 1 to 7 of the calendar | master | steps 1 to 6 done 2026-12-27, on master. The report change (the loop closures used are in the results JSON, `--probe report` reads them there, the log only for older results) is merged and pushed 2026-12-27, with new baselines for 44, 44_short and Livox 3. Step 4 (P17 item 2): the step checks passed, results identical. Step 5 (P17 item 4, the rules about the settings): the step checks passed, results identical. Step 6 (P17 item 8, the passage fit's check code): done, no result changed. Step 7 (P9 and P17 item 9, the user 2026-12-28): done 2026-12-28, step checks passed, 44 identical, on master | all seven steps done |
+| The review of 5 January, pulled forward to 28 December: everything pushed since 27 December | `fix/2026-12-28-master-review` | reviewed in four parts; no fault that changes the map of a normally processed recording. Three faults and three small ones fixed on the branch, three noted as open ([code review tracker](code-review-tracker.md), R105-R113) | the step checks and the full 44 |
 | What the user notices while using dMapper | - | open all the time | fixed first, as it comes up |
 | The version number 27.1a | - | a small code change: the build knows numbers only | 6-7 January; shown to the user first |
 | Recording 9: the run after the fix "gyro bias removed once" | master | done 2026-12-26 (about 40 min); the median velocity chi-square went from 21.8 to 14.9 | the maps are not compared yet: the user's look |
@@ -77,7 +78,7 @@ One PC: one heavy job at a time, long runs into the nights.
 | 1-2 Jan | step 5, P17 item 4: the rules about the settings in one place. **Done** 2026-12-27, on master (`src/domain/setting_rules`; no result changed) | |
 | 3 Jan | step 6, P17 item 8: the passage fit's check code out of the stage. **Done** 2026-12-27, on master (`passage_checks`, `passage_inputs`; no result changed). The guide's pictures (the user) | |
 | 4 Jan | step 7: P9 (the memory of a long slow walk) and P17 item 9 (the user, 2026-12-28). Done 2026-12-28: step checks passed, 44 identical, on master. P17 item 5 and task 1.3 of `merge-two-clouds` are after 9 January | |
-| 5 Jan | the review of everything merged since 27 December and the full runs; after the clean-up, the outdated places in the documents (`CLAUDE.md`, `ARCHITECTURE.md`, the regions' notes) updated once. No code change after 4 January but fixes of what is found | the full runs |
+| 5 Jan | the review of everything merged since 27 December was done on 28 December. Left: after the clean-up, the outdated places in the documents (`CLAUDE.md`, `ARCHITECTURE.md`, the regions' notes) updated once; a short review of only what is pushed after 28 December; the full runs. No code change after 4 January but fixes of what is found | the full runs |
 | 6-7 Jan | the last check of the version released; the version number set to 27.1a (the build knows only numbers today, 0.1.0, so the letter needs a small code change, agreed with the user first). The version is more than a number: `resource.rc` still says 0.9.5 (the program files' properties), and results and settings files of 0.1 will give a version warning | |
 | 8 Jan | the release of dMapper 27.1a (the user, 2026-12-26: 27 from 2027, 1 = the first release, a = alpha) | |
 | 9 Jan | the presentation | |
@@ -92,7 +93,7 @@ step waits for the user's go.
 - A flaw found on the way is shown to the user, who decides whether it is fixed now. One whose fix changes the map waits
   until after 9 January, unless the user says otherwise.
 - A step not finished by 4 January stays on its branch and is not in the release.
-- The review on 5 January covers all pushes since 27 December, in place of one review per push.
+- One review covers all pushes since 27 December, in place of one review per push (done 2026-12-28); a short one on 5 January covers what is pushed after that.
 
 **Decided 2026-12-20 (the user):** first the replay-record branch (after the look at the node's card) and P8 (P8 removed on 2026-12-27, the user), then only I3
 until the 24th. **Decided 2026-12-24 (the user):** no year's freeze (V2) this year; the merge of two scans is the feature
@@ -134,7 +135,7 @@ P17 item 16. I6 to I9, I12 and I13 wait for the user as before.
 | P6a | The probes on chosen odometry windows (tasks 4.2 and 4.3: the snapshot file for a range, the Python probes on it). Moved ahead of P4a (the user, 2026-12-11), to show what P4a and P4b change in a window | `per-term-probes` | U6 | 1 day | **done** 2026-12-11 (merged e7af88f0): `probe_snapshot_*` writes `solve_snapshots.bin`, `term_probes.py run` and the probe `window_pull` read it; on the 44_short replay all 6,552 rows of the C++ table reproduced within its 9 digits; results unchanged, step checks on master hold. 4.3's check changed with the user's approval (`share` is not the table's pull). Left: the full-44 manifest's params hash, at task 8.9's end run |
 | P4a | The start velocity over a gap | `start-velocity-over-gap` | P1, P6a | 1.5-2 days | **not built**, 2026-12-23 (the user): coded and measured on a branch 2026-12-12 (tasks 1.1-2.4), never merged, the branch deleted. The advance is about 2 mm/s in the median, the solve moves the start velocity 17-37 mm/s from its prior anyway; no gain shown (Livox 3 at most 2.7 cm apart; Livox 4 0.44 m, mostly where the scans hold almost nothing). The surface pattern now measures the travel in such sections where the surfaces carry a pattern (the two not measured together). It would need a new measurement and new baselines. On Livox 4 the hand-offs are first 1 cm apart at window 297 and the difference grows from window 455 (task 2.4's dating at 179-183 s was wrong). F2a stays a recorded weakness (marker K3 `should_fail`); measurements in `openspec/changes/archive/2026-12-23-start-velocity-over-gap` |
 | P4b | The tail re-propagation's acceleration | `tail-repropagation-acceleration` | P1, P6a | 1.5-2 days | January, on its own: P4a is not built (the user, 2026-12-20 and 12-23). After P17 (a) and the odometry's clean-up of P17 (b), item 2 (step 4) |
-| P5 | Settings audit: the table against today's settings, the user's decisions, dead settings removed | `settings-audit` | V1 | 1-2 days | January (the user, 2026-12-20) |
+| P5 | Settings audit: the table against today's settings, the user's decisions, dead settings removed; also an "added later" number setting left out of the settings hash at its default ([R113](code-review-tracker.md)) | `settings-audit` | V1 | 1-2 days | January (the user, 2026-12-20) |
 | P6 | The fit's open probe questions that are left (tasks 2.3, 3.1, 3.2 and the stations' probe point, group 6). The odometry's part of the old P6 is track I | `per-term-probes` | I1 | 1-2 days | todo |
 | P7 | The wall pattern as a measure of travel: the along yardstick (which already places 164 of 231 moments of the corridor recording within 4 cm, as a check only) read against earlier returns only, with finer patterns, the reflectivity, and the controls; then the decision on a route into dMapper | `wall-pattern-travel` | | 1-2 days | **rejected** 2026-12-09 (the user): measured on the corridor recording, the bars not met (planted slides right 76-78 % against 95 %; earlier returns only: wrong 14-18 % against 2 %, the last 8 s 26 %; density control 11-14 % against 5 %; reflectivity no agreeing moment). No route into dMapper; the tool options not merged (branch `region/verification/2026-12-09-wall-pattern-yardstick`); result `experiments\passages\wall_pattern\result.md`; change archived |
 | P9 | The map points since the last rebuild grow with time, not distance: a long slow walk can run out of memory and lose the run. The rebuild reads the windows from the point store instead; no number changes | tracker R65 |  | small | done 2026-12-28 (step 7): step checks passed, 44 identical, on master |

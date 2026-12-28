@@ -50,14 +50,18 @@ The system SHALL offer only finished scans, and SHALL wait with copying while dL
 - **THEN** it cannot be ticked and the reason is shown
 
 ### Requirement: A copy is whole or marked as partial
-The system SHALL give a copied scan its final folder name only when all its files are complete, SHALL continue an interrupted copy, and SHALL NOT overwrite a folder that exists. A continued copy SHALL read the last 64 MB again, and each file SHALL be forced to the disk every 32 MB and at its end.
+The system SHALL give a copied scan its final folder name only when all its files are complete, SHALL continue an interrupted copy, and SHALL NOT overwrite a folder that exists. A continued copy SHALL read the last 64 MB again and write over them in place, so that the file never gets shorter; within one running dMapper it SHALL instead go on exactly where the connection was lost. Each file SHALL be forced to the disk every 32 MB and at its end.
 
 #### Scenario: The connection is lost
 - **WHEN** the Wi-Fi drops during a copy and the user starts it again
 - **THEN** the copy goes on where it stopped and the result equals dLidar's files
 
+#### Scenario: The connection keeps dropping
+- **WHEN** a copy is interrupted again and again, each time before 64 MB more have arrived
+- **THEN** the file on the PC never gets shorter and the copy arrives
+
 #### Scenario: A power cut during a copy
-- **WHEN** the power is cut during a copy and the user starts it again
+- **WHEN** the power is cut during a copy, dMapper is started again and the user starts the copy
 - **THEN** the last 64 MB of what was copied are read again and the result equals dLidar's files
 
 #### Scenario: A cut-off point cloud
