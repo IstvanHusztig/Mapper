@@ -162,21 +162,11 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
   in four variants; before a fault in the between-cells rule was repaired, the same weight missed (34.14 m) and x5 did not
   (51.22 m). At full claim the hold has 3-6 % of the stiffness along travel; the carried velocity claims to be more exact
   than it is (its end velocity 6 claimed sigmas off in the failed replay). Design, "Measured in C++".
-- **2026-12-02, two weights of the revisit fit set from measured noise (`tools/revisit_fit.py`, now passage-fit's; design
-  D36 of `revisit-joint-fit`; change `passage-bridge-placed-first` D2, D3).**
-  - The accelerometer windows every T/2 are whitened with the kernels' covariance plus an independent part per window,
-    `force_independent_mps2` = 0.004 m/s2 of the stated 0.02: twice the window-to-window part of the residuals on the
-    axes the pairs hold in recording 9's accepted fits (at most 0.002;
-    `experiments/passages/chain/bench/accel_correlation.py`, `.out`). Without it the covariance's condition is 2.65e8
-    over 232 s and up to 46 % of a knot's position information sits in near-null directions; with it 73. A setting
-    with a measured origin, read on one recording.
-  - The start's prior along takes the stations' stated sigma (`stay_from_stations`, set by the chain; on recording 9
-    the median per 10 s is 0.30-1.36 m from 110 s on, 1.4-1.6 m in the bridge), never below `stay_sigma_m` 0.3 m.
-    Recording 9 from both starts: the recess within 4 cm, the stretch without relief at 50-76 s up to 0.9-1.0 m behind
-    `fit_d29` (accepted by the user's look). Runs `experiments/passages/chain/full_rec9`,
-    `experiments/passages/rec9/bias/accel_stay_full`.
-  - Open: the whitened rows' `drop` 1e-9 -> 1e-6 (normal matrix 3.9e-8 relative, about 30 % fewer entries), a speed
-    question.
+- **2026-12-02, two weights of the revisit fit from measured noise** (design D36): independent accelerometer part 0.004
+  m/s2 and the start's prior along from the stations' sigma (never below 0.3 m); recording 9 recess within 4 cm, 50-76 s
+  up to 1.0 m behind `fit_d29` (accepted by the user's look); read on one recording. Open: the whitened rows' `drop`
+  1e-9 -> 1e-6 (a speed question). `experiments/passages/chain/full_rec9`,
+  `experiments/passages/rec9/bias/accel_stay_full`.
 - **2026-12-01, a per-term table in the revisit fit prototype (`tools/revisit_fit.py`, now passage-fit's, `term_table`,
   design D35).** The Python twin of this region's table: the update is N^-1 (the sum of the terms' gradients), so each
   term's share is N^-1 (its gradient); `revisit_terms.csv` per update, 2 s stretch and term (pairs in five classes,
@@ -193,34 +183,15 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
     sources are the solve's) gave all 6,552 weight and pull rows of the C++ table within its 9
     digits, the sources' shares add up to the solved step within 2e-11; results and tables unchanged, replay
     27.9 -> 31.9 s with the snapshots on.
-- **2026-11-21, consistency harness: the claims against the scatter in the loop** (`consistency-harness` 6.1-6.3;
-  `experiments/consistency/loop.md`; candidate settings, `ahrs_gain` 0.05, the world drawn from the settings' own noise
-  claims, 20 seeds). With both `honest-inertial-carry` switches on, where the body moves the end velocity's claim is still
-  smaller than its error: NEES per dof median 4.1 in seen windows and 6.6 in turns on R1 (means 11.7 and 32.7); on R2
-  1.4-2.8; R3 mean 1.20 (off 1.51). Under the shipped Livox file (its own world, four values different, never paired) R1
-  NEES median 3,844. The first loop runs had a world whose IMU errors were not the settings' (offset walk 5×, gyro bias
-  walk 10× the claim): the world is built from the run's own `OdometryConfig` now (verification). Not concluded: a
-  universal inflation factor (K8 depends on the geometry), or anything on a recording.
-- **2026-11-20, consistency harness: the model world's claims** (`consistency-harness` 5.1-5.3, 5.6; tests
-  `tests/terms_at_truth_test.cpp`, `tests/accelerometer_noise_test.cpp`, `tests/window_covariance_test.cpp`,
-  `tests/unit_cases_ndt_test.cpp`, `tests/lidar_claim_test.cpp`; `experiments/consistency/fixtures.md` section 2, design
-  D4; synthetic data, stage 8 candidate settings). *Accelerometer noise (F-b):* in the sample-aligned fixture the
-  whitened terms have variance 0.997 and no correlation between terms with disjoint supports; with the Livox timing the
-  triples sit about 5 % under 1 and the start term about 1.9, both equal to the analytic value for the actual sample
-  supports (the model world's white noise at D = 0.01057 m/s²/√Hz matches the shipped weight at one span length, 11 ms,
-  only). **F11** (new observation): the anchor rule (`window_equations.cpp:27`, solver's `layout_window_unknowns`,
-  `>= span_s` on rounded timestamps) puts the anchors 12 ms apart in 89 % of steps for a 10 ms span at 500 Hz; the
-  weights follow the actual span. *Rotation edges:* variance 1.009 / 1.021 / 1.009 of the assumed max(k ARW √dt, floor)
-  (k 1, floor 0, gain 0, behind the filter's ramp). **F13** (new observation): the edges' float floor in motion is
-  4.6e-7 rad, 1.6-1.9× the float32 storage bound (probably Fusion's float arithmetic), below 0.1 of the edge sigma.
-  *Priors over the gap:* F P F^T + Q exact to 1e-16 and the gap noise 0.998 of D² gap (the mean is F2a, inertial).
-  *A window's covariance (F-c):* 0.88-1.06 per dof in four sets of 277 runs, inside the 1 % intervals, in the fixture's
-  own world (accelerometer floor 0 with a matched density, a = 0.8 m/s², F2a left out; 26 and 23 corridor runs excluded
-  as not blind; the corridor sets at the iteration cap); in the corridor the sideways and vertical velocity reads
-  0.64-0.85, below its interval (the claim larger than the scatter), cause not isolated. C34's set and C37 (K10): Known
-  flaws. *NDT information scale:* for a pure NDT solve the shipped 0.1 divides K8's scatter ratio by 3.162 (room
-  0.32-0.90); in a real window the other terms share the solve, so not exact (lidar-matching). Not concluded: that the
-  candidate settings as they are hold these claims; anything on a recording.
+- **2026-11-21, claims against scatter in the loop** (`consistency-harness` 6.1-6.3): with both switches on the end
+  velocity's claim is still below its error (NEES per dof median 4.1 seen, 6.6 turns on R1); shipped Livox file 3,844.
+  Not concluded: a universal inflation factor, or anything on a recording. `experiments/consistency/loop.md`.
+- **2026-11-20, the model world's claims** (`consistency-harness` 5.1-5.3, 5.6; synthetic): a window's covariance
+  0.88-1.06 per dof (the fixture's own world, F2a left out), F P F^T + Q exact; F11: anchors 12 ms apart in 89 % of
+  steps for a 10 ms span (the weights follow the actual span); the model world's white noise matches the shipped
+  accelerometer weight at one span length (11 ms) only; F13: a float floor of 4.6e-7 rad on the rotation edges. In the
+  corridor the off-axis velocity reads 0.64-0.85, cause not isolated. Not concluded: that the candidate settings hold
+  these claims; anything on a recording. `experiments/consistency/fixtures.md` section 2.
 - 2026-11-20 consistency-harness 3.1 (9a7d414, merged 527f18d): `WindowPreparedState` / `WindowHandedOnState` /
   `WindowHandOff` in the per-window record; `mean_rotation_rate` (from the prepared poses' attitude increments) and
   `start_world_acceleration` (first 30 ms) in `window_term_table`; 71 columns appended to `window_features.csv` (164 in
@@ -233,17 +204,11 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
   (sigma x N x gap); off: step checks identical. Open: should the offset's random walk during the gap feed the velocity
   block too (today it grows over the next window's duration only)? Removed 2026-11-25 (the user), with layer 2: the fields
   and both helpers are gone.
-- **2026-11-18** Livox gyro weight (stage 8, change `livox-measured-gyro-noise`): the gyro's measured noise (ARW 0.0094 /
-  0.0224 / 0.0144 °/√s, k 1, floor 0.0002°) in place of the L2's values with k 7.09. Full Livox 4: windows bent > 3°
-  96 → 0, largest speed 8.5 → 1.62 m/s, end height −78 → −0.7 m, largest bias estimate 5.1 → 0.58 °/s; Livox 3:
-  largest bend 1.98 → 0.30°, start-to-end 0.08 → 0.07 m. k 1 alone (L2's ARW) still gives speed bursts to 5.5 m/s on
-  the flyaway capture. The user's look: Livox 4 "a huge win" with "rotation drifts generally", Livox 3 "crisp as
-  expected". Shipped in `livox-vertical.toml`. `experiments/stage8/`
-- **2026-11-18** Gyro scale: with the measured gyro noise the yaw bias estimate follows the yaw rate (slope −0.0022 …
-  −0.0032 °/s per °/s, R² 0.20–0.25 on Livox 4, 0.46–0.58 on Livox 3) and not the yaw acceleration (R² 0–0.02). A
-  full Livox 4 run with the yaw rate × 1.004 brings the slope to about 0 (R² 0.00–0.10) and the run closes:
-  start-to-end 3.73 → 0.77 m, loop corrections' rotation median 2.1 → 1.2°. The user's look: "even better". Not
-  shipped (a scaled copy of the recording; needs a setting or an estimated scale). `experiments/stage8/`
+- **2026-11-18** Livox gyro weight (`livox-measured-gyro-noise`, shipped): the measured noise with k 1 in place of the
+  L2's with k 7.09; Livox 4 windows bent > 3 deg 96 -> 0, end height -78 -> -0.7 m; k 1 alone (L2's ARW) still gives
+  speed bursts to 5.5 m/s. `experiments/stage8/`
+- **2026-11-18** Gyro scale: the yaw bias estimate follows the yaw rate; the yaw rate x 1.004 closes Livox 4
+  (start-to-end 3.73 -> 0.77 m). Not shipped (needs a setting or an estimated scale). `experiments/stage8/`
 - **2026-11-18** A prior with a sigma on node 0's rotation in place of the hard fix (experiment branch
   `region/lidar-matching/2026-11-18-rotation-prior-experiment`, 5869043, replays): σ 0.02° with the scale correction
   narrows the yaw bias estimate's range (passage −0.23..+0.37 → −0.10..+0.22 °/s) and, with the in-plane part removed,

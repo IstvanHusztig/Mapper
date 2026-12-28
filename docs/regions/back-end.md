@@ -11,7 +11,8 @@ run. The passage fit, the stage after the loop closure, is a region of its own s
 
 ## Contract
 
-The corrections after the odometry: loop closure and the consistency pass, and the odometry snapshot they can run from.
+The corrections after the odometry: loop closure and the consistency pass, the odometry snapshot they can run from, and
+the fit of two results' clouds onto each other.
 
 **Takes** (from the orchestrator's `OdometryPipeline::post_process`, `src/application/odometry_pipeline.cpp`, which runs
 loop closure only with `use_loop_closure` and consistency only with `use_consistency`; that gating is the orchestrator's):
@@ -222,23 +223,13 @@ From `python tools/function_sizes.py src --min 80` (2026-12-27, after the loop c
 - **2026-12-20, height-drift edges** (`loop-height-drift`, archived 2026-12-21): refused cross-floor registrations that at
   least five later segments agree on become edges holding the height (`loop_closure_height_drift_max_m`, 0 = off, 3.0 in the
   Livox settings). Set on one recording (the forest).
-- **2026-12-10, time-support limit of a loop edge** (`loop_closure_time_support_limit`, off by default, on in
-  `livox-vertical.toml`, needs the readings rule; `loop-edge-time-support-limit`, merged 80f011b1; prototype
-  `tools/loop_time_support.py`). Kept edges with a source window in a weak run are read along the run's axis at the times of
-  their information; the one furthest beyond `sigma_a * loop_closure_max_residual_m / loop_closure_edge_sigma_m` is taken
-  out and the graph solved again. Seven noise-floor members of Livox 3 (`experiments\passages\p2c\confirm`, fine-time on):
-  edge 91 => 100 out in three (-0.495 / -0.502 / -0.625 m against 0.368 / 0.351 / 0.361 m), the other four byte-identical;
-  largest difference from base off -> on: thinning -1 mm 0.689 -> 0.083 m, +1 mm 0.745 -> 0.101 m, span +5 % 0.324 ->
-  0.310 m (limit 0.50); stairs' wall 0.44-0.48 -> 0.08-0.11 m, 0.48-0.51 -> 0.09-0.12 m, 0.14-0.24 -> 0.00-0.04 m (base
-  0.01-0.04); pairs at or above 0.30 m 4 -> 0, 4 -> 0, 0 -> 0; at or above 0.08 m (of 1947) 111 -> 104, 113 -> 105, 122 ->
-  105, base 101. C++ equals the prototype (0.000 m on the four compared); base equals the manifest, no new end run (the
-  user). Counter-readings, prototype only: Livox 4 17 readings none out (largest |rho| / limit 0.27), recording 9 passage
-  settings none. **Limits:** one recording, one edge; passage settings keep it off; loop-chain sets not run again. **Left:**
-  the thinning members keep 0.08-0.12 m at the stairs' wall; span +5 % keeps 0.310 m at 194.4 s (cross-floor 54 => 90
-  accepted at overlap 0.30, the minimum, only there; without it within 0.039 m of base, `p2c\wi_sp_no5490`): a registration
-  at the threshold decides 0.3 m. The fine-time step on the stairs' run wants 2.5-2.7 m and moved no node in any of the
-  seven (in six edge 55 -> 98 stops it, in thinning +1 mm with the rule on the held-out check by 4 mm, 0.2405 -> 0.2445 m):
-  recorded, not investigated.
+- **2026-12-10, time-support limit of a loop edge** (`loop_closure_time_support_limit`, needs the readings rule; merged
+  80f011b1): seven noise-floor members of Livox 3, edge 91 => 100 out in three, the other four byte-identical; largest
+  difference from base 0.745 -> 0.101 m (limit 0.50). **Limits:** one recording, one edge; passage settings keep it off;
+  loop-chain sets not run again; prototype counter-readings Livox 4 and recording 9 (passage settings): none out.
+  **Left:** 0.08-0.12 m at the stairs' wall in the thinning members; span +5 % keeps 0.310 m, where a registration at
+  the overlap threshold (0.30) decides 0.3 m. The fine-time step moved no node on the stairs' run: recorded, not
+  investigated. `experiments\passages\p2c\confirm`, `openspec/changes/archive/2026-12-10-loop-edge-time-support-limit/`.
 - **2026-12-08, loop edges in a blind stretch not used** (`loop-edges-blind-stretch`; `loop_closure_skip_blind_edges`, off by
   default, on in the passage settings; narrowed the same day to portions to be fitted, `blind-edges-in-fitted-portions`):
   recording 9 by replay 13 of 89 accepted edges kept, largest segment correction 1.445 m, off bit for bit; one edge (6 -> 79,
@@ -251,24 +242,18 @@ From `python tools/function_sizes.py src --min 80` (2026-12-27, after the loop c
   change that explains it; a new off-by-default setting is marked added later in its row, a removed one that was always
   hashed goes into the `removed` list of `setting_rules.cpp`
   (`turn_rate_threshold_deg_s` retired, accepts only 30).
-- **2026-11-25, fine-time placement** (`loop_closure_fine_time_placement`, off by default; rule
-  `experiments/consistency/livox4_lever/fine_time/RULE.md`, prototype `tools/loop_fine_time.py`). Synthetic corridor: equal
-  to the Python bit for bit, error 1.2 -> 0.1 m. Livox 4 stall case: one run (windows 482-506, sigma 5.04 m) applied,
-  supported 11 of 25 windows, largest offset 1.8 m, 14 unsupported windows 1.0-1.7 m, held-out 0.386 -> 0.275 m, equal to the
-  prototype within 1e-9 m; ghost line bands 2,437 / 7,644 / 7,251 / 2,149 returns to below 50 each; edges 71/74 -> 84 0.13 m
-  (limits 0.22 / 0.21), 75 -> 82 +1.31 -> -0.34 m, 71 -> 81 -0.90 -> -1.99 m (unconfirmed). Switch off: identical. One stall,
-  one recording, rule designed knowing it. `experiments/consistency/livox4_lever/fine_time/`,
+- **2026-11-25, fine-time placement** (`loop_closure_fine_time_placement`, off): equals the Python prototype within 1e-9
+  m; Livox 4 stall held-out 0.386 -> 0.275 m, edge 71 -> 81 -0.90 -> -1.99 m (unconfirmed). One stall, one recording,
+  rule designed knowing it. `experiments/consistency/livox4_lever/fine_time/`,
   `experiments/regions/back-end/2026-11-25-fine-time-step/`.
-- **2026-11-25, registrations keep the time of their information** (`LoopClosureTry::window_information`, capture format 3;
-  `loop_edge_time_support`): stall case blocks sum within 1.6e-14; 75 -> 82 met within 0.03 m at the first pose, missed by
-  1.31 m where its information is; 71 -> 81 0.03 against 0.90 m; 14 edges in smaller runs within 0.05 m. Livox 4: 74 -> 83
-  0.18 m at first pose, 0.36 m at its time support (limit 0.25). `.../2026-11-25-edge-time-support/`.
+- **2026-11-25, registrations keep the time of their information** (capture format 3): the edge 75 -> 82 is met within
+  0.03 m at the first pose and missed by 1.31 m where its information is.
+  `experiments/regions/back-end/2026-11-25-edge-time-support/`.
 - **2026-11-24, stop-window and partial readings** (reviewer findings): windows with non-finite or missing readings are
   unreadable for the rule (never weak, bridged or a pace reference), counted in a warning and the JSON, refused only with
   none; full readings unchanged (Livox 4 replay byte-identical, 24 → 63 at T 35.99, 81 kept).
-- **2026-11-24, match check** (`loop_closure_match_check`, off by default): Livox 4 the same 10 edges pruned as the
-  prototype, then 24 → 63 (T 35.99, limit 22.46, innovation 2.08 m), 81 kept, largest T left 13.71, trajectory within 1 µm,
-  step 1.12 -> 6.71 s; on uniform steps it rejects 12 edges the rule graph accepts.
+- **2026-11-24, match check** (off): the prototype's 10 edges pruned, then 24 -> 63 (T 35.99, limit 22.46), trajectory
+  within 1 um; on uniform steps it rejects 12 edges the rule graph accepts.
   `experiments/consistency/livox4_lever/match_check/RULE.md`.
 - **2026-11-24, odometry steps from the windows' readings** (`loop_closure_odometry_from_readings`, off by default): 25 runs
   as the prototype (stall windows 482-506: T 8.95 s, S1 2.00, S2 4.63, sigma 5.04 m), pruning keeps 82, solve equals

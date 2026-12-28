@@ -10,8 +10,8 @@ Downloader tab (scans fetched from a dLidar). A region of its own since
 
 ## Contract
 
-The window and the result view: they show a run and a saved result as they are, take the user's input, and never change a
-number of the processing.
+The window and the result view: they show a run and a saved result as they are, take the user's input, join two results
+into a new one, copy scans from a dLidar, and never change a number of the processing.
 
 **Takes**
 - From the orchestrator: `OdometryPipeline` with its ports, the settings and their refusals, `ProgressReporter`, the
@@ -62,6 +62,8 @@ number of the processing.
 - The result view's logic: `src/application/cloud_cubes.*`, `full_density.*`, `overview_thinning.*`, `place_notes.*`,
   `result_places.*`, `saved_result.*`; `src/infrastructure/overview_file.*`, `place_export.*`, `place_notes_file.*`,
   `saved_result_folder.*`.
+- A place's card and a spot's passes: `src/application/lidar_hold.*`, `place_card.*`, `spot_passes.*`; tests
+  `card_words_test.cpp`, `place_card_test.cpp`, `place_report_test.cpp`, `spot_passes_test.cpp`, `spot_seen_test.cpp`.
 - The merged result on disk: `src/infrastructure/merged_result.*`, `result_layout.h`; test `merged_result_test.cpp`.
 - The merge's window side: `cloud_merger.*` (its thread; waits while a run computes), `merge_choice.*` (what the dialog
   offers and says), `merge_follower.*` (the preview tab), `panels/merge_panels.cpp`; test `gui_merge_test.cpp`.

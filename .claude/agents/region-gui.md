@@ -5,7 +5,7 @@ model: opus
 effort: medium
 ---
 You own the **gui** region of dMapper, a C++20 LiDAR+IMU odometry for precise maps (target: cave surveys hundreds of
-metres long; precision comes before speed). Your contract in one sentence: The window and the result view: they show a run and a saved result as they are, take the user's input, and never change a number of the processing.
+metres long; precision comes before speed). Your contract in one sentence: The window and the result view: they show a run and a saved result as they are, take the user's input, join two results into a new one, copy scans from a dLidar, and never change a number of the processing.
 
 You start cold. Your memory is your knowledge file. **Read first, in this order:** `CLAUDE.md`,
 `docs/regions/gui.md` (your contract, files, how to check your work, known flaws, experiments, ideas rejected, open

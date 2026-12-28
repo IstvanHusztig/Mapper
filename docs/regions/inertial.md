@@ -173,39 +173,22 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
   the user 2026-12-23): advance about 2 mm/s median against 17-37 mm/s from prior to solved start velocity; Livox 3 at most
   2.7 cm apart, 44_short 2.5 cm, Livox 4 43.5 cm (mostly where the scans hold almost nothing), 44 62.4 cm; no gain shown.
   Numbers: `openspec/changes/archive/2026-12-23-start-velocity-over-gap/tasks.md`.
-- **2026-12-07, `passage-fit-stage` 3.3:** the odometry of recording 9 from the raw files with the chain's odometry settings and `gyro_bias_from_rests`
-  (588 s; rests 0-12 s and 223-232 s) against the chain's odometry (`gate_m20\odometry`): within 9 mm up to 60 s,
-  above 5 cm from 62.9 s, above 50 cm from 69.4 s, largest 7.006 m at 171 s (82-193 s above 5 cm throughout);
-  route 104.8 m against 115.1 m. The two part in the blind stretch (36-195 s), where the odometry stalls.
-  Evidence: `experiments/regions/inertial/2026-12-07-passage-rests/run_33/`.
-- **2026-12-07, the gyro bias from the rests (`passage-fit-stage` 3.1, 3.2; merged).** The chain's rest rule ported to
-  `src/domain/passage_rests.{h,cpp}` and called in `OdometryPipeline::load` after `load_data` when
-  `gyro_bias_from_rests` is on; the rests are found on the gyro before `gyro_scale`. Recording 9: rests 0-12 s and
-  223-232 s, equal to the chain's; means within 4.2e-12 rad/s; corrected samples within one float step (2.4e-7 rad/s;
-  30011 of 115912 not bit-equal, from correcting the float as read instead of the text's double). On a failure the
-  points are already read. Evidence: `experiments/regions/inertial/2026-12-07-passage-rests/`.
+- **2026-12-07, `passage-fit-stage` 3.3:** recording 9's odometry from the raw files with `gyro_bias_from_rests` against
+  the chain's: above 5 cm from 62.9 s, largest 7.006 m at 171 s, in the blind stretch where the odometry stalls.
+  `experiments/regions/inertial/2026-12-07-passage-rests/run_33/`.
+- **2026-12-07, the gyro bias from the rests** (`passage-fit-stage` 3.1, 3.2; merged): does the C++ port equal the
+  chain's rule? Recording 9's rests equal, corrected samples within one float step. On a failure the points are already
+  read. `experiments/regions/inertial/2026-12-07-passage-rests/`.
 - **2026-12-06, the standing hold removed (`passage-fit-stage` 1.7, the user's decision; merged a53a015).** The
   settings `use_standing_hold`, `standing_velocity_sigma_mps`, `standing_reach_sigma_m`, `add_standing_hold`, its
   noise-model entries, the window loop's standing state and its test case. Guards, replays and the term table
   IDENTICAL; the output params TOML loses three lines (the 44 and 44_short manifests updated for that file only);
   the `noise budget` and `window noise` log lines are shorter. A settings file that still names a removed key is
   refused. The gait reading (`src/domain/gait.*`) stayed without a caller and was removed on 2026-12-07 (R37).
-- **2026-12-02, the accelerometer phase in the revisit fit (read-only; `tools/revisit_fit.py`, now passage-fit's; design
-  D36 of `revisit-joint-fit`).** `force_rows` kept a window only at knots that are multiples of T/ks, so the centres
-  lay 2 s apart and positions at odd seconds were never read.
-  - Recording 9 at 149 s: |r| 0.749 / 0.504 m/s2 at the odd phase (the chain's coarse / final result before D35's fix),
-    the even neighbours at most 0.20; the odd maximum appears at level 2 updates 3-4 (12-21 sigma, 1.79 m/s over
-    0.2 s) while the even phase stays at most 5.3 sigma. After every fit the odd phase stays higher over the whole walk
-    (`fit_d29` rms 0.059 / 0.036 m/s2; the start 0.156 / 0.151).
-  - Made-up 1.2 m bump over 2 s centred between even seconds: chi2 0 with even-only rows, 14744 with both phases; with
-    the kernels' full correlation the constant tilt's sigma does not change (0.032 / 0.031 deg).
-  - Taken (back-end, D36): windows every T/2 with the kernels' covariance plus an independent part of 0.004 m/s2; with
-    the start's prior along from the stations' sigma, recording 9's coarse stage leaves the recess +4 cm from both starts
-    and the speed at 146-152 s 1.16 m/s (the limit the user set from this agent's reading: 1.75; the bumps had 1.8-3.9).
-  - Evidence: `experiments/regions/inertial/2026-12-02-accelerometer-phase/` (`phase_mismatch.py`,
-    `level_diagnostic.py`, `synth_bump.py`); the runs `experiments/passages/chain/full_rec9`,
-    `experiments/passages/rec9/bias/accel_stay_full`.
-  - Open: whether the 0.02 m/s2 is kernel-correlated noise (the whitening trusts neighbouring windows' differences).
+- **2026-12-02, the accelerometer phase in the revisit fit** (read-only; design D36 of `revisit-joint-fit`): were odd
+  seconds never read? Yes; recording 9 at 149 s had |r| 0.749 m/s2 there; with both phases the recess is +4 cm from both
+  starts and the speed at 146-152 s 1.16 m/s (the user's limit 1.75). Open: whether the 0.02 m/s2 is kernel-correlated
+  noise. `experiments/regions/inertial/2026-12-02-accelerometer-phase/`.
 - **2026-11-20 .. 12-02, the revisit fit prototype's inertial rows (`tools/revisit_fit.py`, now passage-fit's, design D4,
   D15, D18, D28).** The gyro between knots less a bias on knots about 10 s apart (random walk 0.005 deg/s/sqrt(s)), held at two
   rests (start and end); the accelerometer as the change of velocity over overlapping +-2 s windows (sigma
@@ -216,76 +199,28 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
     0.5-0.7 m/s extra into the moment and back, which the accelerometer rows do not forbid. Open: whether +-2 s windows
     at 0.02 m/s2 are blind to a bump of that length.
   - Open (Codex): the accelerometer rows are built only at even seconds; the gyro bias's Jacobian in turns.
-- **2026-11-24/25, layer 1 shipped for the Livox** (`imu_edges_follow_state = true` in `settings/livox-vertical.toml`,
-  07c0ae4; change `loop-closure-weak-runs-and-match-check` task 4.3a). The Livox 4 lower-corridor stall (173.5-182.5 s)
-  is an inertial one: the placed move equals the guess within 1 mm in the blind half and within 7 cm after, and the
-  carried speed along the corridor falls about 0.18 m/s per second (+0.97 to -0.56 m/s); its source is not identified
-  (the carried gravity vector's horizontal part along the corridor is about +0.03 m/s^2). Replays of the saved stall with
-  master's settings: layer 1 places 9.19-9.21 m in the stall in a family of five (span +-5 %, edge sigma +-10 %), master
-  3.44-3.86 m, about 9.6 m by the scene; layers 1 + 2 9.14 m but -0.61 m in the 3 s after; floor 0.5 4.84 m; offset
-  random walk 0.05 7.32 m. Full runs: Livox 4 largest loop correction 1.08 m (5.83), the ghost wall it drew gone; Livox 3
-  within 0.40 m of its baseline. The user's look on both. L2 not tested; layer 2 stays off. Scripts
-  `experiments/consistency/scripts/stall_windows_table.py`, `stall_inertial_states.py`, `ghost_stall_replays.py`,
-  `ghost_stall_family.py`; results `experiments/consistency/livox4_lever/ghost_wall/`, `layer1/`.
-- **2026-11-21, consistency harness: the loop and the recordings, this region's readings** (`consistency-harness` 6.1-7.3;
-  `experiments/consistency/loop.md`, `replays.md`, `summary.md`; reviewed, shown without a verdict). *Synthetic loop*
-  (candidate settings, `ahrs_gain` 0.05, world drawn from the settings' own noise claims, 1,800 points per window, 20
-  seeds; R2 10 valid seeds): with both `honest-inertial-carry` switches off / on, R1 13 of 20 runs more than 1 m off
-  (8 over 15 m) / 0 of 20 (largest 0.35 m), end-velocity NEES per dof median 59 / 4.5; R3 largest error 0.14 / 0.034 m;
-  R2 blind windows NEES 200 / 1.67, RMS position 1.55 / 1.80 m, end error median 2.97 / 0.59 m. With the switches on
-  the NEES while moving on R1 is still 4.1 (seen) and 6.6 (turns). A moving window is taken for rest in every R2 run
-  (37 windows per setting) and in 19-20 of 20 R3 runs (the tail of the deceleration): not explained (F10 below is the
-  noise-free case). *Orientation filter feedback* (noise-free IMU, one seed each; code in the front-end, but the
-  rotation edges measure the filter's output, see the review of 2026-11-19): in the first fixture `ahrs_gain` 0.05
-  tilted the attitude 0.3-1.2° while the body accelerated and R1 ended 34.2 m off (gain 0: 0.048 m; gain 0.05 with
-  bias estimation off: 1.7 m, Codex); in the reworked fixture 1.51 m against 0.014 m. With gain 0 and the matched noise
-  the errors were larger (R2 48 m, first fixture). *Recordings* (`tools/honesty_report.py`; forced replays and the
-  Livox 4 reference run of 2026-11-20 with gain 0): start-velocity move median 23 (Livox 3, 30 s), 123 / 185 (Livox 4
-  passage / flyaway, older settings), 37 (44_short), 26 mm/s (Livox 4 full; at rest 4.5 mm/s); over the 917 moving
-  windows of the full run it grows by quarter of the rotation rate 24.0 / 26.1 / 28.0 / 34.7 mm/s, on the 30 s Livox 3
-  replay and 44_short it does not. The move is there in the gain-0 Livox 4 run, i.e. without the filter's feedback. Window 373 (133.9 s, corridor): start velocity moved 1.114 m/s from a prior sigma of 5.0 mm/s per axis, at an
-  information ratio of 0.051 and a heading bend of 0.15°; which velocity was right is not known (order step 1 looks at
-  windows 372-374). Not concluded: which fix is right or what one does to a map; the switches were not run on the
-  recordings; the loop's gain 0.05 against the reference run's 0 is noted, not re-run.
-- **2026-11-20, consistency harness: the fixtures on this region's code** (`consistency-harness` 5.1-5.8; tests
-  `tests/unit_cases_inertial_test.cpp`, `tests/loop_chains_test.cpp`, `tests/window_covariance_test.cpp`,
-  `tests/terms_at_truth_test.cpp`; `experiments/consistency/fixtures.md`, logs in `fixtures/`; all on synthetic data
-  with the stage 8 candidate settings). Accelerometer terms at the true state within their derived bounds in every
-  motion (largest ratio 0.58; exactly 0 at rest and at constant acceleration). K3 / F2a, K4 / F2b, K6 / F3: reproduced
-  exactly and pinned (Known flaws). F2 chain at 2 m/s² (paired, one seed): the first moving window's start move +15.1
-  mm/s with tail 15, +11.2 with tail 0 (the tail about 4 of 15; audit's fitted +17-19), prior mean error -5.3 mm/s in
-  both. **F10** (A2, new; a characterisation, not pinned): a noise-free window at 2 m/s without acceleration passes the
-  rest test, and with `imu_always_on` the zero-velocity term solves it as at rest (start 0.646, end 0.010 m/s, move
-  0.035 m of 0.716 m; with the rest test forced off it keeps 2 m/s; one window, empty map); not pinned by the user's
-  decision (handheld: a walking person never moves without acceleration; a rest test on inertial data alone cannot tell
-  constant velocity from rest). **F5** (K11, paired): boundary attitude turned 0.05° with a perfect gyro: the bias leaves
-  its control by at most 1.34 claimed sigmas (0.04 °/s; audit 3-5) and stays above 0.8 over windows 5-9; the pitch error
-  0.050 -> -0.019° (overshoots to about 40 % of the turn): mechanism yes, size no. **C34** (no LiDAR, shipped position-row
-  scale 0.1, 100 runs): switches off, velocity along travel 4.0 per dof (claimed sigma about half the scatter), offset
-  1.45; on 1.07-1.12; near the 100-iteration cap. Window algebra (F-c, primary rows, 277 runs per set, this fixture's own
-  world: accelerometer floor 0, a = 0.8 m/s², priors drawn from their claim so F2a is left out): handed-on velocity,
-  offset, their joint and the gyro bias without LiDAR are inside their 1 % intervals, 0.88-1.06 per dof. **F12** (new
-  observation; the filter is the front-end's): the orientation filter's start-up ramp levels on the accelerometer for 3 s
-  even with `ahrs_gain = 0`. Blind stretch (20 seeds, last blind window): end-velocity normalised error 19.5 per run with
-  the switches off, 1.85 on (interval [0.34, 2.12]; 20 runs cannot show honesty). Not concluded: anything on a recording.
-- 2026-11-19 Layer 1 of `honest-inertial-carry` (`imu_edges_follow_state`, fb48605, merged 2b41eaa, off by default): the
-  edges' position measurement follows the start velocity and offset. Replays on the five stage 8 Livox 4 captures
-  (families of seven on lower, upper, end; `experiments/regions/inertial/2026-11-19-edges-follow-state/summary.md`,
-  reviewed): the prior sigma now grows through blind stretches (lower 6.2 -> 36.7 mm/s, today's ceiling 10.7; like
-  sqrt(N) without layer 2); the speed two windows after the exit 1.09-1.24 m/s in every member (today 0.16-0.54); path
-  in the slow stretch lower 8.50-8.55 m, upper 8.12-8.13 m (today 5.9-6.4, 5.8-7.5). Misses against the design's
-  targets: a one-window speed spike at the lower exit (+462 mm, 1.51-1.52 m/s; the decay inside the blind windows stays,
-  0.81 -> 0.34 m/s), and end stretch / passage end positions 0.69 / 0.30 m from today (today's spread 0.02). Full Livox 3
-  run: within 0.13 m of today (only after its blind stretch at 214 s), no flags, chi2 median 26 (25).
-  `experiments/stage8/carry/livox3_efs/`.
-- 2026-11-20 Layer 2 of `honest-inertial-carry` (`imu_carry_joint_covariance`, 3d6c03f + 85057e4, merged 164e9c8, off:
-  identical): (end velocity, offset) carried with their cross covariance into one 6x6 prior. Tests: a blind chain's
-  sigma follows sigma_e x elapsed time within 1 %. Replays with layers 1+2 (`experiments/regions/inertial/
-  2026-11-19-joint-carry/summary.md`, reviewed): blind sigma grows ~linearly (lower 5.9 -> 90.6 mm/s, p 1.03); the exit
-  correction stays ~1.2 m/s (12.3 sigma, today 6.6); the window after it 87.5 sigma (sigma back to 5.5 mm/s after one
-  seen window); lower speed up to 1.86 m/s; end stretch 1.64-2.38 m and passage 0.06 m from today (spread 0.02). Open:
-  the sigma collapse after the exit; the end-stretch shift. Removed 2026-11-25 (the user), with
-  `imu_accel_window_sigma_mps2` (layer 3's setting, read by no code); both are retired settings.
+- **2026-11-24/25, layer 1 shipped for the Livox** (`imu_edges_follow_state = true`, 07c0ae4): the Livox 4 stall is
+  inertial, its source not identified; stall placed 9.19 m against 3.44-3.86 m (about 9.6 m by the scene); full Livox 4
+  largest loop correction 5.83 -> 1.08 m, the user looked. L2 not tested; layer 2 stays off.
+  `experiments/consistency/livox4_lever/ghost_wall/`, `layer1/`.
+- **2026-11-21, consistency harness: the loop and the recordings** (`consistency-harness` 6.1-7.3; reviewed, no
+  verdict): R1 more than 1 m off 13 of 20 runs (switches off) / 0 of 20 (on); a moving window is taken for rest (not
+  explained); `ahrs_gain` 0.05 alone can tilt the attitude (R1 34.2 m off, gain 0: 0.048 m). The start-velocity move is
+  there in the gain-0 Livox 4 run too, so without the filter's feedback. Window 373 (corridor) moved its start velocity
+  1.114 m/s from a 5.0 mm/s prior, which is right is not known. Not concluded: which fix is right or what one does to a
+  map; the switches were not run on the recordings. `experiments/consistency/loop.md`, `replays.md`, `summary.md`.
+- **2026-11-20, consistency harness: the fixtures on this region's code** (`consistency-harness` 5.1-5.8; synthetic):
+  K3/F2a, K4/F2b, K6/F3 reproduced and pinned (Known flaws). F10: a noise-free constant-velocity window is solved as at
+  rest (not pinned, the user: handheld). F5: the bias leaves its control by at most 1.34 claimed sigmas. Blind stretch:
+  end-velocity error 19.5 per run (switches off), 1.85 on; 20 runs cannot show honesty. F12: the orientation filter's
+  start-up ramp levels on the accelerometer for 3 s even with `ahrs_gain = 0`. Not concluded: anything on a recording.
+  `experiments/consistency/fixtures.md`, `fixtures/`.
+- 2026-11-19 Layer 1 of `honest-inertial-carry` (fb48605): speed after the blind exit 1.09-1.24 m/s (before 0.16-0.54);
+  misses: a one-window speed spike at the lower exit, end positions 0.69 / 0.30 m from before.
+  `experiments/regions/inertial/2026-11-19-edges-follow-state/summary.md`.
+- 2026-11-20 Layer 2 (`imu_carry_joint_covariance`, merged 164e9c8, removed 2026-11-25 by the user): blind sigma grows
+  ~linearly, the exit correction stays ~1.2 m/s. Open: the sigma collapse after the exit; the end-stretch shift.
+  `experiments/regions/inertial/2026-11-19-joint-carry/summary.md`.
 - 2026-11-19 Code review of the region (the owner agent, reading only; stage 8). Findings, none in the tracker yet:
   (1) the rotation edges measure the orientation filter's output, not the gyro: `compute_step_1`
   (`lidar_odometry.cpp:334-341`) makes the nodes and `motion_model_poses` from Fusion's orientation and
@@ -302,16 +237,10 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
   the finite-difference velocity while the carried velocity is the solve's (mm level). Checked from existing runs: the
   bias estimate swings on all three axes while walking (Livox 4, measured gyro noise: x −0.43…+0.20, y −0.58…+0.36,
   z −0.37…+0.39 °/s; Livox 3 within ±0.36). Not run: `ahrs_gain = 0`; the clock check.
-- 2026-11-18 The acceleration offset's random walk (`imu_acceleration_offset_rw_mps2_sqrt_s`, 0.0001 in both sensor
-  files, built-in 0.05; the offset is folded into the gravity vector, so it is the state that can follow a tilt of the
-  attitude): its prior sigma on the Livox 4 stairs is 0.002 m/s² and the accelerometer's steady misfit against the path
-  is up to 1.0° as a tilt (stairs), 0.7° (end stretch), 0.1° (passage, Livox 3). At 0.01 the misfit and the velocity
-  chi² fall (stairs 267 → 37; partly by construction: both are measured with the gravity vector the offset adjusts), but
-  with the default cell statistics the passage then runs to 11.2 and 20.9 m at up to 3.7 m/s. Full runs with 0.01,
-  the exact cell statistics and the projection at 0.02 / 0.04 (the stage 8 candidate): Livox 4 passage 5.94 → 9.53 m,
-  no flags, largest bias 0.58 → 0.49 °/s, start-to-end 3.73 → 5.03 m; Livox 3 unchanged (0.06 m). The user's look at
-  Livox 4: fewer double walls around the start rooms than before, double walls remain. `openspec/changes/
-  livox4-passage-and-flyaway/tasks.md` 3.11, 3.12; `experiments/regions/lidar-matching/2026-11-18-cell-statistics/`.
+- 2026-11-18 The acceleration offset's random walk (0.0001 kept): at 0.01 the velocity chi2 falls (stairs 267 -> 37,
+  partly by construction) but with the default cell statistics the passage runs to 11.2 and 20.9 m; with the stage 8
+  candidate Livox 4 passage 5.94 -> 9.53 m, double walls remain.
+  `openspec/changes/archive/2026-11-25-livox4-passage-and-flyaway/tasks.md` 3.11, 3.12.
 - 2026-11-18 Stage 6 split of `predict_window_poses` into four steps and one rest test; pure refactor. Full 44 and
   Livox 3 IDENTICAL (35 files each). `openspec/changes/archive/2026-11-18-split-window-prediction/`.
 - 2026-11-17 First per-term table, Livox 3 100–130 s (84 windows): start velocity ends a median 2.9 σ (rms) from its

@@ -24,7 +24,7 @@
 
 # The commit the last region check went up to (docs/regions/README.md, "The weekly region check"): `region_owners.py
 # --survey` lists what came since. Moved on only when a plan has been carried out or the user has decided to leave it.
-checked_to = "2e52d113"
+checked_to = "4cdb37d0"
 
 shared_tests = [
     "tests/window_terms_test.cpp",
@@ -45,6 +45,7 @@ files = [
     "src/infrastructure/recording_files.cpp",
     "src/infrastructure/recording_hashes.h",
     "src/infrastructure/recording_hashes.cpp",
+    "src/infrastructure/sha256.*",
     "src/infrastructure/recording_folder_source.h",
     "src/infrastructure/recording_folder_source.cpp",
     "src/infrastructure/fusion_orientation_estimator.h",
@@ -67,6 +68,7 @@ files = [
     "src/application/reference_map_step.cpp",
     "src/application/map_points.*",
     "tests/ndt_map_test.cpp",
+    "tests/map_points_test.cpp",
 ]
 
 [lidar-matching]
@@ -257,6 +259,10 @@ files = [
     "src/application/place_notes.*",
     "src/application/result_places.*",
     "src/application/saved_result.*",
+    # a place's card and a spot's passes
+    "src/application/lidar_hold.*",
+    "src/application/place_card.*",
+    "src/application/spot_passes.*",
     "src/infrastructure/overview_file.*",
     "src/infrastructure/place_export.*",
     "src/infrastructure/place_notes_file.*",
@@ -287,6 +293,11 @@ files = [
     "tests/place_notes_test.cpp",
     "tests/result_places_test.cpp",
     "tests/saved_result_test.cpp",
+    "tests/card_words_test.cpp",
+    "tests/place_card_test.cpp",
+    "tests/place_report_test.cpp",
+    "tests/spot_passes_test.cpp",
+    "tests/spot_seen_test.cpp",
 ]
 
 [verification]
@@ -333,6 +344,7 @@ files = [
     "tests/test_cavemap2svg.py",
     "tests/test_complexity_check.py",
     "tests/test_gait.py",
+    "tests/test_guide_tools.py",
     "tests/test_loop_time_support.py",
     "tests/test_passage_port_check.py",
     "tests/test_passage_stations.py",
