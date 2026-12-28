@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 962 cases (7 should_fail, 42 skip), 7234 assertions, 771 python tests
-# assertions by macro: CHECK 5152, CHECK_FALSE 717, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 10, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1275, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 167 of them in asserting helpers; 433 calls of helpers, 2592 values, 1244 loop lines, 3489 number lines; 114 built files; 2478 python assertions
-# python lines by kind: assert 2500, call 122, conditional 2, default 111, guarded 108, loop 165, number 2186, skip 1, value 92
+# totals: 966 cases (7 should_fail, 42 skip), 7260 assertions, 772 python tests
+# assertions by macro: CHECK 5170, CHECK_FALSE 717, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 14, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1279, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 167 of them in asserting helpers; 437 calls of helpers, 2601 values, 1249 loop lines, 3495 number lines; 114 built files; 2479 python assertions
+# python lines by kind: assert 2501, call 122, conditional 2, default 111, guarded 108, loop 165, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -10191,6 +10191,13 @@
   number: made_up() :: c["verdict_bias_high"] = k == 9 ? "TRIGGER" : "CLEAR"
   default: run() :: defaults of (const std::vector<std::string> &args, std::string &out, std::string &err, bool fail = false)
 
+[case] tests/report_command_test.cpp :: report command: a loop closure that was switched off is not reported as not read
+  markers: -
+  loop: for (const bool on : {false, true})
+  number: print_run_report(make_run_report(r, 5), out)
+  assert: CHECK((out.str().find("loop closure: switched off in the settings") != std::string::npos) == !on)
+  assert: CHECK((out.str().find("loop closure: not read (no log named)") != std::string::npos) == on)
+
 [case] tests/report_command_test.cpp :: report command: the six parts and the scope line are in the text
   markers: -
   assert: REQUIRE(run({"report", "res", "--params", "p.toml"}, out, err) == 0)
@@ -12579,6 +12586,38 @@
   value: const fs::path copy = c.copy(scan, {.read_again = 10000})
   assert: CHECK(content(copy / "lidar0007.laz") == c.laz)
   assert: CHECK_FALSE(c.scanner.opened.front().ends_with("@0"))
+
+[case] tests/scan_copier_test.cpp :: scan copier: a copy interrupted again and again never has less than before, and arrives
+  markers: -
+  call: c.scan()
+  value: int left = 0
+  number: [before_read] if (left-- == 0)
+  number: left = 40
+  assert: CHECK_THROWS_AS(c.copy(scan), RemoteError)
+  assert: REQUIRE(first > 10000)
+  loop: for (const int parts : {0, 3, 3})
+  assert: CHECK_THROWS_AS(c.copy(scan, {.read_again = 10000}), RemoteError)
+  assert: CHECK(fs::file_size(laz) == first)
+  value: const CopyHooks hooks{.read_again = 10000, .written = &written}
+  value: std::uint64_t to_copy = bytes_to_copy(scan, c.destination, 10000, &written)
+  assert: CHECK(to_copy == scan.bytes() - (fs::file_size(laz) - 10000) - scan.files[0].size - scan.files[1].size)
+  loop: for (int start = 0; start < 5; ++start)
+  number: left = 3
+  assert: CHECK_THROWS_AS(c.copy(scan, hooks), RemoteError)
+  value: const std::uint64_t now = bytes_to_copy(scan, c.destination, 10000, &written)
+  assert: CHECK(now == to_copy - 3000)
+  assert: CHECK(content(c.copy(scan, hooks) / "lidar0007.laz") == c.laz)
+
+[case] tests/scan_copier_test.cpp :: scan copier: what is read again needs no more room on the disk
+  markers: -
+  call: c.scan()
+  assert: CHECK(room_needed(scan, c.destination) == scan.bytes())
+  value: int reads = 0
+  number: [before_read] if (++reads == 40)
+  assert: CHECK_THROWS_AS(c.copy(scan), RemoteError)
+  assert: CHECK(room_needed(scan, c.destination) == scan.files.back().size - there)
+  assert: CHECK(bytes_to_copy(scan, c.destination) == scan.files.back().size)
+  assert: CHECK(room_needed(scan, c.destination) == 0)
 
 [case] tests/scan_copier_test.cpp :: scan copier: a small file whose copy was the last thing done is copied anew
   markers: -
@@ -23582,6 +23621,10 @@
   assert: self.assertFalse(ok)
   assert: self.assertIn('loop_closure_edges.json', text)
 
+[case] tests/test_verification_tools.py :: LoopReplayCheckTests.test_without_a_capture_listed_the_check_fails
+  markers: -
+  assert: self.assertEqual([ok for _, ok, _ in loops.run({}, False, print)], [False])
+
 [case] tests/test_verification_tools.py :: LoopReplayCheckTests.test_without_a_reference_the_check_fails
   markers: -
   assert: self.assertFalse(ok)
@@ -24934,6 +24977,8 @@
   default: run() :: defaults of (const Recording &r, const OdometryConfig &c, WindowCaptureSink *capture, WindowRecordSink *record, std::vector<WindowVerdict> *verdicts = nullptr)
   value: run() :: double ts_failure = 0.0
   assert: run() :: CHECK(optimize_windows(l.windows, c, l.state, ts_failure, false, l.store, preview, logger, progress, capture, nullptr, nullptr, record))
+  number: load() :: return (index != window_ || reads_++ == 0) && MemoryPointStore::load(set, index, points)
+  value: ReadableOnce :: int reads_ = 0
   loop: same() :: for (size_t i = 0; i < a.size(); i++)
   assert: check_same_verdict() :: REQUIRE(a.has_value() == b.has_value())
   assert: check_same_verdict() :: CHECK(a->bent == b->bent)
@@ -25309,6 +25354,27 @@
   assert: CHECK(parse({"res", "p.toml", "--windows", "1-2"}) == 2)
   assert: CHECK(parse({"res", "rec", "p.toml", "--windows", "1-2", "--frobnicate"}) == 2)
   assert: CHECK(parse_replay_command({"cap", "p.toml", "--windows", "1-2"}, c, why) == 2)
+
+[case] tests/window_record_test.cpp :: window loop: a map that cannot be rebuilt stays, the run goes on with a warning and rebuilds it later
+  markers: -
+  value: const Recording r = loop_recording(1)
+  loop: [run_with] for (std::size_t w = 0; w < r.points.size(); w++)
+  value: [run_with] double ts_failure = 0.0
+  assert: [run_with] CHECK(optimize_windows(run.l.windows, c, run.l.state, ts_failure, false, store, preview, logger, progress, nullptr, nullptr, nullptr, &record))
+  call: run_with(none)
+  assert: CHECK(usual.l.state.warnings.empty())
+  assert: REQUIRE(due > 0)
+  assert: REQUIRE(due + 1 < none)
+  value: const Run kept = run_with(due - 1)
+  call: run_with(due - 1)
+  assert: CHECK(kept.record.end == RecordEnd::complete)
+  assert: REQUIRE(kept.record.rows.size() == none)
+  assert: CHECK(kept.record.rows[due].handoff_done)
+  assert: CHECK(kept.l.state.warnings.size() == 1)
+  loop: for (std::size_t w = 0; w <= due; w++)
+  assert: CHECK(same(kept.l.windows[w].poses, usual.l.windows[w].poses))
+  assert: CHECK(later > due)
+  assert: CHECK(later < none)
 
 [case] tests/window_record_test.cpp :: window loop: a window whose points cannot be read stops the run, with the windows after it placed behind the last solved one
   markers: -
