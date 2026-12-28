@@ -702,7 +702,7 @@ influence, exactly like a wrong sigma in the TOML.</p>
   <div class="card"><div class="big">~2</div><div class="lbl">independent real recordings to learn from today (44, 46, both buildings), with 690 windows in 44</div></div>
   <div class="card"><div class="big">0</div><div class="lbl">cave recordings, although caves are the target; a model trained on buildings is unproven there</div></div>
   <div class="card"><div class="big">1.5 / 20 min</div><div class="lbl">one run of <code>44_short</code> / full 44 with <code>imu_always_on</code>: every training signal that needs a run costs this</div></div>
-  <div class="card"><div class="big">27.1a</div><div class="lbl">plus the build date: all a result says today about the code that made it. Neither commit nor recording is recorded</div></div>
+  <div class="card"><div class="big">27.1a</div><div class="lbl">plus the build date, the git commit and the build: what a result says today about the code that made it. The recording's files are in the run's log and window record, not in the results JSON</div></div>
 </div>
 
 <div class="note"><b>In short</b>
@@ -710,7 +710,7 @@ Training waits; the data starts now. There is too little independent data to tra
 no cave. A model trained today would fit those two buildings and be outdated by the next change to the numerics. But every scan and every run from now on can
 become learning data, if it is recorded with what training will need later. What cannot be recovered later is what was never recorded: how a scan was held,
 which code made a result, the odometry's own trajectory before loop closure replaced it. The direction now (<a href="#roadmap">track A</a>):
-<b>(1)</b> every result records which code and build made it (commit, build settings, numerics epoch) and from which recording, not only <code>27.1a</code>;
+<b>(1)</b> every result records which code and build made it (commit, build settings, numerics epoch) and from which recording, not only <code>27.1a</code> (commit, build settings and the recording are recorded by now, the numerics epoch is not);
 <b>(2)</b> every run writes per-window telemetry and the odometry's own window poses into the results JSON, so labels can be computed later;
 <b>(3)</b> every recording gets a card (sensor, unit, environment, how it was held, references) and a fixed role (train or test), decided when it arrives;
 <b>(4)</b> experiment folders keep their small files when the point clouds are deleted;
@@ -758,8 +758,8 @@ needs to know how a run was made, which A1 records. <span class="inf">(inference
 <h3 id="a1--provenance-small-code-change">A1 — Provenance <span class="tag">small code change</span></h3>
 <dl>
 <dt>Today</dt><dd>A result records <code>software_version</code> (<code>27.1a</code>; it stayed <code>0.1.0</code> through many baseline refreshes), a settings-schema
-version and <code>build_date</code> (<code>__DATE__</code>, to the day). It cannot say which code made it, and it cannot say which recording it came from: only the output and preview folders are recorded.</dd>
-<dt>Do</dt><dd>Add four things to the results JSON and the parameter TOML:
+version and <code>build_date</code> (<code>__DATE__</code>, to the day). The results JSON also says which code made it (<code>build_info</code>, stamped at every build: git commit, a flag for uncommitted changes, build type, compiler, compiler flags and definitions). Which recording it came from is in the run's log and in the window record's manifest (each file's name, size and SHA-256), not in the results JSON. Still missing: a hash of the diff and a numerics epoch.</dd>
+<dt>Do</dt><dd>Have four things in the results JSON and the parameter TOML (partly done, see Today):
 <ul>
 <li><b>the code:</b> the git commit, a "modified" flag, and a short hash of the diff when the tree is modified (experiments often run from modified trees or scratch worktrees);</li>
 <li><b>the build:</b> build type, floating-point mode (<code>/fp:precise</code> or <code>/fp:fast</code>) and <code>HD_CPU_OPTIMIZATION</code>, because the numerics depend on them;</li>

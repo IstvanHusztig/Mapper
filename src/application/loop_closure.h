@@ -496,8 +496,9 @@ LoopFineTimeRule loop_fine_time_rule(const OdometryConfig &params);
 std::optional<std::pair<std::string, std::string>> loop_fine_time_refusal(const OdometryConfig &params);
 
 // A window's points as the loop closure uses them (held-out blocks removed, range within min_distance_lidar ..
-// max_distance_lidar, a valid node index), in file order: each point in its node's frame and its node index
-void loop_window_points(const Window &window, int w, const OdometryConfig &params, PointStore &point_store, std::vector<Eigen::Vector3d> &local,
+// max_distance_lidar, a valid node index), in file order: each point in its node's frame and its node index. false: the
+// store can't give them (none then)
+bool loop_window_points(const Window &window, int w, const OdometryConfig &params, PointStore &point_store, std::vector<Eigen::Vector3d> &local,
                         std::vector<int> &node);
 
 // A segment's points as the loop closure holds them: its windows' points (loop_window_points) placed with the odometry's
@@ -511,6 +512,7 @@ struct LoopSegmentPoints
     std::vector<int> node;              // node index in its window (index_pose)
     int first_window = 0;
     int windows = 0; // the segment's window count
+    std::vector<int> unread; // its windows whose points the store can't give: they are missing here
 };
 LoopSegmentPoints loop_segment_points(const std::vector<Window> &windows, const LoopClosureSegment &s, const OdometryConfig &params,
                                       PointStore &point_store, bool keep_local);

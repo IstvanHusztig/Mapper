@@ -18,7 +18,8 @@
 RunResult read_run_result(const std::filesystem::path &folder, const std::optional<std::filesystem::path> &params = std::nullopt,
                           const std::optional<std::filesystem::path> &log = std::nullopt);
 
-// the last of the files a run names <prefix><version>_<date-time><extension> in its result folder
+// the last by its date-time of the files a run names <prefix><version>_<date-time><extension> in its result folder (not
+// by the whole name: 27.1a would come after 27.1)
 std::optional<std::filesystem::path> newest_run_file(const std::filesystem::path &folder, const std::string &prefix, const std::string &extension);
 
 // session_poses.mrp and the chunks' trajectory files of a result folder, as saved (poses in the chunk). Throws

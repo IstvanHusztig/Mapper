@@ -157,6 +157,21 @@ TEST_CASE("run result: a folder is read, the rotated second chunk placed by its 
     fs::remove_all(dir);
 }
 
+TEST_CASE("run result: the newest of a run's files is the one of the last date, whatever the version")
+{
+    const fs::path dir = fs::temp_directory_path() / "dmapper_newest_run_file_test";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    for (const char *name : {"dMapper_params_27.1a_2027-01-08_10-00.toml", "dMapper_params_27.1_2027-03-01_09-00.toml",
+                             "dMapper_params_0.1.0_2026-12-28_12-00.toml", "dMapper_results_27.1a_2027-04-01_09-00.json"})
+        std::ofstream(dir / name) << "\n";
+    const auto newest = newest_run_file(dir, "dMapper_params_", ".toml");
+    REQUIRE(newest);
+    CHECK(newest->filename() == "dMapper_params_27.1_2027-03-01_09-00.toml");
+    CHECK_FALSE(newest_run_file(dir, "dMapper_log_", ".txt"));
+    fs::remove_all(dir);
+}
+
 TEST_CASE("run result: rows of more than one invocation and a missing feature table are refused")
 {
     const fs::path dir = made_up_result("dmapper_run_result_mixed_test");

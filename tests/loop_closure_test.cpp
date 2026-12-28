@@ -204,6 +204,26 @@ namespace
     }
 }
 
+TEST_CASE("loop closure: a segment names its windows whose points can't be read again")
+{
+    std::vector<Window> windows(3);
+    for (Window &w : windows)
+        w.poses = {Eigen::Affine3d::Identity()};
+    OdometryConfig params;
+    Point3Di p;
+    p.point = Eigen::Vector3d(params.min_distance_lidar + 1.0, 0.0, 0.0);
+    p.index_pose = 0;
+    MemoryPointStore store;
+    store.save(PointSet::WindowIntermediate, 0, {p});
+    store.save(PointSet::WindowIntermediate, 2, {}); // read, but empty
+    LoopClosureSegment segment;
+    segment.first_window = 0;
+    segment.last_window = 2;
+    const LoopSegmentPoints read = loop_segment_points(windows, segment, params, store, false);
+    CHECK(read.unread == std::vector<int>{1});
+    CHECK(read.points.size() == 1);
+}
+
 TEST_CASE("loop closure revisits: the path walked ignores standing still and counts walking")
 {
     std::vector<Eigen::Vector3d> positions;
