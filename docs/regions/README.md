@@ -87,7 +87,7 @@ step checks are listed in `tools/local_paths.toml`: `<guards>/44short-20-40/wind
 
 - **The step checks count for a commit only when run on it.** Commit first, then run `step_checks.py` (its first line
   prints the commit and whether the tree has uncommitted source changes). A run before the commit is a rehearsal.
-- **Long commands**: the shell does not allow waiting with `sleep`. Start `step_checks.py` (about 7 min) in the
+- **Long commands**: the shell does not allow waiting with `sleep`. Start `step_checks.py` (about 45 min, of which the Python tool tests take 35-39) in the
   background and wait for its completion notice.
 - **The references** the step checks compare with are shared by all worktrees (`<guards>/refs`); the line `references:
   commit ...` names the commit they were recorded from, which is normally older than yours. That is right: they are
@@ -208,7 +208,7 @@ second job):
 | Command | What it says | Time |
 |---|---|---|
 | `python tools/run_replay.py <capture> <settings>` | one replay through the gate, with its cost | 0.5 to 1.5 min |
-| `python tools/step_checks.py` | does this worktree's code give the same bits (build, tests, both guards, both replays, the per-term table, the loop closure replays, 44_short)? | about 7 min |
+| `python tools/step_checks.py` | does this worktree's code give the same bits (build, tests, the Python tool tests, the check register, both guards, both replays, the per-term table, the loop closure replays, 44_short)? | about 45 min, of which the Python tool tests take 35-39 |
 | `python tools/end_runs.py [--debug]` | the full 44, Livox 3 and 44_short against their manifests (orchestrator only) | about 50 min |
 | `python tools/region_owners.py --diff ... --region ...` | does a branch stay in its region? | seconds |
 | `python tools/region_owners.py --survey` | what came into master since `checked_to`, and how large each region is | seconds |

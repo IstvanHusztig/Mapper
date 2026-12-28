@@ -29,7 +29,7 @@ number of the processing.
   processing, once all downloads have ended. Nothing on dLidar is written; the password goes only to Windows' password
   store.
 - Two open results merged into one new result folder (`merged_result_<n>`, change `merge-two-clouds`), written by
-  `src/infrastructure/merged_result.*` (orchestrator) after the user's look at a preview tab; the two results are only
+  `src/infrastructure/merged_result.*` after the user's look at a preview tab; the two results are only
   read. The fit is `src/domain/cloud_merge.*` (back-end).
 
 **What the others rely on**
@@ -61,20 +61,22 @@ number of the processing.
 - The result view's logic: `src/application/cloud_cubes.*`, `full_density.*`, `overview_thinning.*`, `place_notes.*`,
   `result_places.*`, `saved_result.*`; `src/infrastructure/overview_file.*`, `place_export.*`, `place_notes_file.*`,
   `saved_result_folder.*`.
+- The merged result on disk: `src/infrastructure/merged_result.*`, `result_layout.h`; test `merged_result_test.cpp`.
 - The merge's window side: `cloud_merger.*` (its thread; waits while a run computes), `merge_choice.*` (what the dialog
   offers and says), `merge_follower.*` (the preview tab), `panels/merge_panels.cpp`; test `gui_merge_test.cpp`.
 - The Downloader (change `scan-downloader`): `scan_downloader.*` (state and its thread: connect, list, copy, wait; no
   ImGui), `downloader_tab.*` (login, found dLidars, known keys, the panel's requests), `download_follower.*` (the
   Processing tabs after the downloads), `panels/downloader_panel.cpp`; `TabBook` keeps one Downloader tab; app settings
   `[downloader]` (never the password). Test `tests/scan_downloader_test.cpp`.
+- The Downloader's ports and adapters: `src/application/remote_login.h`, `remote_scanner.h`, `remote_scans.*`;
+  `src/infrastructure/{sftp_scanner,scan_copier,durable_file,keep_awake,windows_password_store,dlidar_search}.*`; tests
+  `remote_scans_test.cpp`, `scan_copier_test.cpp`, `keep_awake_test.cpp`, `tests/memory_scanner.h`.
 - Tests: `tests/gui_*_test.cpp` (`gui_panel_test.cpp` is the program `gui_panel_tests`), `cloud_cubes_test.cpp`,
   `full_density_test.cpp`, `overview_thinning_test.cpp`, `place_notes_test.cpp`, `result_places_test.cpp`,
   `saved_result_test.cpp`.
 - Not owned, though close: the report of a run (`report_*`), the settings, their list and descriptions, the command line
   (orchestrator); `tools/render_bench/` (verification, although it compiles `renderer.cpp`); the loader's use of the
-  `ResultSink`'s files (orchestrator); the Downloader's `src/application/remote_*`,
-  `src/infrastructure/{sftp_scanner,scan_copier,durable_file,keep_awake,windows_password_store,dlidar_search}.*`, their
-  tests `remote_scans_test.cpp`, `scan_copier_test.cpp`, `keep_awake_test.cpp`, and `3rdparty/libssh2`, `tools/dlidar_check` (orchestrator).
+  `ResultSink`'s files (orchestrator); `3rdparty/libssh2`, `tools/dlidar_check` (orchestrator).
 
 ## Decided by the user
 
@@ -157,7 +159,7 @@ Do not undo any of these without a new decision.
   `gui_log.txt` (10.4c); `Camera::go_to` during a view transition freezes its angles midway; two separate edits of one field
   merge into one undo step; a section being read when the marked points or the spot radius change is filed with the old
   values; an error out of the window just as a run ends can free the view-model under its last notification; a section no
-  longer shown still reads all its chunks; `pick_point` and `PlaceMarks::add_place` are dead and to be removed (10.4b).
+  longer shown still reads all its chunks; `PlaceMarks::add_place` is reached only by tests and is to be removed (10.4b).
   The room for points is known only while the cloud is drawn.
 - **Memory after Resume** (suspicion from reading the code, NOT MEASURED; master review of 2026-12-23, `eed54aa2..5724ed39`;
   noted, not fixed: the user, 2026-12-24): results, sections and spot passes read in a pause (`may_read`) are not given back at

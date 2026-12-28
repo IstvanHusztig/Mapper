@@ -89,7 +89,8 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
 - `src/domain/imu_kinematics.{h,cpp}`: rotation chains, gyro-bias removal, world-frame acceleration, rest test.
 - `src/domain/startup_gyro_bias.{h,cpp}`: `find_startup_gyro_bias`, the calm stretch the start-up bias comes from.
 - `src/domain/imu_sample.h`: `ImuSample`, `Imu`.
-- `src/infrastructure/recording_files.{h,cpp}`: `pair_recording_files`.
+- `src/infrastructure/recording_files.{h,cpp}`: `pair_recording_files`; `recording_hashes.{h,cpp}`: each recording file's
+  name, size and SHA-256.
 - `src/infrastructure/recording_folder_source.{h,cpp}`: `RecordingFolderSource`, `load_imu` (CSV with header, or the
   legacy 7-column format), `load_point_cloud` (LASzip, lever arm, xy filter).
 - `src/infrastructure/fusion_orientation_estimator.{h,cpp}`: the Fusion AHRS adapter.

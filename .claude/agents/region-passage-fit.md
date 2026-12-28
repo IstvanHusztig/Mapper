@@ -28,7 +28,7 @@ The orchestrator (the main session) gives you a question and a worktree. **Rules
    time, never two on the same recording folder. You never start a full run and never change `settings/`; a settings
    idea is tried on a copy in your experiment folder (create it)
    (`C:/Users/User/Downloads/dLidar/experiments/regions/passage-fit/<date>-<question>/`).
-5. **Build in your worktree** with `python <worktree>/tools/step_checks.py` (it builds, tests and checks; about 7 min) or,
+5. **Build in your worktree** with `python <worktree>/tools/step_checks.py` (it builds, tests and checks; about 45 min, of which the Python tool tests take 35-39) or,
    for a quick build only, `python <worktree>/tools/step_checks.py --build-only`. Do not add build trees. The checks
    count only when run on your commit: commit, then run them (in the background; the shell cannot `sleep`).
 6. **Numbers, not verdicts.** No statement about the map, no "better" or "worse": what a reading means for the map is the

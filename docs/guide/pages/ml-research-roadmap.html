@@ -976,10 +976,10 @@ incidence-angle rule. If only the rule helps, ship the rule.</dd>
 <dt>Learn</dt><dd>Contextual bandits, offline policy evaluation and its pitfalls (confounding, distribution shift), constrained outputs.</dd>
 <dt>Build</dt><dd>A small model maps a window's features to a few bounded scale factors on sigmas and weights that are already per-window in
 the code. Its inputs must be known <i>before</i> the window is optimized: IMU values of the window itself, and the geometric and optimizer
-values of the <i>previous</i> window. The existing gated rule works the same way through <code>carry.previous_window_degenerate</code>.
+values of the <i>previous</i> window. The gated accelerometer rule, removed on 2026-11-12, worked the same way.
 The hand-written competitor is the degeneracy-aware NDT projection (<code>degenerate_projection_ratio</code> 0.1 / <code>_full</code> 0.2),
-which is active in <code>settings/l2-vertical.toml</code>. The rule that raises a degenerate window's position sigmas runs only in the gated
-mode, and <code>imu_always_on</code> switches that mode off (<code>run_odometry.cpp</code>, <code>acc_gated</code>). Possible labels: repeat
+which is active in <code>settings/l2-vertical.toml</code>. The rule that raised a degenerate window's position sigmas belonged to the gated
+mode and was removed with it. Possible labels: repeat
 runs with a few global variants. For each window, the variant whose local quality was best (hold-out thickness near the window, size of the
 later correction) is the target. <span class="inf">(inference)</span> These labels are confounded, because a window's result depends on
 every window before it. Treat them as noisy and confirm with full runs.</dd>

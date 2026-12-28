@@ -17,7 +17,7 @@ lidar-matching's.
     `m_g.translation()`.
   - `reference_map_step.cpp::add_window_to_map`: the window's `WindowIntermediate` points (decimated in the sensor frame by
     the front-end) placed with the window's final poses; viewport `window.poses[0].translation()`.
-  - `consistency.cpp` (back-end, per chunk, its own cells) and `loop_closure.cpp` (back-end, target points).
+  - `consistency.cpp` (back-end, per chunk, its own cells) and `cloud_registration.cpp` (back-end, target points).
 - Held-out points (`holdout_block_s`, `holdout.h`) are removed before both odometry inserts.
 - Settings: `in_out_params_indoor` / `in_out_params_outdoor` (`NdtGridParameters`, only `resolution_*` is read here;
   0.15 / 0.4 m in the sensor settings),

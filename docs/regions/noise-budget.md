@@ -23,8 +23,7 @@ diagnostics show how the weights balance. It owns the weights' formulas, not the
   tests' single iteration `optimize_lidar_odometry` builds its own, `scan_to_map.cpp:102-103`), read
   `const` by `WindowProblem`, every term (`add_*` of inertial, `fix_origin` of the solver, the NDT term's `NdtNoise` of
   lidar-matching), the per-term table and `ndt_window_cost`.
-- Formula helpers others call: `time_scaled_rotation_sigma` (also consistency's gyro term, `consistency.cpp:93`, which
-  multiplies by its own scale), `random_walk_prior_cov` (`apply_gyro_bias_prior`, `prepare_acc_term`),
+- Formula helpers others call: `random_walk_prior_cov` (`apply_gyro_bias_prior`, `prepare_acc_term`),
   `velocity_prior_cov_over_gap` (`prepare_velocity_state`). These callers are the inertial region's: a change of one
   of these formulas changes the priors it carries from window to window, and its tests move with it.
 - The surface pattern's hold: `hold_surface_pattern` puts the window's middle node, the target and the 3x3 information

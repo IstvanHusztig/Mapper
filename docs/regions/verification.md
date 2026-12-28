@@ -31,7 +31,7 @@ captures and the replays' table files (`*_window_terms.csv`, `*_window_features.
   stages are checked separately; no universal 1 m loop-correction fail rule.
 
 **What the others rely on (and what it relies on in `src/`):**
-- The gate (`kit_lib.Gate`, `tools/kit_lib.py:143`): at most `replay_slots` = 2 replays at once, none beside a full run
+- The gate (`kit_lib.Gate`, `tools/kit_lib.py`): at most `replay_slots` = 2 replays at once, none beside a full run
   (a "full" holder has the gate alone), a replay starts only when `memory_factor` (3.0) × capture size +
   `memory_reserve_gb` (2.0) is free; a job waits before it starts, a running one is never paused; a lock whose process
   has ended is ignored. Locks in `<guards>/gate`.
@@ -89,8 +89,8 @@ All of `tools/**` (but `tools/revisit_fit.py`, passage-fit's), the verify skills
   `test_surface_pattern.py`, `test_place_after_lost_hold.py`, `test_passage_stations.py`, `test_passage_chain.py`,
   `test_region_owners.py`, with their data (`tests/data/passage_chain/`, `tests/data/term_probes/`);
   `test_revisit_fit.py` is passage-fit's.
-- Not owned: the characterization guard (`tests/scan_to_map_test.cpp:1011`) and the loop guard
-  (`tests/window_capture_test.cpp:238`), in shared test files; capture and replay code in `src/` (orchestrator). The
+- Not owned: the characterization guard (`tests/scan_to_map_test.cpp`) and the loop guard
+  (`tests/window_capture_test.cpp`), in shared test files; capture and replay code in `src/` (orchestrator). The
   captures, references, gate locks and run folders live outside the repo, under `guards` of `local_paths.toml`.
 
 ## How to check your work

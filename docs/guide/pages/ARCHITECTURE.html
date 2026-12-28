@@ -43,64 +43,66 @@
 <main>
 <p class="crumbs">For developers · Chapter 12, <a href="../code.html">How the code is built</a> · Architecture</p>
 <h1 id="architecture-goals">Architecture goals</h1>
-<p>Status: <b>in progress.</b> This is the target architecture for dMapper (<code>dMapper.exe</code>) and the plan for getting there. Each migration step is its own OpenSpec change; steps 0–6 are done (see the roadmap).</p>
+<p>Status: <b>the migration is done.</b> This is the architecture of dMapper and the plan that led to it. Each migration step was its own OpenSpec change; steps 0–11 are done (see the roadmap).</p>
 <h2 id="why">Why</h2>
-<p>The app works and is validated on real scans, but its structure is inherited from HDMapping:</p>
+<p>Before the migration the app worked and was validated on real scans, but its structure was inherited from HDMapping:</p>
 <ul>
 <li>the pipeline, the GUI and the CLI shared file-scope globals in <code>src/presentation/gui/lidar_odometry_gui.cpp</code> (fixed in step 2);</li>
 <li><code>LidarOdometryParams</code> mixed settings with runtime state (fixed in step 1);</li>
-<li>the optimizers printed to the console (fixed in step 3) and read/write cache files;</li>
-<li>nothing can be tested in isolation.</li>
+<li>the optimizers printed to the console (fixed in step 3) and read and wrote cache files (fixed in step 4a);</li>
+<li>nothing could be tested in isolation.</li>
 </ul>
 <p>We follow <b>Clean Architecture</b> (Robert C. Martin), close in spirit to Fowler's layering and Cockburn's ports &amp; adapters: a pure domain at the centre, application use cases around it, infrastructure and UI at the edge, and all source dependencies pointing inward.</p>
 <h2 id="1-goals">1. Goals</h2>
 <ul>
-<li><b>The dependency rule:</b> source dependencies point inward only. The domain knows nothing about files, LAZ, TOML, ImGui, GLUT, console output or threads.</li>
+<li><b>The dependency rule:</b> source dependencies point inward only. The domain knows nothing about files, LAZ, TOML, ImGui, GLFW, OpenGL, console output or threads.</li>
 <li><b>Testable core:</b> every algorithm (motion model, scan-to-map, gyro bias, loop closure, consistency) can run in a unit test on synthetic data, without disk or GUI.</li>
 <li><b>One pipeline, two front ends:</b> CLI and GUI call the same use case; no globals are shared between them.</li>
-<li><b>Results don't change by accident:</b> each refactor step must reproduce the golden baseline: <code>44_short</code> bit for bit, the full <code>raw data/44</code> within 1e-6 (see Decisions).</li>
+<li><b>Results don't change by accident:</b> each refactor step must reproduce the golden baseline: <code>44_short</code> and the full <code>raw data/44</code> bit for bit (see Decisions).</li>
 <li><b>Incremental, never a rewrite:</b> strangler-style; the app builds and runs after every step.</li>
 </ul>
 <h2 id="2-layers-inside--outside">2. Layers (inside → outside)</h2>
 <div class="table-wrap"><table>
 <tr><th>Layer</th><th>Contains</th><th>May depend on</th></tr>
-<tr><td><b>Domain</b></td><td>Entities and value objects: <code>Pose</code>, <code>Trajectory</code>, <code>ImuSample</code>, <code>PointCloud</code>/<code>Point3Di</code>, <code>Window</code> (was <code>WorkerData</code>), <code>GyroBiasState</code>, <code>NdtMap</code>. Domain services: motion model, scan-to-map optimizer (<code>optimize_lidar_odometry</code>), gyro-bias propagation, loop-closure detection and pose graph, consistency.</td><td>Eigen, manif, observation_equations (pure math), nothing else</td></tr>
-<tr><td><b>Application</b></td><td>Use cases: <code>LoadRecording</code>, <code>EstimateOrientation</code> (AHRS), <code>SplitIntoWindows</code> (step 1), <code>RunOdometry</code> (step 2), <code>CloseLoops</code>, <code>RefineConsistency</code>, <code>ExportResults</code>; the <code>OdometryPipeline</code> that orchestrates them; the <b>ports</b> (interfaces) the use cases need.</td><td>Domain</td></tr>
+<tr><td><b>Domain</b></td><td>Entities and value objects: <code>TaitBryanPose</code>, <code>ImuSample</code>, <code>Point3Di</code>, <code>Window</code> (was <code>WorkerData</code>), <code>GyroBiasState</code>, <code>ImuTrajectory</code>, <code>NdtBucket</code>. Domain services: the reference map (<code>update_rgd</code>), the motion-model terms, the scan-to-map optimizer (<code>optimize_lidar_odometry</code>), the window steps, cloud registration, the passage fit's mathematics.</td><td>Eigen, manif, observation_equations (pure math), nothing else</td></tr>
+<tr><td><b>Application</b></td><td>Use cases: <code>load_data</code>, <code>calculate_trajectory</code> (AHRS), <code>compute_step_1</code> (cutting into windows), <code>optimize_windows</code> (the odometry), <code>run_loop_closure</code> (loop closure and its pose graph), <code>run_passage_stage</code>, <code>run_consistency</code>, <code>save_result</code>; the <code>OdometryPipeline</code> that orchestrates them; the <b>ports</b> (interfaces) the use cases need.</td><td>Domain</td></tr>
 <tr><td><b>Infrastructure (adapters)</b></td><td>LAZ reader/writer (LASzip), IMU CSV reader, TOML config repository, on-disk point cache, session/JSON/trajectory writers, Fusion AHRS adapter, TBB executor, console logger.</td><td>Application ports, Domain, 3rd-party libraries</td></tr>
-<tr><td><b>Presentation</b></td><td>CLI (3-argument batch mode), GUI (freeglut + ImGui + ImGuizmo viewer).</td><td>Application</td></tr>
-<tr><td><b>Composition root</b></td><td><code>main()</code>: wires the adapters into the pipeline and picks CLI or GUI.</td><td>Everything</td></tr>
+<tr><td><b>Presentation</b></td><td>CLI (<code>dMapper-cmd</code>: 3-argument batch mode, replays, probes), GUI (GLFW + OpenGL 3.3 + ImGui window).</td><td>Application; the view-model library links Infrastructure</td></tr>
+<tr><td><b>Composition roots</b></td><td><code>src/main.cpp</code> (<code>dMapper-cmd</code>) and <code>src/main_gui.cpp</code> (<code>dMapper</code>): wire the adapters into the pipeline.</td><td>Everything</td></tr>
 </table></div>
-<h2 id="3-ports-first-cut">3. Ports (first cut)</h2>
+<h2 id="3-ports">3. Ports</h2>
 <ul>
-<li><code>RecordingSource</code>: lists and reads LiDAR chunks and IMU samples from an input folder. ✅ step 4a</li>
-<li><code>PointStore</code>: keeps and fetches a window's points (in memory or in a disk cache); replaces the <code>*_cache_file_name</code> fields in <code>WorkerData</code>. ✅ step 4a</li>
-<li><code>PreviewSink</code>: preview output during a run (<code>calibrationValidation.asc</code>, <code>temp_point_cloud_&lt;i&gt;.laz</code>). ✅ step 4a</li>
-<li><code>ConfigRepository</code>: loads and saves <code>OdometryConfig</code> (TOML today). ✅ step 4b</li>
-<li><code>ResultSink</code>: session, trajectories, LAZ, <code>parameters.toml</code>, processing-results JSON. ✅ step 4b</li>
-<li><code>ProgressReporter</code> / <code>Logger</code>: replace <code>std::cout</code> (about 100 calls in the pipeline) and the <code>std::atomic&lt;float&gt;</code> progress and pause flags.</li>
-<li><code>OrientationEstimator</code>: AHRS (Fusion) behind an interface.</li>
-<li><code>ParallelExecutor</code>: hides TBB (see Decisions).</li>
+<li><code>RecordingSource</code>: reads the recording's LiDAR points and IMU samples. Adapter <code>RecordingFolderSource</code>. ✅ step 4a</li>
+<li><code>PointStore</code>: keeps and fetches point sets between stages. Adapter <code>DiskPointStore</code> (a disk cache); <code>MemoryPointStore</code> keeps them in memory. ✅ step 4a</li>
+<li><code>PreviewSink</code>: preview output during a run (<code>calibrationValidation.asc</code>, <code>temp_point_cloud_&lt;i&gt;.laz</code>). Adapter <code>FolderPreviewSink</code>. ✅ step 4a</li>
+<li><code>ConfigRepository</code>: loads and saves the settings. Adapter <code>TomlConfigRepository</code>. ✅ step 4b</li>
+<li><code>ResultSink</code>: receives a finished run (LAZ, trajectories, session, parameters, results JSON). Adapter <code>FolderResultSink</code>. ✅ step 4b</li>
+<li><code>PassageReport</code>: the passage stage's tables. Adapter <code>FolderPassageReport</code>.</li>
+<li><code>ProgressReporter</code> / <code>Logger</code> (<code>src/domain/run_reporting.h</code>): the run's stage, progress and pause points, and its messages. Adapters <code>ConsoleReporter</code> (both), the window's <code>GuiProgress</code>, <code>LogBuffer</code> and <code>LogFile</code>, and the run's log file (<code>RunLogFile</code>).</li>
+<li><code>OrientationEstimator</code>: the AHRS. Adapter <code>FusionOrientationEstimator</code>.</li>
+<li><code>ParallelExecutor</code>: runs a loop, possibly in parallel. Adapter <code>TbbExecutor</code> (see Decisions).</li>
+<li><code>WindowCaptureSink</code>, <code>LoopClosureCaptureSink</code>, <code>WindowTermSink</code>, <code>SolveSnapshotSink</code>, <code>WindowRecordSink</code>: what a run keeps for replays and analysis. Adapters <code>Folder...Sink</code> in <code>src/infrastructure</code>.</li>
 <li><code>RemoteScanner</code>, <code>RemoteLogin</code>, <code>PasswordStore</code> (<code>src/application/remote_scanner.h</code>, <code>remote_login.h</code>): list and read a dLidar's scans, log in to it, keep its password. Adapters <code>SftpScanner</code> and <code>WindowsPasswordStore</code>; used by the window's Downloader.</li>
 </ul>
-<h2 id="4-problems-in-todays-code-this-addresses">4. Problems in today's code this addresses</h2>
+<h2 id="4-problems-of-the-inherited-code-this-addressed">4. Problems of the inherited code this addressed</h2>
 <ul>
 <li>✅ <code>LidarOdometryParams</code> (then in <code>app/lidar_odometry_utils.h</code>, split up in step 7a) held settings <b>and</b> runtime state (<code>reference_buckets</code> (removed 2026-12-25), <code>buckets_indoor</code>/<code>buckets_outdoor</code>, <code>m_g</code>, <code>initial_points</code>, paths, <code>ImVec4 clear_color</code>). Step 1 split it into <code>OdometryConfig</code> (passed <code>const&amp;</code>), <code>OdometryState</code> and <code>GuiPreferences</code>. Grouping <code>OdometryConfig</code> by section is left to step 5.</li>
 <li>✅ <code>WorkerData</code> (<code>core/include/structures.h</code>) carried cache file names and a GUI <code>show</code> flag. Step 4a moved the points behind the <code>PointStore</code> port, and step 5a replaced it in the app with the domain <code>Window</code> (<code>src/domain/window.h</code>). <code>WorkerData</code> stayed in <code>core</code> only for <code>session.cpp</code> (after step 11 an unused struct in <code>src/domain/structures.h</code>; removed on 2026-12-27).</li>
-<li>✅ Globals in <code>lidar_odometry_gui.cpp</code> (<code>params</code>, <code>worker_data</code>, <code>imu_data</code>, <code>trajectory</code>, <code>pointsPerFile</code>, step flags). Step 2 moved the run data into <code>OdometryPipeline</code>. The GUI still keeps <code>params</code>, <code>gui_prefs</code>, its current <code>pipeline</code> and UI state as file-scope globals for the GLUT callbacks; a GUI view-model is step 10. Since the GUI cleanup (2026-10-02) the GUI changes <code>OdometryConfig</code> only through <code>ConfigRepository</code> (Start → Load parameters). It has no settings widgets and no georeferencing or editing tools. Georeferencing is planned as a separate post-processing module on result folders.</li>
-<li>✅ <code>optimize_lidar_odometry</code> took about 35 positional arguments → since step 5b it takes a <code>Window</code> and option structs built from the config (15 parameters).</li>
+<li>✅ Globals in <code>lidar_odometry_gui.cpp</code> (<code>params</code>, <code>worker_data</code>, <code>imu_data</code>, <code>trajectory</code>, <code>pointsPerFile</code>, step flags). Step 2 moved the run data into <code>OdometryPipeline</code>, and step 10 the GUI's state into <code>GuiViewModel</code>. Today <code>OdometryConfig</code> is written only by TOML loading (<code>ConfigRepository</code>) and the GUI's settings editor. The GUI has no georeferencing tools. Georeferencing is planned as a separate post-processing module on result folders.</li>
+<li>✅ <code>optimize_lidar_odometry</code> took about 35 positional arguments → since step 5b it takes a <code>Window</code> and option structs built from the config (19 parameters today).</li>
 <li>✅ <code>lidar_odometry_utils_optimizers.cpp</code> (about 3,000 lines) mixed optimizer math, the window loop, state hand-off and I/O → since step 6a one file per service: <code>scan_to_map</code>, <code>robust_lidar_odometry</code> (removed 2026-11-16), <code>consistency</code>, <code>imu_kinematics</code>, <code>normal_equations</code> and the window loop in <code>run_odometry</code>.</li>
 <li><code>core/</code> mixes pure math (NDT, ICP, pose graph) with I/O (LAZ export, session, file dialogs) → ✅ step 11: dMapper took over the few parts it used, and <code>core/</code> is gone.</li>
 </ul>
 <h2 id="5-folder-and-cmake-layout-built-in-step-7b">5. Folder and CMake layout (built in step 7b)</h2>
 <pre><code>src/domain/          -&gt; lib  lo_domain          (Eigen, manif, observation_equations)
 src/application/     -&gt; lib  lo_application     (lo_domain only)
-src/infrastructure/  -&gt; lib  lo_infrastructure  (lo_application, LASzip, toml, json, csv-parser, Fusion, TBB)
+src/infrastructure/  -&gt; lib  lo_infrastructure  (lo_application, LASzip, toml, json, csv-parser, Fusion, TBB, libssh2)
 src/presentation/gui -&gt; lib  lo_gui_view_model  (lo_infrastructure; the view-model only)
 src/presentation/gui (in the dMapper exe, the window: ImGui, GLFW, GL, file dialogs)
 src/presentation/cli (in the dMapper-cmd exe, the command line)
 src/main_gui.cpp     -&gt; exe  dMapper      (the window, no console)
 src/main.cpp         -&gt; exe  dMapper-cmd  (the command line, never a window)
-tests/               -&gt; unit tests, linking lo_infrastructure (and with it the inner layers)</code></pre>
+tests/               -&gt; unit tests, linking lo_gui_view_model and lo_infrastructure (and with it the inner layers)</code></pre>
 <p>Each library's include directories enforce the dependency rule: a domain file that includes LASzip doesn't compile. There is no <code>core</code> library any more (step 11). The vendored <code>3rdparty/</code> holds only what dMapper builds against.</p>
 <h2 id="6-migration-roadmap">6. Migration roadmap</h2>
 <p>Each step is one OpenSpec change, validated against the baseline.</p>
@@ -138,7 +140,7 @@ tests/               -&gt; unit tests, linking lo_infrastructure (and with it th
 </ol>
 <p>Steps 8–11 were added on 2026-10-03. They cover the goals that steps 0–7 still leave open.</p>
 <ol start="8">
-<li>✅ <b>Tests for loop closure and consistency</b> (done 2026-10-04, <code>loop-closure-consistency-tests</code>): <code>tests/synthetic_recording.{h,cpp}</code> drives two laps around a block (44 windows, 132,000 points, corners with the turn rate ramped over 0.5 s), shared with 6c's scene helpers, and <code>tests/memory_point_store.h</code> stands in for the <code>PointStore</code>. Findings, kept as expected failures (<code>doctest::should_fail</code>) with their cause:
+<li>✅ <b>Tests for loop closure and consistency</b> (done 2026-10-04, <code>loop-closure-consistency-tests</code>): <code>tests/synthetic_recording.{h,cpp}</code> drives two laps around a block (44 windows, 132,000 points, corners with the turn rate ramped over 0.5 s), shared with 6c's scene helpers, and <code>src/application/memory_point_store.h</code> stands in for the <code>PointStore</code>. Findings, kept as expected failures (<code>doctest::should_fail</code>) with their cause:
 <ul>
 <li><b>Loop closure</b> halves second-lap drift (575 → 112 mm, 5 loops), but moves a trajectory that is already right by 32 mm / 0.09°: each aligned revisit still registers a 1–3 cm "correction", and the pose graph spreads it. With points only within 6 m it accepted a false loop (1.5 m). Its scenarios take about 20 s each in Release and more than 15 minutes in Debug, so they are skipped in the regular run and run with <code>--no-skip</code> (user decision).</li>
 <li><b>Consistency</b> reduces window seams, but moves the truth by 6.4 mm (even NDT-fit noise).</li>
@@ -167,14 +169,14 @@ tests/               -&gt; unit tests, linking lo_infrastructure (and with it th
 </ul>
 <h2 id="8-decisions">8. Decisions</h2>
 <ul>
-<li><b>Parallelism is behind a port.</b> Domain and application code never include TBB; they use the <code>ParallelExecutor</code> port. The TBB adapter lives in infrastructure, and tests can use a serial, deterministic executor. What remains: the domain's parallel loops use <code>&lt;execution&gt;</code> from the standard library directly (<code>scan_to_map</code>, always parallel since <code>deterministic-multithread</code> and <code>builtin-multithread</code>; there is no setting). They are deterministic: <code>scan_to_map</code> sums each trajectory node's point terms in point order, with the nodes in parallel, so the results are the same bits with or without threads. <code>consistency</code> has its own flags and runs serially. Eigen, manif and observation_equations are allowed in the domain.</li>
+<li><b>Parallelism is behind a port.</b> Domain and application code never include TBB; they use the <code>ParallelExecutor</code> port. The TBB adapter lives in infrastructure, and tests can use a serial, deterministic executor. What remains: the domain's parallel loops use <code>&lt;execution&gt;</code> from the standard library directly (<code>scan_to_map</code>, always parallel since <code>deterministic-multithread</code> and <code>builtin-multithread</code>; there is no setting). They are deterministic: <code>scan_to_map</code> sums each trajectory node's point terms in point order, with the nodes in parallel, so the results are the same bits with or without threads. <code>consistency</code> runs its node lookup, smoothness terms and chunks in parallel too (<code>consistency-speedup</code>). Eigen, manif and observation_equations are allowed in the domain.</li>
 <li><b><code>core/</code> was wrapped and moved on touch</b> until step 11, which retired it (2026-10-05): what dMapper used lives in the layers, and new code doesn't take anything from HDMapping's <code>core</code> again.</li>
 <li><b>Test framework: doctest</b>, vendored under <code>3rdparty/</code> (single header, fast to compile).</li>
 <li><b>Baseline: <code>raw data/44</code>.</b> The validated scan (loops on every floor) with <code>settings/l2-vertical.toml</code> is the golden reference.</li>
-<li><b>Short cut for intermediate checks.</b> <code>44_short</code> (the first 30 s of 44, about 2.5 min to process) has its own manifest and checks every intermediate commit. The full 44 (about 25 min) runs once at the end of each change, because only it exercises loop closure.</li>
+<li><b>Short cut for intermediate checks.</b> <code>44_short</code> (the first 30 s of 44, about 1.5 min to process) has its own manifest and checks every intermediate commit. The full 44 (about 20 min) runs once at the end of each change, because only it exercises loop closure.</li>
 <li><b>Refactors must be bit-identical on <code>44_short</code>.</b> A pure refactor step must reproduce the <code>44_short</code> baseline exactly (trajectories, LAZ, results JSON apart from timing fields). This relies on the run being deterministic, which it is, threads included.</li>
 <li><b>One floating-point mode, exact refactors are bit-identical</b> (decided 2026-10-08, <code>fixed-pattern-precise-fp</code>). MSVC Release builds use <code>/fp:precise</code>; <code>/fp:fast</code> gained 0-2 % and made the long run depend on how the compiler ordered sums, which needed a second "precise" build, a second reference and a tolerance rule (decided 2026-10-02 and 2026-10-03, now gone). An exact refactor reproduces <code>44_short</code> and the full 44 bit for bit against the two manifests. A change that deliberately alters numerical behaviour sets new baselines in its own commit, after its effect is measured (<code>tools/compare_baseline.py --tolerance</code>, <code>tools/eval_odometry.py</code>).</li>
-<li><b>Domain names in code.</b> Use cases are <code>SplitIntoWindows</code>, <code>RunOdometry</code>, <code>CloseLoops</code> and so on. "Step 1" and "Step 2" remain only as GUI labels and in the user docs.</li>
+<li><b>Domain names in code.</b> Decided: use cases are named <code>SplitIntoWindows</code>, <code>RunOdometry</code>, <code>CloseLoops</code> and so on. This was never carried out: the code has <code>compute_step_1</code>, <code>optimize_windows</code> and <code>run_loop_closure</code>, and the window has no "Step 1" or "Step 2" labels.</li>
 </ul>
 <h2 id="9-open-questions">9. Open questions</h2>
 <ul>

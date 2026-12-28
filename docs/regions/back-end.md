@@ -33,8 +33,8 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
   they were. Its driver `run_consistency` (passes, timing lines; `consistency.cpp`) sets `motion_model_poses = poses` before each of the `num_constistency_iter`
   passes and shares one `ConsistencyData` between them.
 - Snapshot: `OdometrySnapshot` (`src/domain/odometry_snapshot.h`: windows, `m_g`,
-  `total_length_of_calculated_trajectory`, `consecutive_distance`); `write_odometry_snapshot` / `read_odometry_snapshot`,
-  called from `src/presentation/cli/cli.cpp`. The restore (`OdometryPipeline::restore_odometry`: window count and every
+  `total_length_of_calculated_trajectory`, `consecutive_distance`); `write_odometry_snapshot` (called from
+  `src/infrastructure/run_outputs.cpp`) / `read_odometry_snapshot` (from `src/presentation/cli/cli.cpp`). The restore (`OdometryPipeline::restore_odometry`: window count and every
   window's timestamps must match) is the orchestrator's.
 
 **What the others rely on:**
@@ -79,13 +79,15 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
   `most_distance_m` 0.05 (set on Livox 3's walk cut in two), `most_held_to_m` 0.02 (over it the warning "not held"; design
   D3, 2026-12-25: 400 made-up smooth passages 5.0 cm at best, 300 round ones 8.2 cm; of 60 with two small rocks 57 to
   0.9 cm or better, 3 warned, one rightly; the 12 right fits of the cut recording under 0.1 cm). Not yet tried on two
-  separate scans. Written into a result by the orchestrator's `merged_result.*`.
+  separate scans. Written into a result by the gui region's `merged_result.*`.
 - `src/application/loop_closure_replay.{h,cpp}`, `loop_closure_capture.h`,
   `src/infrastructure/loop_closure_capture_file.{h,cpp}`.
 - `src/application/loop_fine_time.{h,cpp}`: the fine-time placement (rule constants, patches, score curves, profile, edge
   classes, the scores port with its point and capture sources); the step itself, `loop_fine_time_step` (class
   `FineTimeStep`), is in `loop_fine_time_step.cpp`.
 - `src/application/loop_height_drift.{h,cpp}`: the height-drift edges.
+- `src/domain/loop_closure_summary.h`, `src/infrastructure/loop_closure_summary_json.{h,cpp}`: the results file's
+  `loop_closure` block.
 - `src/application/consistency.{h,cpp}`: `ConsistencyData` (points with nodes, chunks of 1e6 points, kept Cholesky
   analysis), `Consistency`.
 - `src/domain/odometry_snapshot.h`, `chi_square.h`, `src/infrastructure/odometry_snapshot_file.{h,cpp}`.

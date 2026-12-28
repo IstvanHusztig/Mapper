@@ -28,7 +28,7 @@ The orchestrator (the main session) gives you a question and a worktree. **Rules
    (create it) (`C:/Users/User/Downloads/dLidar/experiments/regions/gui/<date>-<question>/`). How the window looks
    and feels is the user's to judge: say what they should try, step by step, and what you could not test. What the
    user has already decided about the window is in your knowledge file; don't change it without a new decision.
-5. **Build in your worktree** with `python <worktree>/tools/step_checks.py` (it builds, tests and checks; about 7 min) or,
+5. **Build in your worktree** with `python <worktree>/tools/step_checks.py` (it builds, tests and checks; about 45 min, of which the Python tool tests take 35-39) or,
    for a quick build only, `python <worktree>/tools/step_checks.py --build-only`. Do not add build trees. The checks
    count only when run on your commit: commit, then run them (in the background; the shell cannot `sleep`).
 6. **Numbers, not verdicts.** No statement about the map, no "better" or "worse": what the user sees is

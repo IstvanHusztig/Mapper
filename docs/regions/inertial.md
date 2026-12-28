@@ -28,8 +28,8 @@ residuals and Jacobians of these terms; their weights come from the noise model 
   guess; it is the measurement of the motion edges.
 - The terms, called by the solver's `WindowProblem::linearize` in this fixed order after the NDT blocks:
   `add_motion_edge_terms`, `add_gyro_bias_prior`, `add_velocity_continuity`, `add_acceleration_terms`,
-  `add_velocity_priors` (start-velocity prior, zero velocity, weak end tie), `add_acceleration_offset_prior`
-  (`window_problem.cpp:41-48`). Each adds to a `WindowEquations` (matrix, rhs, `motion_cost`, `residuals`).
+  `add_velocity_priors` (start-velocity prior, zero velocity, weak end tie), `add_acceleration_offset_prior`, then the
+  surface pattern's hold, `add_surface_pattern_hold` (`window_problem.cpp:42-50`). Each adds to a `WindowEquations` (matrix, rhs, `motion_cost`, `residuals`).
 - After the window (`finish_window`, orchestrator): `update_gyro_bias_after_window`, `update_acc_term_after_window`, then
   `repropagate_window_tail`; then `place_window_after` places the next window after this one's re-propagated last node,
   and after that the map adds the window (map region; so the window's points enter the map with the re-propagated
@@ -47,8 +47,8 @@ residuals and Jacobians of these terms; their weights come from the noise model 
   `prepare_acc_term(..., i > 0, ...)`). The first window is registered against the seed map, built from points not yet motion-compensated.
 - Each term can be called alone on an empty `WindowEquations` with const inputs: the per-term table
   (`window_term_table.cpp::term_rows`) relies on it. The edges add their cost only when `equations.with_cost` is set.
-- Only the next window is placed after a window is done (change `chain-next-window-only`); on a run stopped by a non-finite
-  window distance `place_windows_after` places the rest once (the other cancelled exits do not call it).
+- Only the next window is placed after a window is done (change `chain-next-window-only`); on a run stopped because a
+  window's points cannot be read, or by a non-finite window distance, `place_windows_after` places the rest once.
 - The rest test is one function, `window_rests` (50 ms average, `rest_smoothing_half_width_s = 0.025`), used by the
   prediction, `window_at_rest` and `log_accelerometer_fit`.
 - The weights' formulas this region's code calls are the noise-budget's: `time_scaled_rotation_sigma` (through the
@@ -101,7 +101,7 @@ orchestrator).
   (bias estimated and removed once; blind corridor follows the accelerometer; rest stays put; tilt goes into the
   attitude; an IMU gap drops the stretched terms).
 - Replays: `python tools/run_replay.py <capture> <settings>` (captures in `tools/local_paths.toml`: 44_short 20–40 s,
-  Livox 3 100–130 s). Then `python tools/step_checks.py` (about 7 min) before handing back.
+  Livox 3 100–130 s). Then `python tools/step_checks.py` (about 45 min, of which the Python tool tests take 35-39) before handing back.
 - Readings that are this region's own:
   - per-term table (`log_window_terms`, `dMapper-cmd --probe table|summary <result or csv> [--windows N]`): the residual side (cost per
     residual, pull) of the rows `edge_position`, `edge_rotation`, `gyro_bias_prior`, `velocity_continuity`,

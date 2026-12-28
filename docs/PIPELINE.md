@@ -67,7 +67,7 @@ In more detail:
   - `optimize_lidar_odometry` adjusts the window's `poses` against the NDT map of the points so far, the motion-model prior and the gyro bias.
   - With `use_surface_pattern` the window is first matched against the reflectivity pattern of the windows before it and its middle node held there ([surface pattern](index.html#t-surface-pattern)).
   - With `use_place_after_lost_hold` the path may be moved after a [section without hold](index.html#t-without-hold); the windows' `poses` are moved after the last window.
-  - Afterwards the window's last nodes are re-propagated from the IMU (`handoff_tail_nodes`), and its points are added to the map. The map is a sliding local map, emptied as the trajectory advances.
+  - Afterwards the window's last nodes are re-propagated from the IMU (`handoff_tail_nodes`), and its points are added to the map. The map is a sliding local map: as the walk gets longer it is rebuilt from the newer half of its points.
 - **Loop closure** (`src/application/loop_closure.cpp`, with `use_loop_closure`):
   - It groups `loop_closure_segment_windows` windows into segments and looks for places visited twice.
   - Accepted loops correct the `poses` of all windows through a small pose graph.

@@ -51,7 +51,7 @@
 <ul>
 <li><code>reference_map_step.cpp::seed_map</code>: <code>state.initial_points</code> (front-end, raw sensor frame) placed with <code>state.m_g</code>; viewport <code>m_g.translation()</code>.</li>
 <li><code>reference_map_step.cpp::add_window_to_map</code>: the window's <code>WindowIntermediate</code> points (decimated in the sensor frame by the front-end) placed with the window's final poses; viewport <code>window.poses[0].translation()</code>.</li>
-<li><code>consistency.cpp</code> (back-end, per chunk, its own cells) and <code>loop_closure.cpp</code> (back-end, target points).</li>
+<li><code>consistency.cpp</code> (back-end, per chunk, its own cells) and <code>cloud_registration.cpp</code> (back-end, target points).</li>
 </ul></li>
 <li>Held-out points (<code>holdout_block_s</code>, <code>holdout.h</code>) are removed before both odometry inserts.</li>
 <li>Settings: <code>in_out_params_indoor</code> / <code>in_out_params_outdoor</code> (<code>NdtGridParameters</code>, only <code>resolution_*</code> is read here; 0.15 / 0.4 m in the sensor settings), <code>use_exact_ndt_bucket_statistics</code> (true in the three Livox files, false in <code>l2-vertical.toml</code>), <code>decimation</code> (0.03 m in <code>l2-vertical.toml</code> and <code>livox-vertical.toml</code>; 0.01 built in), <code>sliding_window_trajectory_length_threshold</code> (200 m shipped; the built-in default in <code>odometry_config.h</code> is 5 m).</li>
