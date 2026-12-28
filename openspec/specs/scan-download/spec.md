@@ -50,7 +50,7 @@ The system SHALL offer only finished scans, and SHALL wait with copying while dL
 - **THEN** it cannot be ticked and the reason is shown
 
 ### Requirement: A copy is whole or marked as partial
-The system SHALL give a copied scan its final folder name only when all its files are complete, SHALL continue an interrupted copy, and SHALL NOT overwrite a folder that exists. A continued copy SHALL read the last 64 MB again and write over them in place, so that the file never gets shorter; within one running dMapper it SHALL instead go on exactly where the connection was lost. Each file SHALL be forced to the disk every 32 MB and at its end.
+The system SHALL give a copied scan its final folder name only when all its files are complete, SHALL continue an interrupted copy, and SHALL NOT overwrite a folder that exists. A continued copy SHALL read the last 64 MB again and write over them in place, so that the file never gets shorter; within one running dMapper it SHALL instead go on exactly where the connection was lost, counting as written only what is forced to the disk: an interrupted copy SHALL be forced to the disk, and if that fails the last 64 MB SHALL be read again. Each file SHALL be forced to the disk every 32 MB and at its end.
 
 #### Scenario: The connection is lost
 - **WHEN** the Wi-Fi drops during a copy and the user starts it again
