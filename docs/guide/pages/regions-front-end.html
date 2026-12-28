@@ -84,7 +84,7 @@
 <li><code>src/domain/imu_kinematics.{h,cpp}</code>: rotation chains, gyro-bias removal, world-frame acceleration, rest test.</li>
 <li><code>src/domain/startup_gyro_bias.{h,cpp}</code>: <code>find_startup_gyro_bias</code>, the calm stretch the start-up bias comes from.</li>
 <li><code>src/domain/imu_sample.h</code>: <code>ImuSample</code>, <code>Imu</code>.</li>
-<li><code>src/infrastructure/recording_files.{h,cpp}</code>: <code>pair_recording_files</code>; <code>recording_hashes.{h,cpp}</code>: each recording file's name, size and SHA-256.</li>
+<li><code>src/infrastructure/recording_files.{h,cpp}</code>: <code>pair_recording_files</code>; <code>recording_hashes.{h,cpp}</code>: each recording file's name, size and SHA-256 (<code>sha256.{h,cpp}</code> computes it).</li>
 <li><code>src/infrastructure/recording_folder_source.{h,cpp}</code>: <code>RecordingFolderSource</code>, <code>load_imu</code> (CSV with header, or the legacy 7-column format), <code>load_point_cloud</code> (LASzip, lever arm, xy filter).</li>
 <li><code>src/infrastructure/fusion_orientation_estimator.{h,cpp}</code>: the Fusion AHRS adapter.</li>
 <li><code>src/infrastructure/folder_inputs.{h,cpp}</code>: <code>make_folder_inputs</code> (cache and preview folders next to the recording).</li>

@@ -203,16 +203,9 @@ None (`python tools/function_sizes.py src --min 80`, 2026-12-23: no function of 
   measured. `experiments/surface_pattern/sign/`, `place/`;
   `openspec/changes/archive/2026-12-23-place-after-lost-hold/design.md`.
 
-- **2026-12-02, the pair rows' derivative in the revisit fit (read-only; `tools/revisit_fit.py` `pair_rows`, now passage-fit's; design D36 of
-  `revisit-joint-fit`).** Each end of a pair was projected with its own knots' held translation and rotation, while
-  the update moves every knot fully. On the chain's level 2 update 3 (148-149.8 s) the per-end projection changes the
-  sideways class's wanted move along from 63.53 cm (exact rows, normal matrix rebuilt) to 59.95 cm; on the accepted
-  inputs 30.07 -> 36.31 cm. Rotation projectors make no difference. Codex's count holds: 2,027 local sideways rows carry
-  +49.82 cm (47.26 with exact rows; they are oblique faces, normals 7-17 % along the corridor). By finite difference a
-  common shift changes a pair's distance by 0.000, the rows as run report +0.08 to +0.18 per m; one projector per pair
-  cancels it but halves the step's prediction. Exact rows were built (by the back-end then) and break four guard tests
-  (D36); not merged. Evidence: `experiments/regions/lidar-matching/2026-12-02-pair-derivative/` (`pair_derivative.py`,
-  `span.out`, `split_current.out`).
+- **2026-12-02, the pair rows' derivative in the revisit fit** (read-only, design D36): each pair end is projected with
+  its own knot's held directions, so a common shift responds (+0.08 to +0.18 per m). Exact rows were built and break
+  four guard tests (D36); not merged. `experiments/regions/lidar-matching/2026-12-02-pair-derivative/`.
 - **2026-11-20 .. 12-02, the revisit fit prototype's pairs (`tools/revisit_fit.py`, now passage-fit's, design D2, D16,
   D35).** Not the NDT term: pairs of planar patches (one voxel in one 0.2 s knot interval) seen on two visits, searched
   along the patch's normal within the level's gate, kept only when other views of the same pass confirm the plane.
@@ -225,24 +218,12 @@ None (`python tools/function_sizes.py src --min 80`, 2026-12-23: no function of 
     at the fine level depending on a 0.17 m difference of the start (`experiments/passages/chain/bench/pairs_148.out`).
   - Open (Codex): each pair end is projected with its own knot's held directions while the update applies the full
     motion, so a rigid shift responds to the pair rows.
-- **2026-11-20, consistency harness: the NDT term's claim (F4, K8) and the cell test** (`consistency-harness` 5.4, 5.6,
-  5.8; 003103c, 54c04db, 907dc5b; tests `tests/lidar_claim_test.cpp`, `tests/unit_cases_ndt_test.cpp`; log
-  `experiments/consistency/fixtures/lidar_claim.log`; `experiments/consistency/fixtures.md` section 4). The term alone
-  (no motion model, no projection), information scale 1, 1 cm noise on every scan and map point, R = scatter / claimed
-  sigma (1 honest, above 1 claims more than it has), 500 room, 150 corridor, 60 wall trials. Room, exact map: fine grid
-  1.28 / 1.14 / 1.03 (x 1.28 [1.21, 1.37] excludes 1, not explained), coarse 1.00-1.03, both grids 1.40-1.54; map from
-  one earlier window: fine 1.66-2.85, coarse 1.46-1.52, both 2.00-2.56 (audit's hypothesis 1.4 / 1.8). Duplication: the
-  second grid adds 1.67-1.84× claimed information (audit 1.57-1.80) while the scatter stays (both / fine 0.93-1.00).
-  Map noise: R(one window) / R(exact) 1.61-2.22 fine, 1.43-1.66 both (hypothesis 1.41). The shipped scale 0.1 divides R
-  by 3.162 for a pure NDT solve (room 0.32-0.90); not exact in a real window. Corridor, constrained directions: exact
-  map 0.90-1.03 one grid, 1.25-1.34 both; one-window map 1.39-1.96 / 1.86-2.05. Blind directions (corridor along, wall
-  in plane): the term claims 0.09 / 0.2 mm, a 5 mm offset is pulled back 0.008-0.04 of it in the first step, 4.0-4.8 mm
-  left after 5 steps, not converged: R = 4-12 is not a scatter ratio. In the fixtures' loop chains the projection cut
-  the NDT weight along travel to at most 1.2e-4 of the sideways weight (the term practically off there, not shown
-  honest); with the shipped cell statistics a plain corridor was 925 along against 155 across (design D8). Fixture
-  artefact: a face 2.5 cm from a cell boundary gives the fine grid a 0.16 mm normal bias. K7 / C16 and K9 / F9: Known
-  flaws. Not concluded: a universal inflation factor (it depends on the geometry); the noise model has uniform density,
-  no ray geometry, no occlusion; nothing on a recording.
+- **2026-11-20, the NDT term's claim (F4, K8) and the cell test** (`consistency-harness` 5.4, 5.6, 5.8): R = scatter /
+  claimed sigma, room, exact map: fine 1.03-1.28, both grids 1.40-1.54 (the second grid adds claimed information, not
+  less scatter); map from one window 2.0-2.56; blind directions: the term does not hold, R is no scatter ratio; a plain
+  corridor with the shipped statistics reads 925 along / 155 across. Not concluded: a universal inflation factor; no ray
+  geometry, no occlusion; nothing on a recording. `experiments/consistency/fixtures.md` section 4,
+  `fixtures/lidar_claim.log`.
 - **2026-11-18** Livox 4 passage stall (stage 8), NDT information split by each cell's normal (new per-term rows
   `ndt_normal` / `ndt_in_plane`, merged 7a9d031): in windows 288–292 the in-plane part has 67–84 % of the NDT's
   stretch-along weight and pulls −33 to −43 mm at the result, the normal part −12 to +3.5 mm; calm windows 270–280:

@@ -52,9 +52,9 @@
 <tr><td>lidar-matching</td><td>What the LiDAR says about where a window is: a point against its cell (residual, Jacobian, the per-point rules, the degeneracy projection, the translation information), the reflectivity pattern of all surfaces against the windows before, and the place found again after a section without hold.</td><td><a href="../pages/regions-lidar-matching.html">lidar-matching.md</a></td></tr>
 <tr><td>inertial</td><td>A window's guess and its inertial terms: motion edges, velocity continuity, accelerometer terms, the gyro-bias and velocity carried from window to window, the hand-off.</td><td><a href="../pages/regions-inertial.html">inertial.md</a></td></tr>
 <tr><td>solver</td><td>From the terms' equations to the window's result: the normal equations, the Levenberg-Marquardt iterations and why they stop, the step, the window verdict.</td><td><a href="../pages/regions-solver.html">solver.md</a></td></tr>
-<tr><td>back-end</td><td>The corrections after the odometry: loop closure and the consistency pass, and the odometry snapshot they can run from.</td><td><a href="../pages/regions-back-end.html">back-end.md</a></td></tr>
+<tr><td>back-end</td><td>The corrections after the odometry: loop closure and the consistency pass, the odometry snapshot they can run from, and the fit of two results' clouds onto each other.</td><td><a href="../pages/regions-back-end.html">back-end.md</a></td></tr>
 <tr><td>passage-fit</td><td>The passage fit after the loop closure: a passage walked more than once is placed by what both ends see and its visits are laid on each other; a portion that cannot be shown to fit is not published.</td><td><a href="../pages/regions-passage-fit.html">passage-fit.md</a></td></tr>
-<tr><td>gui</td><td>The window and the result view: they show a run and a saved result as they are, take the user's input, and never change a number of the processing.</td><td><a href="../pages/regions-gui.html">gui.md</a></td></tr>
+<tr><td>gui</td><td>The window and the result view: they show a run and a saved result as they are, take the user's input, join two results into a new one, copy scans from a dLidar, and never change a number of the processing.</td><td><a href="../pages/regions-gui.html">gui.md</a></td></tr>
 <tr><td>noise-budget</td><td>Every weight of a window and its effect: the noise model, the per-term table, the weak-axis and heading diagnostics. It owns the weights' formulas, not the terms.</td><td><a href="../pages/regions-noise-budget.html">noise-budget.md</a></td></tr>
 <tr><td>verification</td><td>Whether a result is what it claims: the verification kit, the verify skills, the baselines, the analysis tools. It never edits <code>src/</code>.</td><td><a href="../pages/regions-verification.html">verification.md</a></td></tr>
 </table></div>
@@ -142,9 +142,10 @@ python tools/region_owners.py --survey                             # the weekly 
 <p><b>Decided.</b> What the user has decided is not proposed again, unless the facts have changed (a third more lines, or a second job):</p>
 <ul>
 <li>2026-12-23: passage-fit is taken out of back-end (10,810 lines).</li>
-<li>2026-12-23: gui is one region (16,517 lines, one job; not to be split for its size).</li>
+<li>2026-12-23: gui is one region (16,517 lines then, 22,839 with its new files on 2026-12-28; not to be split for its size).</li>
 <li>2026-12-23: reflectivity normalization stays the orchestrator's (small, rarely changed, fits no contract).</li>
 <li>2026-12-23: the passage fit's gyro bias from the rests stays inertial's.</li>
+<li>2026-12-28: the Downloader stays in gui (21 source files, 2,707 lines); looked at again when it has grown by a third.</li>
 </ul>
 <p><b>Carrying out an approved plan:</b> <code>owners.toml</code>, the agents' files (<code>.claude/agents/region-&lt;name&gt;.md</code>), the documents (written by <code>sonetd</code>), the search index, and <code>checked_to</code> moved on. All on a branch, merged by the orchestrator.</p>
 <h2 id="the-checks-in-one-place">The checks, in one place</h2>

@@ -17,9 +17,9 @@ Stage 7 of the [code-split plan](../code-split-and-region-agents-plan.md) built 
 | lidar-matching | What the LiDAR says about where a window is: a point against its cell (residual, Jacobian, the per-point rules, the degeneracy projection, the translation information), the reflectivity pattern of all surfaces against the windows before, and the place found again after a section without hold. | [lidar-matching.md](lidar-matching.md) |
 | inertial | A window's guess and its inertial terms: motion edges, velocity continuity, accelerometer terms, the gyro-bias and velocity carried from window to window, the hand-off. | [inertial.md](inertial.md) |
 | solver | From the terms' equations to the window's result: the normal equations, the Levenberg-Marquardt iterations and why they stop, the step, the window verdict. | [solver.md](solver.md) |
-| back-end | The corrections after the odometry: loop closure and the consistency pass, and the odometry snapshot they can run from. | [back-end.md](back-end.md) |
+| back-end | The corrections after the odometry: loop closure and the consistency pass, the odometry snapshot they can run from, and the fit of two results' clouds onto each other. | [back-end.md](back-end.md) |
 | passage-fit | The passage fit after the loop closure: a passage walked more than once is placed by what both ends see and its visits are laid on each other; a portion that cannot be shown to fit is not published. | [passage-fit.md](passage-fit.md) |
-| gui | The window and the result view: they show a run and a saved result as they are, take the user's input, and never change a number of the processing. | [gui.md](gui.md) |
+| gui | The window and the result view: they show a run and a saved result as they are, take the user's input, join two results into a new one, copy scans from a dLidar, and never change a number of the processing. | [gui.md](gui.md) |
 | noise-budget | Every weight of a window and its effect: the noise model, the per-term table, the weak-axis and heading diagnostics. It owns the weights' formulas, not the terms. | [noise-budget.md](noise-budget.md) |
 | verification | Whether a result is what it claims: the verification kit, the verify skills, the baselines, the analysis tools. It never edits `src/`. | [verification.md](verification.md) |
 
@@ -196,9 +196,10 @@ lines. A knowledge file over about 300 lines is first shortened.
 second job):
 
 - 2026-12-23: passage-fit is taken out of back-end (10,810 lines).
-- 2026-12-23: gui is one region (16,517 lines, one job; not to be split for its size).
+- 2026-12-23: gui is one region (16,517 lines then, 22,839 with its new files on 2026-12-28; not to be split for its size).
 - 2026-12-23: reflectivity normalization stays the orchestrator's (small, rarely changed, fits no contract).
 - 2026-12-23: the passage fit's gyro bias from the rests stays inertial's.
+- 2026-12-28: the Downloader stays in gui (21 source files, 2,707 lines); looked at again when it has grown by a third.
 
 **Carrying out an approved plan:** `owners.toml`, the agents' files (`.claude/agents/region-<name>.md`), the documents
 (written by `sonetd`), the search index, and `checked_to` moved on. All on a branch, merged by the orchestrator.
