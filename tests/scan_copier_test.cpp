@@ -179,6 +179,29 @@ TEST_CASE("scan copier: a copy interrupted again and again never has less than b
     CHECK(content(c.copy(scan, hooks) / "lidar0007.laz") == c.laz);
 }
 
+TEST_CASE("scan copier: only what is forced to the disk counts as written, also after an interruption")
+{
+    Copying c;
+    const RemoteScan scan = c.scan();
+    WrittenHere written;
+    const fs::path laz = c.destination / "dLidar-scan-0007.part" / "lidar0007.laz";
+    int reads = 0;
+    c.scanner.before_read = [&] {
+        if (written.contains(laz) && fs::file_size(laz) > 0)
+        {
+            CHECK(written.at(laz) == 0); // under 32 MB nothing is forced yet
+            if (++reads == 20)
+                throw RemoteError(RemoteError::Kind::Lost, "Wi-Fi");
+        }
+    };
+    CHECK_THROWS_AS(c.copy(scan, {.written = &written}), RemoteError);
+    REQUIRE(reads == 20);
+    REQUIRE(written.contains(laz));
+    CHECK(written.at(laz) == fs::file_size(laz)); // forced when the copy was interrupted
+    c.scanner.before_read = nullptr;
+    CHECK(content(c.copy(scan, {.written = &written}) / "lidar0007.laz") == c.laz);
+}
+
 TEST_CASE("scan copier: what is read again needs no more room on the disk")
 {
     Copying c;

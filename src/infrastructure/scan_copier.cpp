@@ -116,50 +116,104 @@ std::uint64_t certain_bytes(const RemoteScan &scan, std::size_t k, const fs::pat
     return have > read_again ? have - read_again : 0;
 }
 
-// have: how much of it is there for certain; what follows is read again and written over, so that a copy interrupted once
-// more has not less than before
+// The file on the PC while it is copied. In written only what is forced to the disk counts, also when the copy is
+// interrupted: a drive taken out afterwards then holds it.
+class CopyTarget
+{
+public:
+    // have: how much of it is there for certain; what follows is written over, so that a copy interrupted once more has not
+    // less than before
+    CopyTarget(const fs::path &path, const RemoteFile &file, std::uint64_t have, WrittenHere *written)
+        : path_(path), out_(path, fs::exists(path) && size_of(path) <= file.size), have_(have), forced_(have), written_(written)
+    {
+        if (!out_.is_open() || !out_.go_to(have))
+            throw CopyError("\"" + path_.string() + "\" can't be written.");
+        note_forced();
+    }
+    std::uint64_t have() const { return have_; }
+
+    void write(const char *data, std::size_t size)
+    {
+        check(out_.write(data, size));
+        have_ += size;
+        if (have_ - forced_ >= forced_every)
+            force();
+    }
+
+    void force()
+    {
+        check(out_.force_to_disk());
+        forced_ = have_;
+        note_forced();
+    }
+
+    // the copy ends before its time: what is written so far is kept if the disk takes it
+    void interrupted()
+    {
+        if (!disk_failed_ && out_.force_to_disk())
+        {
+            forced_ = have_;
+            note_forced();
+        }
+        else if (written_) // what was written just before may be lost as well: the next Start reads it again
+            written_->erase(path_);
+    }
+
+private:
+    void note_forced()
+    {
+        if (written_)
+            (*written_)[path_] = forced_;
+    }
+    void check(bool done)
+    {
+        if (done)
+            return;
+        disk_failed_ = true;
+        throw CopyError("\"" + path_.string() + "\" can't be written: is the disk full?");
+    }
+
+    fs::path path_;
+    DurableFile out_;
+    std::uint64_t have_, forced_;
+    WrittenHere *written_;
+    bool disk_failed_ = false;
+};
+
+void copy_the_rest(RemoteReader &reader, const RemoteFile &file, CopyTarget &target, std::uint64_t before, const CopyHooks &hooks)
+{
+    std::vector<char> part(part_bytes);
+    while (target.have() < file.size)
+    {
+        if (hooks.checkpoint)
+            hooks.checkpoint();
+        const std::size_t got = reader.read(part.data(), part.size());
+        if (got == 0)
+            throw CopyError(file.name + " ended early: it was changed on dLidar meanwhile. List the scans again.");
+        target.write(part.data(), got);
+        if (hooks.progress)
+            hooks.progress(before + target.have());
+    }
+    target.force();
+}
+
+// have: as in CopyTarget
 void copy_file(RemoteScanner &scanner, const std::string &from, const RemoteFile &file, const fs::path &to, std::uint64_t have,
                std::uint64_t before, const CopyHooks &hooks)
 {
     if (have == file.size && fs::exists(to))
         return;
-    DurableFile out(to, fs::exists(to) && size_of(to) <= file.size);
-    if (!out.is_open() || !out.go_to(have))
-        throw CopyError("\"" + to.string() + "\" can't be written.");
-    const auto note_written = [&] {
-        if (hooks.written)
-            (*hooks.written)[to] = have;
-    };
-    note_written();
-    const auto check = [&](bool written) {
-        if (written)
-            return;
-        if (hooks.written) // what was written just before may be lost as well: the next Start reads it again
-            hooks.written->erase(to);
-        throw CopyError("\"" + to.string() + "\" can't be written: is the disk full?");
-    };
-    std::uint64_t forced = have;
+    CopyTarget target(to, file, have, hooks.written);
     const auto reader = scanner.open(from, have);
-    std::vector<char> part(part_bytes);
-    while (have < file.size)
+    try
     {
-        if (hooks.checkpoint)
-            hooks.checkpoint();
-        const std::size_t got = reader->read(part.data(), part.size());
-        if (got == 0)
-            throw CopyError(file.name + " ended early: it was changed on dLidar meanwhile. List the scans again.");
-        check(out.write(part.data(), got));
-        have += got;
-        note_written();
-        if (have - forced >= forced_every)
-        {
-            check(out.force_to_disk());
-            forced = have;
-        }
-        if (hooks.progress)
-            hooks.progress(before + have);
+        copy_the_rest(*reader, file, target, before, hooks);
     }
-    check(out.force_to_disk());
+    catch (...)
+    {
+        target.interrupted();
+        throw;
+    }
 }
 
 // Windows refuses to rename a folder for a moment while a virus scanner or the search reads a new file in it

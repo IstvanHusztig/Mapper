@@ -1233,14 +1233,14 @@ std::vector<int> cross_floor_revisits(const std::vector<LoopClosureSegment> &seg
     return out;
 }
 
-void loop_window_points(const Window &window, int w, const OdometryConfig &params, PointStore &point_store, std::vector<Eigen::Vector3d> &local,
+bool loop_window_points(const Window &window, int w, const OdometryConfig &params, PointStore &point_store, std::vector<Eigen::Vector3d> &local,
                         std::vector<int> &node)
 {
     local.clear();
     node.clear();
     std::vector<Point3Di> window_points;
     if (!point_store.load(PointSet::WindowIntermediate, w, window_points))
-        return;
+        return false;
     remove_held_out(window_points, params.holdout_block_s);
     const int nodes = static_cast<int>(window.poses.size());
     for (const auto &p : window_points)
@@ -1251,11 +1251,13 @@ void loop_window_points(const Window &window, int w, const OdometryConfig &param
         local.push_back(p.point);
         node.push_back(p.index_pose);
     }
+    return true;
 }
 
 LoopSegmentPoints loop_segment_points(const std::vector<Window> &windows, const LoopClosureSegment &s, const OdometryConfig &params,
                                       PointStore &point_store, bool keep_local)
 {
+    LoopSegmentPoints out;
     std::vector<Eigen::Vector3d> points, local;
     std::vector<int> window, node;
     std::vector<Eigen::Vector3d> window_local;
@@ -1263,7 +1265,8 @@ LoopSegmentPoints loop_segment_points(const std::vector<Window> &windows, const 
     for (int w = s.first_window; w <= s.last_window; w++)
     {
         const auto &tr = windows[w].poses;
-        loop_window_points(windows[w], w, params, point_store, window_local, window_node);
+        if (!loop_window_points(windows[w], w, params, point_store, window_local, window_node))
+            out.unread.push_back(w);
         for (size_t k = 0; k < window_local.size(); k++)
         {
             points.push_back(tr[window_node[k]] * window_local[k]);
@@ -1278,7 +1281,6 @@ LoopSegmentPoints loop_segment_points(const std::vector<Window> &windows, const 
     for (size_t k = 0; k < points.size(); k++)
         if (seen.insert(voxel_key(points[k], 0.1)).second)
             kept.push_back(k);
-    LoopSegmentPoints out;
     out.points = take(points, kept);
     if (keep_local)
         out.local = take(local, kept);
@@ -1408,6 +1410,19 @@ namespace
             }
         return added;
     }
+
+    // one message for all of them, the windows counted from 1 as in the odometry's messages
+    void warn_unread_windows(const std::vector<LoopSegmentPoints> &segments, Logger &logger)
+    {
+        std::string names;
+        int count = 0;
+        for (const LoopSegmentPoints &s : segments)
+            for (const int w : s.unread)
+                names += (count++ ? ", " : "") + std::to_string(w + 1);
+        if (count > 0)
+            log_warning(logger) << "loop closure: the points of " << count << " window(s) can't be read again, their segments are compared without them: window "
+                                << names;
+    }
 } // namespace
 
 int run_loop_closure(std::vector<Window> &windows, const OdometryConfig &params, PointStore &point_store, Logger &logger,
@@ -1426,6 +1441,7 @@ int run_loop_closure(std::vector<Window> &windows, const OdometryConfig &params,
                 checkpoint();
             points.push_back(loop_segment_points(windows, s, params, point_store, params.loop_closure_fine_time_placement));
         }
+    warn_unread_windows(points, logger);
     PointRegistrations registrations(points, params, checkpoint);
     PointFineTimeScores fine_time(points, segments, point_store, params);
 

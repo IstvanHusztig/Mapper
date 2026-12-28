@@ -23,8 +23,9 @@ class CopyError : public std::runtime_error
 // The last part an interrupted copy wrote is read again: after a power cut it can be empty although the size is right.
 inline constexpr std::uint64_t part_read_again = 64ull << 20;
 
-// How far this program has written each file since it started. No power cut can have emptied that, so a copy interrupted by
-// a lost connection goes on exactly there and not part_read_again before it. After a failed write the file is not in it.
+// How far this program has written each file and forced it to the disk since it started. Neither a power cut nor a drive
+// taken out can have emptied that, so a copy interrupted by a lost connection goes on exactly there and not part_read_again
+// before it. After a failed write the file is not in it.
 using WrittenHere = std::map<std::filesystem::path, std::uint64_t>;
 
 struct CopyHooks

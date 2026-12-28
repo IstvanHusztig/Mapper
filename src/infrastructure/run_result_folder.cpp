@@ -145,13 +145,24 @@ std::vector<ResultChunk> read_result_chunks(const fs::path &folder)
     return chunks;
 }
 
+namespace
+{
+    // <date-time><extension> of <prefix><version>_<date-time><extension>, then the whole name for two of one minute
+    std::pair<std::string, std::string> order_of_run_file(const fs::path &file, const std::string &prefix)
+    {
+        const std::string name = file.filename().string();
+        const std::size_t after_version = name.find('_', prefix.size());
+        return {after_version == std::string::npos ? std::string() : name.substr(after_version + 1), name};
+    }
+}
+
 std::optional<fs::path> newest_run_file(const fs::path &folder, const std::string &prefix, const std::string &extension)
 {
     std::optional<fs::path> newest;
     std::error_code ec;
     for (const fs::directory_entry &e : fs::directory_iterator(folder, ec))
         if (e.is_regular_file(ec) && e.path().filename().string().starts_with(prefix) && e.path().extension() == extension &&
-            (!newest || newest->filename() < e.path().filename()))
+            (!newest || order_of_run_file(*newest, prefix) < order_of_run_file(e.path(), prefix)))
             newest = e.path();
     return newest;
 }
