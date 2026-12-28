@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 966 cases (7 should_fail, 42 skip), 7263 assertions, 772 python tests
-# assertions by macro: CHECK 5173, CHECK_FALSE 717, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 14, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1279, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 167 of them in asserting helpers; 437 calls of helpers, 2601 values, 1249 loop lines, 3495 number lines; 114 built files; 2479 python assertions
+# totals: 969 cases (7 should_fail, 42 skip), 7274 assertions, 772 python tests
+# assertions by macro: CHECK 5179, CHECK_FALSE 718, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 15, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1282, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 167 of them in asserting helpers; 438 calls of helpers, 2603 values, 1250 loop lines, 3503 number lines; 114 built files; 2479 python assertions
 # python lines by kind: assert 2501, call 122, conditional 2, default 111, guarded 108, loop 166, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -4282,6 +4282,18 @@
   loop: for (size_t k = 0; unchanged && k < before.size(); k++)
   assert: CHECK(result.loops == 0)
   assert: CHECK(unchanged)
+
+[case] tests/loop_closure_test.cpp :: loop closure: a segment names its windows whose points can't be read again
+  markers: -
+  value: std::vector<Window> windows(3)
+  number: p.point = Eigen::Vector3d(params.min_distance_lidar + 1.0, 0.0, 0.0)
+  number: p.index_pose = 0
+  number: store.save(PointSet::WindowIntermediate, 0, {p})
+  number: store.save(PointSet::WindowIntermediate, 2, {})
+  number: segment.first_window = 0
+  number: segment.last_window = 2
+  assert: CHECK(read.unread == std::vector<int>{1})
+  assert: CHECK(read.points.size() == 1)
 
 [case] tests/loop_closure_test.cpp :: loop closure revisits: the path walked ignores standing still and counts walking
   markers: -
@@ -11746,6 +11758,13 @@
   assert: CHECK_FALSE(r.solver_readings.has_value())
   assert: CHECK(r.not_recorded[2].find("log") != std::string::npos)
 
+[case] tests/run_result_test.cpp :: run result: the newest of a run's files is the one of the last date, whatever the version
+  markers: -
+  loop: for (const char *name : {"dMapper_params_27.1a_2027-01-08_10-00.toml", "dMapper_params_27.1_2027-03-01_09-00.toml", "dMapper_params_0.1.0_2026-12-28_12-00.toml", "dMapper_results_27.1a_2027-04-01_09-00.json"})
+  assert: REQUIRE(newest)
+  assert: CHECK(newest->filename() == "dMapper_params_27.1_2027-03-01_09-00.toml")
+  assert: CHECK_FALSE(newest_run_file(dir, "dMapper_log_", ".txt"))
+
 [case] tests/run_result_test.cpp :: run result: rows of more than one invocation and a missing feature table are refused
   markers: -
   assert: CHECK_THROWS_WITH(read_run_result(dir, dir / "params.toml"), doctest::Contains("more than one invocation"))
@@ -12607,6 +12626,19 @@
   value: const std::uint64_t now = bytes_to_copy(scan, c.destination, 10000, &written)
   assert: CHECK(now == to_copy - 3000)
   assert: CHECK(content(c.copy(scan, hooks) / "lidar0007.laz") == c.laz)
+
+[case] tests/scan_copier_test.cpp :: scan copier: only what is forced to the disk counts as written, also after an interruption
+  markers: -
+  call: c.scan()
+  value: int reads = 0
+  number: [before_read] if (written.contains(laz) && fs::file_size(laz) > 0)
+  assert: [before_read] CHECK(written.at(laz) == 0)
+  number: [before_read] if (++reads == 20)
+  assert: CHECK_THROWS_AS(c.copy(scan, {.written = &written}), RemoteError)
+  assert: REQUIRE(reads == 20)
+  assert: REQUIRE(written.contains(laz))
+  assert: CHECK(written.at(laz) == fs::file_size(laz))
+  assert: CHECK(content(c.copy(scan, {.written = &written}) / "lidar0007.laz") == c.laz)
 
 [case] tests/scan_copier_test.cpp :: scan copier: what is read again needs no more room on the disk
   markers: -
