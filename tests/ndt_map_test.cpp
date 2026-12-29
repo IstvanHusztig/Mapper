@@ -307,3 +307,42 @@ TEST_CASE("update_rgd: every cell carries the inverse of its covariance, refresh
         CHECK(std::memcmp(inverse->data(), expected.data(), 9 * sizeof(double)) == 0);
     }
 }
+
+TEST_CASE("match_ndt_cell: which cell a point may be compared with, by the rule each user asks for")
+{
+    const Eigen::Vector3d size(0.5, 0.5, 0.5), point(1.1, 1.1, 1.1), above(1.2, 1.2, 5.0), below(1.2, 1.2, -5.0);
+    NdtBucket cell{};
+    cell.number_of_points = 2;
+    cell.mean = Eigen::Vector3d(1.2, 1.2, 1.2);
+    cell.cov = Eigen::Matrix3d::Identity() * 0.03 * 0.03;
+    cell.normal_vector = Eigen::Vector3d::UnitZ();
+    const auto matched = [&](const Eigen::Vector3d &p, const NdtCellRule &rule)
+    {
+        const NDTBucketMapType buckets{{ndt_cell_index(point, size), cell}};
+        Eigen::Matrix3d scratch;
+        const NdtCellMatch match = match_ndt_cell(buckets, size, p, rule, scratch);
+        CHECK((match.cell == nullptr) == (match.inverse == nullptr));
+        return match.cell != nullptr;
+    };
+    CHECK(matched(point, {}));
+    CHECK_FALSE(matched(point + Eigen::Vector3d(0.5, 0.0, 0.0), {})); // no cell there
+
+    SUBCASE("the number of points")
+    {
+        CHECK(matched(point, {.min_points = 2}));
+        CHECK_FALSE(matched(point, {.min_points = 3}));
+    }
+    SUBCASE("the side seen; a cell without a normal has none")
+    {
+        CHECK(matched(point, {.seen_from = &above}));
+        CHECK_FALSE(matched(point, {.seen_from = &below}));
+        cell.normal_vector.setZero();
+        CHECK(matched(point, {.seen_from = &below}));
+    }
+    SUBCASE("a nearly flat cell has no usable inverse, whatever the rule")
+    {
+        cell.cov(2, 2) = 1e-6;
+        CHECK_FALSE(matched(point, {}));
+        CHECK_FALSE(matched(point, {.seen_from = &above, .min_points = 2}));
+    }
+}

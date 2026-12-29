@@ -58,12 +58,11 @@ namespace
         for (size_t k = 0; k < source.size(); k++)
         {
             const Eigen::Vector3d &p = source[k];
-            const auto it = buckets.find(ndt_cell_index(T * p, b));
-            if (it == buckets.end() || it->second.number_of_points < 3)
+            Eigen::Matrix3d scratch;
+            const auto [cell, inverse] = match_ndt_cell(buckets, b, T * p, NdtCellRule{.min_points = 3}, scratch);
+            if (cell == nullptr)
                 continue;
-            const Eigen::Matrix3d infm = it->second.cov.inverse();
-            if (!infm.allFinite() || (infm.array().abs() > 100000.0).any())
-                continue;
+            const Eigen::Matrix3d &infm = *inverse;
             Eigen::Matrix<double, 6, 6, Eigen::RowMajor> a;
             point_to_point_source_to_target_tait_bryan_wc_AtPA_simplified(
                 a, pose.px, pose.py, pose.pz, pose.om, pose.fi, pose.ka, p.x(), p.y(), p.z(),
@@ -72,7 +71,7 @@ namespace
             point_to_point_source_to_target_tait_bryan_wc_AtPB_simplified(
                 v, pose.px, pose.py, pose.pz, pose.om, pose.fi, pose.ka, p.x(), p.y(), p.z(),
                 infm(0, 0), infm(0, 1), infm(0, 2), infm(1, 0), infm(1, 1), infm(1, 2), infm(2, 0), infm(2, 1), infm(2, 2),
-                it->second.mean.x(), it->second.mean.y(), it->second.mean.z());
+                cell->mean.x(), cell->mean.y(), cell->mean.z());
             e.AtPA += a;
             e.AtPB -= v;
             if (source_slot)
