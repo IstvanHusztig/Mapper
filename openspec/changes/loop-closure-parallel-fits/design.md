@@ -47,6 +47,19 @@ then runs through its segments. The size is a constant in the code and not deriv
 64 are measured and the smallest that keeps the gain is taken, because the group is also how long Pause has to wait. The
 result does not depend on it. `ready_` is emptied after each group, so memory does not grow with the walk.
 
+Measured 2026-12-29 (PC with 8 cores, 16 logical), every result identical with one fit after the other, peak memory unchanged
+(1.6 and 2.4 GB):
+
+| Fits per group | Garage 2: stage, longest wait | Livox 3: stage, longest wait |
+|---|---|---|
+| one by one (before) | 171 s, 4 s | 345 s, 3 s |
+| 16 | 38 s, 9 s | 84 s, 6 s |
+| 32 | 35 s, 12 s | 78 s, 8 s |
+| 64 | 34 s, 23 s | 73 s, 13 s |
+
+32 is taken: 16 shortens the wait by 2-3 s and lengthens every run by 4-5 s. The rough search is about 95 % of the fits'
+computing time (418 of 436 s and 800 of 847 s), the fine fit 4 %.
+
 **D4. Pause and stop.** `checkpoint()` is called on the run's own thread before each group, and as today before a fit that
 is computed when asked for. The workers never call it: it blocks on a pause and throws on a stop.
 

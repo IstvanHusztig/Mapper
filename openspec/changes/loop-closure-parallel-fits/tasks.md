@@ -23,7 +23,7 @@ Side branch from master in a standing worktree. No existing test changes. Nothin
 
 ## 4. Checks
 
-- [ ] 4.1 The walks of 1.1 again from their snapshots: captures byte for byte identical; times and peak memory side by
+- [x] 4.1 The walks of 1.1 again from their snapshots: captures byte for byte identical; times and peak memory side by
       side; group sizes 16, 32 and 64, the longest wait for Pause
 - [x] 4.2 `tools/complexity_check.py` and the structure review; the fixes from it
 - [ ] 4.3 Step checks on the branch; the full 44 and Livox 3 identical with their manifests
