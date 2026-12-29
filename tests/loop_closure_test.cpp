@@ -3230,3 +3230,90 @@ TEST_CASE("loop closure time-support limit: refused without the readings rule an
     config.loop_closure_time_support_limit = false;
     CHECK(replay_loop_closure(capture, config, logger).report.outcome == "applied");
 }
+
+// ---- revisits the drift lifted apart (loop_closure_height_drift_max_m) in the whole loop closure ----
+namespace
+{
+    constexpr int drift_first_later = 71, drift_revisits = 8; // segments 71 to 78 pass the place of segments 0 to 7 again
+    constexpr double lifted_m = 1.9;
+
+    // 1 m per window: 32 m along x, round a block (252 m) on which the odometry climbs 1.9 m that the walk did not, and
+    // the 32 m again
+    std::vector<Window> lifted_walk()
+    {
+        std::vector<Window> windows;
+        const auto at = [](double s) -> Eigen::Vector3d {
+            if (s < 32.0)
+                return {s, 0.0, 0.0};
+            const double z = lifted_m * std::min(1.0, (s - 32.0) / 252.0);
+            if (s < 142.0)
+                return {32.0, s - 32.0, z};
+            if (s < 174.0)
+                return {174.0 - s, 110.0, z};
+            if (s < 284.0)
+                return {0.0, 284.0 - s, z};
+            return {s - 284.0, 0.0, z};
+        };
+        for (int w = 0; w < 316; w++)
+        {
+            Window window;
+            for (int n = 0; n < 3; n++)
+            {
+                window.poses.push_back(Eigen::Translation3d(at(w + n / 3.0)) * Eigen::Affine3d::Identity());
+                window.timestamps.emplace_back(w + n / 3.0, 0.0);
+            }
+            window.motion_model_poses = window.poses;
+            windows.push_back(window);
+        }
+        return windows;
+    }
+
+    // `agreeing` later segments registered onto the first pass, 1.9 m lower: more than a cross-floor edge may move
+    Closed close_lifted_walk(double max_m, int agreeing)
+    {
+        OdometryConfig config = loop_closure_config();
+        config.loop_closure_cross_floor_max_vertical_m = 4.0;
+        config.loop_closure_height_drift_max_m = max_m;
+        Closed c;
+        c.windows = lifted_walk();
+        const std::vector<LoopClosureSegment> segments = loop_closure_segments(c.windows, config);
+        REQUIRE(segments.size() == drift_first_later + drift_revisits);
+        std::vector<LoopClosureTry> tries;
+        for (int k = 0; k < agreeing; k++)
+        {
+            LoopClosureTry t;
+            t.i = k;
+            t.j = drift_first_later + k;
+            t.cross_floor = t.registered = true;
+            t.overlap_before = 0.14;
+            t.overlap_after = 0.6;
+            t.correction.translation().z() = -lifted_m;
+            t.shift_m = lifted_m;
+            t.centre = segments[t.j].center;
+            t.information = Eigen::Matrix<double, 6, 6>::Identity() * 1e6;
+            tries.push_back(t);
+        }
+        GivenRegistrations registrations(tries);
+        c.loops = close_loops(c.windows, segments, registrations, config, c.logger, &c.report);
+        return c;
+    }
+}
+
+TEST_CASE("loop closure height drift: refused revisits that agree take the climb out of the walk")
+{
+    const Closed on = close_lifted_walk(3.0, drift_revisits);
+    CHECK(on.loops == drift_revisits);
+    for (std::size_t w = 284; w < on.windows.size(); w++)
+    {
+        CAPTURE(w);
+        CHECK(std::abs(on.windows[w].poses.front().translation().z()) < 0.1);
+    }
+    CHECK(on.windows.front().poses.front().translation().norm() < 1e-6);
+
+    // switched off, and with one segment fewer than have to agree: every node stays
+    for (const Closed &c : {close_lifted_walk(0.0, drift_revisits), close_lifted_walk(3.0, 4)})
+    {
+        CHECK(c.loops == 0);
+        CHECK(max_error(all_poses(c.windows), all_poses(lifted_walk())).position == 0.0);
+    }
+}

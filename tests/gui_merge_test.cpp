@@ -69,8 +69,8 @@ namespace
     }
 
     // a result of one chunk: a walk along x through this passage, everything moved into the result's own map; the two rocks
-    // marked as merging spots
-    void make_result(const fs::path &folder, unsigned seed, const Eigen::Affine3d &to_map, const Eigen::Vector3d &click_error)
+    // marked as merging spots. blur_m: every point moved by up to this much, so that no surface is left
+    void make_result(const fs::path &folder, unsigned seed, const Eigen::Affine3d &to_map, const Eigen::Vector3d &click_error, double blur_m = 0.0)
     {
         fs::create_directories(folder);
         std::ofstream(folder / "session_poses.mrp") << "1\nscan_lio_0.laz\n1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n";
@@ -89,9 +89,11 @@ namespace
         }
         std::vector<Eigen::Vector3d> points;
         std::vector<double> times;
+        std::mt19937 engine(seed + 100);
+        const auto blur = [&] { return blur_m * (engine() / 2147483648.0 - 1.0); };
         for (const Eigen::Vector3d &p : passage(seed))
         {
-            points.push_back(to_map * p);
+            points.push_back(to_map * p + (blur_m > 0.0 ? Eigen::Vector3d(blur(), blur(), blur()) : Eigen::Vector3d::Zero()));
             times.push_back(1.0 + 29.0 * times.size() / 86000.0);
         }
         REQUIRE(exportLaz((folder / "scan_lio_0.laz").string(), points, std::vector<unsigned short>(points.size(), 100), times, 0, 0, 0));
@@ -385,4 +387,42 @@ TEST_CASE("merge: while a scan is processed it waits, and goes on afterwards; ma
     merger.wait();
     CHECK(merger.state().step == MergeState::Step::None);
     CHECK_FALSE(merger.state().error.empty());
+}
+
+TEST_CASE("merge: two clouds that do not lie on each other at the spots are refused, and nothing can be saved")
+{
+    Desk desk("strangers");
+    REQUIRE(desk.frames_until([&] { return desk.merge.clouds().size() == 2; }));
+    MergeChoice choice;
+    const MergeReady ready = desk.choose(choice);
+    REQUIRE(ready.ask);
+    MergeAsk strangers = *ready.ask; // the marks agree, the clouds around them don't
+    strangers.second = desk.folder.path / "strange";
+    make_result(strangers.second, 5, known_move().inverse(), Eigen::Vector3d::Zero(), 1.0);
+    CloudMerger &merger = desk.model.merger();
+    merger.fit(strangers);
+    merger.wait();
+    CHECK(merger.state().step == MergeState::Step::None);
+    CHECK(merger.state().error.find("the two clouds do not lie on each other at the spots") != std::string::npos);
+    merger.save();
+    merger.wait();
+    CHECK(desk.written().empty());
+    merger.fit(*ready.ask); // the right ones afterwards
+    merger.wait();
+    CHECK(merger.state().step == MergeState::Step::Fitted);
+    CHECK(merger.state().error.empty());
+}
+
+TEST_CASE("merge dialog: a direction the surfaces do not hold is warned of, by its name")
+{
+    cloud_merge::MergeFit fit;
+    fit.share = 0.9;
+    fit.median_distance_m = 0.005;
+    fit.held_to_m = 0.001;
+    CHECK(fit_words(fit).warning.empty());
+    CHECK(fit_words(fit).found.find("90 %") == 0);
+    fit.held_to_m = std::numeric_limits<double>::infinity();
+    CHECK(fit_words(fit).warning.find("do not hold cloud 2 in one direction, usually along the passage") != std::string::npos);
+    fit.weakest_direction = Eigen::Vector3d::UnitZ();
+    CHECK(fit_words(fit).warning.find("do not hold cloud 2 in height") != std::string::npos);
 }

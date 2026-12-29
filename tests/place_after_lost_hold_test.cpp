@@ -4,12 +4,15 @@
 #include <doctest/doctest.h>
 
 #include "lost_hold_step.h"
+#include "memory_point_store.h"
 #include "odometry_snapshot_file.h"
 #include "place_after_lost_hold.h"
+#include "run_odometry.h"
 #include "synthetic_recording.h"
 #include "window_capture_file.h"
 
 #include <cmath>
+#include <random>
 #include <vector>
 
 using synthetic::NullLogger;
@@ -318,4 +321,104 @@ TEST_CASE("place after lost hold: a window capture's replay is refused with it o
     OdometryConfig c;
     c.use_place_after_lost_hold = true;
     CHECK(capture_replay_refusal(WindowCapture{}, odometry_settings_hash(c), c).find("--replay-from") != std::string::npos);
+}
+
+namespace
+{
+    struct NoPreview : PreviewSink
+    {
+        void calibration_validation(const std::vector<Point3Di> &, std::size_t, Logger &) override {}
+        void window_cloud(std::size_t, const std::vector<Eigen::Vector3d> &, const std::vector<unsigned short> &, const std::vector<double> &) override {}
+        std::string location() const override { return "none"; }
+    };
+
+    // Standing among the trees; for four windows only the ground is seen, and meanwhile the walker steps 0.6 m aside,
+    // which nothing tells the odometry. Then the trees are back. The ground lies inside a cell of the map, not on a boundary.
+    constexpr int first_lost = 14, first_back = 18, windows_of_walk = 30, nodes = 6;
+    const Eigen::Vector3d stands(0.025, 0.025, 1.3), stands_after = stands + Eigen::Vector3d(0.1, -0.6, 0.0);
+
+    std::vector<Window> walk_aside(bool find_the_place)
+    {
+        OdometryConfig config;
+        config.nr_iter = 10;
+        config.real_time_threshold_seconds = 1000.0; // the time limit must not end a window here
+        config.in_out_params_indoor.resolution_X = config.in_out_params_indoor.resolution_Y = config.in_out_params_indoor.resolution_Z = 0.3;
+        config.use_exact_ndt_bucket_statistics = true; // as shipped: a plane then holds only across itself
+        config.use_place_after_lost_hold = find_the_place;
+
+        std::mt19937 engine(7);
+        const auto uniform = [&](double from, double to) { return from + (to - from) * (engine() / 4294967296.0); };
+        std::vector<Window> windows;
+        MemoryPointStore store;
+        OdometryState state;
+        state.m_g = Eigen::Translation3d(stands) * Eigen::Affine3d::Identity();
+        for (int w = 0; w < windows_of_walk; w++)
+        {
+            const Eigen::Vector3d at = w < first_back ? stands : stands_after;
+            const bool lost = w >= first_lost && w < first_back;
+            Window window;
+            std::vector<Point3Di> points;
+            const auto add = [&](const Eigen::Vector3d &world, int node) {
+                Point3Di p{};
+                p.point = world - at;
+                p.timestamp = (w + (node + 0.5) / nodes) * window_s;
+                p.index_pose = node;
+                points.push_back(p);
+            };
+            for (int k = 0; k < nodes; k++)
+            {
+                const double t = (w + k / static_cast<double>(nodes)) * window_s;
+                window.poses.push_back(state.m_g);
+                window.timestamps.emplace_back(t, t);
+                for (int n = 0; n < 200; n++)
+                    add({uniform(-6, 6), uniform(-6, 6), 0.1 + uniform(-0.005, 0.005)}, k);
+                if (!lost)
+                    for (const Eigen::Vector2d &tree : trees)
+                        for (int n = 0; n < 40; n++)
+                        {
+                            const double a = uniform(0, 6.283185), r = 0.25 + uniform(-0.005, 0.005);
+                            add({tree.x() + r * std::cos(a), tree.y() + r * std::sin(a), uniform(0.2, 3.0)}, k);
+                        }
+            }
+            window.motion_model_poses = window.poses;
+            store.save(PointSet::WindowIntermediate, w, points);
+            if (w == 0)
+                state.initial_points = points;
+            windows.push_back(std::move(window));
+        }
+        NoPreview preview;
+        CountingProgress progress;
+        NullLogger logger;
+        double ts_failure = 0.0;
+        REQUIRE(optimize_windows(windows, config, state, ts_failure, false, store, preview, logger, progress));
+        return windows;
+    }
+
+    double off_by(const Window &w, const Eigen::Vector3d &truth) { return (w.poses.back().translation() - truth).head<2>().norm(); }
+}
+
+TEST_CASE("place after lost hold: a whole run's windows stand where the walker stood after the section, and the section is marked")
+{
+    const std::vector<Window> without = walk_aside(false), with = walk_aside(true);
+    for (int w = first_lost; w < first_back; w++) // else the walk is no case for the rule
+    {
+        CAPTURE(w);
+        REQUIRE(without[w].readings);
+        REQUIRE(without[w].readings->information_ratio < lost_hold_information_ratio);
+    }
+    CHECK(off_by(without.back(), stands_after) > 0.4); // the matching alone does not find back
+    CHECK(off_by(with[first_lost - 1], stands) < 0.05);
+    for (int w = first_back + 1; w < windows_of_walk; w++)
+    {
+        CAPTURE(w);
+        CHECK(off_by(with[w], stands_after) < 0.10);
+    }
+    for (int w = 0; w < windows_of_walk; w++)
+    {
+        CAPTURE(w);
+        REQUIRE(with[w].readings);
+        CHECK_FALSE(without[w].readings->place_found_again);
+        if (w >= first_lost && w < first_back)
+            CHECK(with[w].readings->place_found_again);
+    }
 }

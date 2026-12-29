@@ -31,6 +31,8 @@ public:
     const RecordingFiles &files() const { return files_; }
 
 private:
+    void keep_problem(std::string sentence); // for problems(); an empty one is none
+
     RecordingFiles files_;
     std::unique_ptr<RecordingHashes> hashes_; // from open on
     std::function<void()> checkpoint_;
@@ -45,8 +47,12 @@ private:
 //! @param imu_file - path to file with IMU data
 //! @param imuToUse - id number of IMU to use, the same index as in pointcloud return by @ref load_point_cloud
 //! @param calibration - gyro scale applied to the parsed values before they are stored (see ImuCalibration)
+//! @param problem - set to a sentence for the user when lines could not be read (they are left out, the others are
+//! returned), a column is missing or the file can't be read (a file with a header; the legacy format does not check);
+//! untouched otherwise. Also logged
 //! @return the samples ((timestamp, timestampUnix), angular_velocity, linear_acceleration)
-Imu load_imu(const std::string &imu_file, int imuToUse, Logger &logger, const ImuCalibration &calibration = {});
+Imu load_imu(const std::string &imu_file, int imuToUse, Logger &logger, const ImuCalibration &calibration = {},
+             std::string *problem = nullptr);
 
 //! This function load point cloud from LAS/LAZ file.
 //! Each point is shifted by the LiDAR-IMU lever arm.

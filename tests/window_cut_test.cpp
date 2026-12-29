@@ -44,8 +44,15 @@ namespace
         std::vector<double> point_times; // every point of the recording
     };
 
+    // a part of the recording without points, or without IMU samples [s]
+    struct Gap
+    {
+        double from = 0.0, to = 0.0;
+        bool holds(double t) const { return t > from && t < to; }
+    };
+
     // 20 samples per window (2000 points each, so none is dropped), the first 100 points for the initial map, no decimation
-    bool cut_into(Cut &c, PointStore &store, int samples_per_window = 20)
+    bool cut_into(Cut &c, PointStore &store, int samples_per_window = 20, const Gap &no_points = {}, const Gap &no_imu = {})
     {
         OdometryConfig params;
         params.threshold_initial_points = 100;
@@ -53,11 +60,14 @@ namespace
         params.decimation = 0.0;
         ImuTrajectory trajectory;
         for (int k = 0; k < n_samples; k++)
-            trajectory[k * imu_dt] = {imu_pose(k * imu_dt), 1000.0 + k * imu_dt};
+            if (!no_imu.holds(k * imu_dt))
+                trajectory[k * imu_dt] = {imu_pose(k * imu_dt), 1000.0 + k * imu_dt};
         // points half-way between the 10 us grid lines, so that none falls exactly on a sample time
         std::vector<std::vector<Point3Di>> points_per_file(1);
         for (int j = 0; (j + 0.5) * point_dt < n_samples * imu_dt; j++)
         {
+            if (no_points.holds((j + 0.5) * point_dt))
+                continue;
             Point3Di p{};
             p.point = Eigen::Vector3d(2.0, 0.0, 0.0);
             p.timestamp = (j + 0.5) * point_dt;
@@ -177,4 +187,42 @@ TEST_CASE("window hand-off: the points between two windows belong to the earlier
     CHECK(found == expected);
     CHECK(in_gaps == c.windows.size() * 100); // one sample interval of points after each window's last node
     CHECK(gaps_at_last_node == in_gaps);
+}
+
+TEST_CASE("window cut: a window without points in the middle is left out, and the next one keeps the turn made meanwhile")
+{
+    Cut c;
+    REQUIRE(cut_into(c, c.store, 20, Gap{0.042, 0.062})); // the third window's
+    REQUIRE(c.windows.size() == 5);
+    CHECK(c.windows[1].timestamps.back().first == doctest::Approx(0.041));
+    CHECK(c.windows[2].timestamps.front().first == doctest::Approx(0.062));
+    std::vector<Point3Di> points;
+    REQUIRE(c.store.load(PointSet::WindowOriginal, 2, points)); // the points go with their window, not with its old number
+    REQUIRE_FALSE(points.empty());
+    CHECK(points.front().timestamp > 0.062);
+    place_windows_after(c.windows, 1);
+    for (const Window &w : c.windows)
+        for (std::size_t k = 0; k < w.poses.size(); k++)
+            CHECK(std::abs(yaw_of(w.poses[k]) - yaw_rate * w.timestamps[k].first) < 1e-6);
+}
+
+TEST_CASE("window cut: points more than 10 ms after the last IMU sample before them have no pose and are left out")
+{
+    Cut c;
+    REQUIRE(cut_into(c, c.store, 20, {}, Gap{0.0455, 0.0745})); // samples 46 to 74 are missing
+    std::size_t in_gap = 0;
+    for (std::size_t i = 0; i < c.windows.size(); i++)
+    {
+        std::vector<Point3Di> points;
+        REQUIRE(c.store.load(PointSet::WindowOriginal, i, points));
+        for (const Point3Di &p : points)
+        {
+            REQUIRE(p.index_pose >= 0);
+            const double behind = p.timestamp - c.windows[i].timestamps[p.index_pose].first;
+            CHECK(behind > 0.0);
+            CHECK(behind <= 0.01);
+            in_gap += p.timestamp > 0.045 && p.timestamp < 0.075;
+        }
+    }
+    CHECK(in_gap == 1000); // of the 3000 there, those of the first 10 ms
 }

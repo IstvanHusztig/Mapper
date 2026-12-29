@@ -273,3 +273,23 @@ TEST_CASE("gui app settings: the overview's density, down to full density at 0")
     CHECK(overview_density_of(options).finest_m == doctest::Approx(0.001));
     CHECK(overview_density_of(options).finest_m == overview_density_of(options).coarsest_m);
 }
+
+TEST_CASE("gui app settings: the Downloader's settings and the result view's others are saved and read back")
+{
+    const File file;
+    Messages log;
+    AppSettings s;
+    s.downloader = {"a-dlidar.local", "someone", "D:/scans/erd\xC5\x91", "a-dlidar.local ecdsa-sha2-nistp256 SHA256:one"};
+    s.result_view.marked_full_density = !s.result_view.marked_full_density;
+    s.result_view.spot_near_m = 42.0f;
+    REQUIRE(s.downloader != AppSettings().downloader);
+    REQUIRE(save_app_settings(file.path, s, log));
+    const AppSettings read = load_app_settings(file.path, log);
+    CHECK(read.downloader.host == s.downloader.host);
+    CHECK(read.downloader.user == s.downloader.user);
+    CHECK(read.downloader.destination == s.downloader.destination);
+    CHECK(read.downloader.known_keys == s.downloader.known_keys);
+    CHECK(read.result_view.marked_full_density == s.result_view.marked_full_density);
+    CHECK(read.result_view.spot_near_m == s.result_view.spot_near_m);
+    CHECK(read == s);
+}

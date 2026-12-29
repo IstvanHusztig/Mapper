@@ -495,3 +495,29 @@ TEST_CASE("run outputs: the window's result and the command line's are the same,
     }
 }
 #endif
+
+#ifdef _WIN32
+TEST_CASE("run outputs: the command line ends with 1 when a file of the result could not be written, with 0 when all are there")
+{
+    const Folder rec("exit_code"), out("exit_code_out");
+    REQUIRE(write_still_recording(rec.path));
+    wchar_t own[MAX_PATH];
+    REQUIRE(GetModuleFileNameW(nullptr, own, MAX_PATH) > 0);
+    const fs::path cmd = fs::path(own).parent_path() / "dMapper-cmd.exe";
+    if (!fs::exists(cmd))
+    {
+        MESSAGE("dMapper-cmd.exe not built beside the tests: its exit code is not checked");
+        return;
+    }
+    const fs::path settings = out.path / "settings.toml";
+    std::ofstream(settings, std::ios::binary) << "[loop_closure]\nuse_loop_closure = false\n";
+    const auto exit_code = [&](const fs::path &result) {
+        return std::system(("\"\"" + cmd.string() + "\" \"" + rec.path.string() + "\" \"" + settings.string() + "\" \"" + result.string() + "\" >nul 2>&1\"").c_str());
+    };
+    CHECK(exit_code(out.path / "whole") == 0);
+    fs::create_directories(out.path / "part" / "session_poses.mrp" / "in the way"); // a folder where the file goes
+    CHECK(exit_code(out.path / "part") == 1);
+    REQUIRE(logs_in(out.path / "part").size() == 1);
+    CHECK(text_of(logs_in(out.path / "part")[0]).find("The result is not complete, this could not be saved") != std::string::npos);
+}
+#endif
