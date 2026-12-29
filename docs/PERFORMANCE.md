@@ -27,6 +27,7 @@ Times are for the reference recordings in `raw data/`, with the Release build an
 | [Stored NDT cell inverses](#12-stored-ndt-cell-inverses) | 2026-10-08 | window optimizer, consistency | 44: odometry 517 → 490 s (−5 %), processing time 628 → 601 s | bit-identical |
 | [IMU always on (a cost, for precision)](#13-imu-always-on-a-cost) | 2026-10-09 | window optimizer, loop closure | 44: processing time 715 → 1249 s (1.75×), `44_short` 76 → 120 s | new algorithm (new baselines) |
 | [Surface pattern: only the filled cells](#14-surface-pattern-only-the-filled-cells) | 2026-12-23 | surface pattern | Livox 3: odometry 149 → 98 s (−34 %), whole run 618 → 555 s | bit-identical |
+| [Loop closure fits on all cores](#15-loop-closure-fits-on-all-cores) | 2026-12-29 | loop closure | stage: Livox 3 345 → 75–78 s, 44 about 407 → 79 s | bit-identical |
 
 ## 1. Sparse band of the normal matrix
 
@@ -229,6 +230,26 @@ Not yet looked at: whether the denser band costs mostly in assembly or in the Ch
 **Checks.** `tests/surface_pattern_test.cpp` (the pictures of one search do not leave cells to one another); all 36 files of Livox 3 and all 11 of `44_short` IDENTICAL with their manifests; the step checks hold.
 
 OpenSpec change `surface-pattern-hold`, task 6.2b.
+
+## 15. Loop closure fits on all cores
+
+**Problem.** The loop closure took longer than the odometry on most Livox recordings. Nearly all of it was the search for loops: hundreds of fits of one section of the walk onto another, one after the other on one core, although none needs the result of another.
+
+**Fix.** The search names the fits it will ask for in groups of at least 32, they are computed at the same time, and the search then asks in the old order. Results are the same bits.
+
+**Effect** (8 cores, 16 logical; loop closure stage, peak memory unchanged):
+
+| Recording | Before | After |
+|---|---|---|
+| a garage walk | 171 s | 35 s |
+| Livox 3 | 345 s | 75–78 s |
+| 44 | about 407 s | 79 s |
+
+The rough search is about 95 % of the fits' computing time, the fine fit about 4 %; every run logs the parts in a `loop closure times:` line. Pause and closing a tab now wait for the group being computed: up to about 12 s (before 3–4 s).
+
+**Checks.** `tests/loop_closure_parallel_test.cpp`; the loop closure captures byte for byte the same, the full 44 and Livox 3 identical, the step checks hold.
+
+OpenSpec change `loop-closure-parallel-fits`.
 
 ## Settings that trade speed
 

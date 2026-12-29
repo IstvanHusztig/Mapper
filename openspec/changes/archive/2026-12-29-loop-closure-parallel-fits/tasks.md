@@ -31,6 +31,8 @@ Side branch from master in a standing worktree. No existing test changes. Nothin
 
 ## 5. After the user's go
 
-- [ ] 5.1 Merge into master, the check register recorded, step checks on master, push
-- [ ] 5.2 Documents by `sonetd` (back-end notes, `docs/PERFORMANCE.md`, roadmap), then this change archived
+- [x] 5.1 Merge into master, the check register recorded, step checks on master, push
+- [x] 5.2 Documents by `sonetd` (back-end notes, `docs/PERFORMANCE.md`, roadmap), then this change archived
 - [ ] 5.3 With the new log line: whether a cheaper rough search is worth proposing (a question to the user, no code)
+      Left open at the archiving (2026-12-29): the user has not decided it; the rough search is about 95 % of the fits'
+      computing time.
