@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 987 cases (7 should_fail, 42 skip), 7394 assertions, 772 python tests
-# assertions by macro: CHECK 5254, CHECK_FALSE 727, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 15, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1317, REQUIRE_FALSE 16, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 173 of them in asserting helpers; 459 calls of helpers, 2621 values, 1267 loop lines, 3561 number lines; 114 built files; 2479 python assertions
+# totals: 991 cases (7 should_fail, 42 skip), 7426 assertions, 772 python tests
+# assertions by macro: CHECK 5278, CHECK_FALSE 727, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 16, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1324, REQUIRE_FALSE 16, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 181 of them in asserting helpers; 465 calls of helpers, 2631 values, 1278 loop lines, 3583 number lines; 115 built files; 2479 python assertions
 # python lines by kind: assert 2501, call 122, conditional 2, default 111, guarded 108, loop 166, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -71,6 +71,7 @@
   built: lidar_claim_test.cpp
   built: odometry_snapshot_test.cpp
   built: folder_result_sink_test.cpp
+  built: loop_closure_parallel_test.cpp
   built: loop_closure_test.cpp
   built: loop_fine_time_test.cpp
   built: consistency_test.cpp
@@ -4191,6 +4192,101 @@
   assert: CHECK_FALSE(m.at_rest)
   number: t << " | " << f(m.start_move * 1e3, 2) << ", " << f(m.prior_mean_error * 1e3, 2) << ", " << f(m.start_error * 1e3, 2) << ", " << f(m.end_error * 1e3, 2) << ", " << f(m.first_x_error * 1e3, 3)
   number: t << " (hypothesis: +17-19 mm/s start move, a fitted hypothesis; " << f(runs[0].seconds + runs[1].seconds, 1) << " s)"
+
+[file] tests/loop_closure_parallel_test.cpp
+  value: OtherOrder :: std::size_t groups = 0, largest = 0
+  loop: for_each_index() :: for (std::size_t i = n; i-- > 0;)
+  loop: for_each_index() :: for (const std::size_t first : {std::size_t(1), std::size_t(0)})
+  number: for_each_index() :: for (std::size_t i = first; i < n; i += 2)
+  value: DriftedLoop :: Recording recording = loop_recording(2)
+  loop: DriftedLoop() :: for (std::size_t w = 0; w < recording.points.size(); w++)
+  loop: DriftedLoop() :: for (std::size_t p = 0; p < recording.points[w].size(); p += 4)
+  loop: DriftedLoop() :: for (std::size_t n = 0; n < w.poses.size(); n++)
+  number: DriftedLoop() :: if (f < 0.0)
+  number: DriftedLoop() :: w.poses[n] = Eigen::Translation3d(0.2 * f, 0.3 * f, climb_m) * w.poses[n]
+  number: loop_config() :: c.loop_closure_segment_windows = 4
+  number: loop_config() :: c.loop_closure_min_path_m = 8.0
+  number: loop_config() :: c.loop_closure_radius_per_path = 0.5
+  number: loop_config() :: c.loop_closure_search_radius_m = 8.0
+  number: loop_config() :: c.loop_closure_max_vertical_offset_m = 1.5
+  number: loop_config() :: c.loop_closure_max_correction_m = 1.0
+  number: loop_config() :: c.loop_closure_min_fitness = 0.2
+  number: loop_config() :: c.min_distance_lidar = 0.15
+  number: loop_config() :: c.max_distance_lidar = 25.0
+  number: cross_floor_config() :: c.loop_closure_max_vertical_offset_m = 0.1
+  number: cross_floor_config() :: c.loop_closure_cross_floor_max_vertical_m = 4.0
+  number: cross_floor_config() :: c.loop_closure_cross_floor_min_fitness = 0.2
+  value: Outcome :: int loops = 0
+  assert: close() :: REQUIRE(write_loop_closure_capture(file, o.sink.capture, config, why))
+  loop: same_nodes() :: for (std::size_t w = 0; w < a.size(); w++)
+  loop: same_nodes() :: for (std::size_t n = 0; n < a[w].poses.size(); n++)
+  call: check_same_at_any_order() :: close(walk, config, parallel)
+  assert: check_same_at_any_order() :: CHECK(several.loops == one_by_one.loops)
+  assert: check_same_at_any_order() :: CHECK(same_nodes(several.windows, one_by_one.windows))
+  assert: check_same_at_any_order() :: CHECK(several.logger.without("loop closure times:") == one_by_one.logger.without("loop closure times:"))
+  assert: check_same_at_any_order() :: CHECK((several.capture_bytes == one_by_one.capture_bytes))
+  assert: check_same_at_any_order() :: CHECK(reversed.groups >= 1)
+  assert: check_same_at_any_order() :: CHECK(reversed.largest >= 2)
+  assert: prepare() :: CHECK(told_.insert({p.i, p.j, p.cross_floor}).second)
+  number: registration() :: not_told += told_.count({i, j, cross_floor}) == 0
+  value: ToldBefore :: int asked = 0, not_told = 0
+
+[case] tests/loop_closure_parallel_test.cpp :: loop closure at once: every registration the search asks for was named before, in groups of whole segments
+  markers: -
+  loop: for (int lap = 0; lap < 10; lap++)
+  loop: for (int w = 0; w < 40; w++)
+  loop: for (int n = 0; n < 2; n++)
+  value: const double a = 2.0 * M_PI * (w + 0.5 * n) / 40.0
+  number: window.poses.push_back(Eigen::Translation3d(8.0 * std::cos(a), 8.0 * std::sin(a), lap % 2 * 2.0) * Eigen::Affine3d::Identity())
+  number: window.timestamps.emplace_back(lap * 40.0 + w + 0.5 * n, 0.0)
+  number: config.loop_closure_cross_floor_max_vertical_m = 4.0
+  assert: CHECK(registrations.asked > 100)
+  assert: CHECK(registrations.not_told == 0)
+  assert: REQUIRE(registrations.groups.size() >= 3)
+  value: std::size_t named = 0
+  loop: for (std::size_t g = 0; g < registrations.groups.size(); g++)
+  assert: CHECK(registrations.groups[g] < 32 + 8)
+  number: if (g + 1 < registrations.groups.size())
+  assert: CHECK(registrations.groups[g] >= 32)
+  assert: CHECK(named == static_cast<std::size_t>(registrations.asked))
+
+[case] tests/loop_closure_parallel_test.cpp :: loop closure at once: the same floor, bit for bit as one by one, in any order
+  markers: -
+  value: DriftedLoop walk(0.0)
+  call: close(walk, config, nullptr)
+  assert: REQUIRE(one_by_one.loops >= 1)
+  assert: REQUIRE(!same_nodes(one_by_one.windows, walk.recording.windows))
+  call: check_same_at_any_order(walk, config, one_by_one)
+
+[case] tests/loop_closure_parallel_test.cpp :: loop closure at once: between floors, registrations computed but not asked for are in no result
+  markers: -
+  value: DriftedLoop walk(0.3)
+  call: close(walk, config, nullptr)
+  assert: REQUIRE(one_by_one.loops >= 1)
+  call: check_same_at_any_order(walk, config, one_by_one)
+  call: close(walk, config, &threads)
+  assert: REQUIRE(times.size() == 1)
+  assert: CHECK(times.front().find(std::to_string(several.sink.capture.tries.size()) + " registrations asked for") != std::string::npos)
+  assert: CHECK(times.front().find(" 0 more computed ahead") == std::string::npos)
+  assert: REQUIRE(alone.size() == 1)
+  assert: CHECK(alone.front().find(" 0 more computed ahead") != std::string::npos)
+  assert: CHECK(replay.identical_nodes == replay.nodes)
+  assert: CHECK(replay_log.with("loop closure times:").empty())
+
+[case] tests/loop_closure_parallel_test.cpp :: loop closure at once: a stop comes before a group of registrations, on the run's own thread
+  markers: -
+  value: DriftedLoop walk(0.0)
+  value: std::size_t calls = 0
+  assert: [stop] CHECK(std::this_thread::get_id() == own)
+  assert: CHECK_THROWS_AS(run_loop_closure(windows, config, walk.store, logger, nullptr, nullptr, stop, &counting), RunCancelled)
+  assert: CHECK(counting.groups == 0)
+  assert: CHECK(same_nodes(windows, before))
+  number: calls = 0
+  assert: [count] CHECK(std::this_thread::get_id() == own)
+  assert: CHECK(counting.groups >= 1)
+  assert: CHECK(calls == segments + counting.groups)
+  number: calls = 0
+  assert: CHECK(calls == segments + counting.groups)
 
 [file] tests/loop_closure_test.cpp
   number: loop_closure_config() :: c.loop_closure_segment_windows = 4
