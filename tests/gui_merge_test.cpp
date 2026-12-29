@@ -404,6 +404,9 @@ TEST_CASE("merge: two clouds that do not lie on each other at the spots are refu
     merger.wait();
     CHECK(merger.state().step == MergeState::Step::None);
     CHECK(merger.state().error.find("the two clouds do not lie on each other at the spots") != std::string::npos);
+    merger.save();
+    merger.wait();
+    CHECK(desk.written().empty());
     merger.fit(*ready.ask); // the right ones afterwards
     merger.wait();
     CHECK(merger.state().step == MergeState::Step::Fitted);
