@@ -101,7 +101,8 @@
 <tr><th>Message</th><th>What to do</th></tr>
 <tr><td><b>The folder holds … laz files. A recording is one laz and one IMU csv: keep each recording in a folder of its own.</b> (also for csv files)</td><td>Put each recording into a folder of its own.</td></tr>
 <tr><td><b>The recording in '…' could not be loaded: …</b></td><td>The rest of the message says why. If it says <b>it needs lidar*.laz files, each with its imu*.csv</b>, check that both files are in the folder.</td></tr>
-<tr><td><b>Input csv file is missing one of the mandatory columns</b></td><td>The IMU file is not as <a href="first-steps.html#inputs">First steps</a> describes. Check the recorder.</td></tr>
+<tr><td><b>The IMU file '…' lacks one of the columns it needs: …</b></td><td>The IMU file is not as <a href="first-steps.html#inputs">First steps</a> describes. Check the recorder.</td></tr>
+<tr><td><b>The IMU file '…' is damaged: … lines could not be read and were left out</b> (warning)</td><td>The other lines are used. Copy the recording from the recorder again, and check the map near the damage.</td></tr>
 <tr><td><b>DLL ERROR: …</b> (opening or reading the laz file)</td><td>The point file cannot be read. Copy it from the recorder again.</td></tr>
 <tr><td><b>the recording gives no window: too short, or its points' and its IMU's times don't overlap</b></td><td>Record longer. Check the recorder's clocks.</td></tr>
 <tr><td><b>the sensor does not rest in the first window: gravity is taken from it, so the start may be tilted</b> (warning)</td><td>Check the start of the map. Next time, hold still.</td></tr>

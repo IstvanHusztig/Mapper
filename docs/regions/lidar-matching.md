@@ -28,7 +28,7 @@ The NDT term:
   are the noise-budget's; this region applies them in this order: cell information, planarity, range weight and cap,
   Huber weight, information scale (`ndt_term.cpp::add_ndt_point_term`, `apply_huber_and_scale`).
 - From the map region: each cell's `mean`, `cov`, `normal_vector` and stored inverse (`ndt_cell_inverse`, `ndt_map.h`),
-  and the cell index `ndt_cell_index`.
+  and which cell a point may be compared with, `match_ndt_cell`.
 
 **Gives**
 - `sum_ndt_point_terms` adds into the solver's `WindowEquations` (`window_equations.h`). Without the projection the

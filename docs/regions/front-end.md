@@ -18,6 +18,11 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
 - `load_imu` reads the legacy CSV format only when there is no `timestamp` column, and keeps a legacy line only if
   its `imuId` is the one in use. `calculate_trajectory` gets `imu_data` already merged and sorted by `load_data`; it
   does not check that the timestamps strictly increase, it only guards `dt <= 0`.
+- A damaged line of an IMU file with a header (a value that is not a number, too few or too many values) is left out and
+  the lines after it are read; a warning, also on the window's result card, gives their number and the first one. A needed
+  column missing is an error that names the columns, and no sample is returned. Not covered: a file cut off exactly at the
+  end of a line gives no warning; the legacy format does not check its lines; a file with a quoted header is no longer
+  read; a line of only spaces counts as damaged; the line number named is too low when empty lines come before it.
 - Settings from `OdometryConfig`: `filter_threshold_xy_inner/outer`, `lidar_imu_lever_arm_*`, `gyro_scale_x/y/z`
   (`[sensor_calibration]`, 1 = untouched), `fusionConvention*`,
   `ahrs_gain`, `use_remove_imu_bias_from_first_stationary_scan`, `startup_gyro_bias_nr_samples`,
@@ -190,11 +195,7 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
 - **Not in the tracker** (code, 2026-11-18):
   - T1 (roadmap): no setting for an IMU–LiDAR time offset; 44 was restamped outside dMapper.
   - T3 (roadmap): first AHRS step 1/200 s and dt ≤ 0 → 0.002 s are fixed constants (`calculate_trajectory`).
-  - (The `load_imu` column check and the unchecked `windows[0]` are tracker row C42, below. Detail: a partial header
-    throws inside the row loop, which is caught and logged at info level, and the samples read so far are returned.)
 
-- **C42** (reported): `load_imu` rejects a CSV for missing columns only when all three column groups are missing;
-  nothing checks for an empty `windows` before `windows[0]` is read in `compute_step_1`.
 
 ## To split in the first job
 
