@@ -4,11 +4,13 @@
 #include "loop_edge_reading.h"
 #include "holdout.h"
 #include "chi_square.h"
+#include "service_ports.h"
 #include <transformations.h>
 #include <python-scripts/constraints/relative_pose_tait_bryan_wc_jacobian.h>
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <numbers>
 #include <cmath>
 #include <deque>
@@ -1293,13 +1295,64 @@ LoopSegmentPoints loop_segment_points(const std::vector<Window> &windows, const 
 
 namespace
 {
-    // step 3 on the points: each pair registered once, kept in the order registered
+    // seconds since the last call (the first: since it was made)
+    class Lap
+    {
+    public:
+        double operator()()
+        {
+            const auto now = std::chrono::steady_clock::now();
+            const double seconds = std::chrono::duration<double>(now - last_).count();
+            last_ = now;
+            return seconds;
+        }
+
+    private:
+        std::chrono::steady_clock::time_point last_ = std::chrono::steady_clock::now();
+    };
+
+    // the computing time of registrations, by part
+    struct RegistrationSeconds
+    {
+        double rough_search = 0.0;
+        double fine_fit = 0.0;
+        double rest = 0.0;
+    };
+
+    struct TimedTry
+    {
+        LoopClosureTry registration;
+        RegistrationSeconds seconds;
+    };
+
+    // step 3 on the points: each pair registered once, kept in the order asked for. With `parallel` the pairs of prepare()
+    // are computed at the same time and wait in ready_ until they are asked for; one never asked for is dropped with its
+    // group and is in no result
     class PointRegistrations : public LoopClosureRegistrations
     {
     public:
-        PointRegistrations(const std::vector<LoopSegmentPoints> &points, const OdometryConfig &params, const std::function<void()> &checkpoint)
-            : points_(points), params_(params), checkpoint_(checkpoint)
+        PointRegistrations(const std::vector<LoopSegmentPoints> &points, const OdometryConfig &params, const std::function<void()> &checkpoint,
+                           ParallelExecutor *parallel)
+            : points_(points), params_(params), checkpoint_(checkpoint), parallel_(parallel)
         {
+        }
+
+        void prepare(const std::vector<LoopPair> &pairs) override
+        {
+            ready_.clear();
+            if (!parallel_ || pairs.empty())
+                return;
+            if (checkpoint_)
+                checkpoint_(); // here, never in the workers: it waits on a pause and throws on a stop
+            std::vector<TimedTry> computed(pairs.size());
+            parallel_->for_each_index(pairs.size(), [&](std::size_t k) { computed[k] = register_pair(pairs[k].i, pairs[k].j, pairs[k].cross_floor); });
+            for (TimedTry &c : computed)
+            {
+                count_computed(c);
+                const LoopClosureTry &t = c.registration;
+                const auto key = std::make_tuple(t.i, t.j, t.cross_floor);
+                ready_.emplace(key, std::move(c.registration));
+            }
         }
 
         const LoopClosureTry *registration(int i, int j, bool cross_floor) override
@@ -1307,10 +1360,20 @@ namespace
             const auto key = std::make_tuple(i, j, cross_floor);
             if (const auto it = index_.find(key); it != index_.end())
                 return &tries_[it->second];
-            if (checkpoint_)
-                checkpoint_();
-            index_[key] = tries_.size();
-            tries_.push_back(register_pair(i, j, cross_floor));
+            if (const auto it = ready_.find(key); it != ready_.end())
+            {
+                tries_.push_back(std::move(it->second));
+                ready_.erase(it);
+            }
+            else
+            {
+                if (checkpoint_)
+                    checkpoint_();
+                TimedTry c = register_pair(i, j, cross_floor);
+                count_computed(c);
+                tries_.push_back(std::move(c.registration));
+            }
+            index_[key] = tries_.size() - 1;
             return &tries_.back();
         }
         bool has(int i, int j, bool cross_floor) const { return index_.count(std::make_tuple(i, j, cross_floor)) > 0; }
@@ -1323,11 +1386,25 @@ namespace
             return n;
         }
         const std::deque<LoopClosureTry> &tries() const { return tries_; }
+        // of every registration computed, also those not asked for
+        std::size_t computed() const { return computed_; }
+        const RegistrationSeconds &seconds() const { return seconds_; }
 
     private:
-        LoopClosureTry register_pair(int i, int j, bool cross_floor) const
+        void count_computed(const TimedTry &c)
         {
-            LoopClosureTry t;
+            computed_++;
+            seconds_.rough_search += c.seconds.rough_search;
+            seconds_.fine_fit += c.seconds.fine_fit;
+            seconds_.rest += c.seconds.rest;
+        }
+
+        // reads the segments' points and the settings only: several run at the same time
+        TimedTry register_pair(int i, int j, bool cross_floor) const
+        {
+            Lap lap;
+            TimedTry timed;
+            LoopClosureTry &t = timed.registration;
             t.i = i;
             t.j = j;
             t.cross_floor = cross_floor;
@@ -1350,14 +1427,20 @@ namespace
             for (int &w : source_window)
                 w -= points_[j].first_window;
             if (source.size() < 500 || target.size() < 500)
-                return t;
+            {
+                timed.seconds.rest = lap();
+                return timed;
+            }
             t.registered = true;
 
             const auto fitness_grid = voxel_set(target, 0.2);
             t.overlap_before = overlap(source, Eigen::Affine3d::Identity(), fitness_grid, 0.2);
+            timed.seconds.rest = lap();
             Eigen::Affine3d T = coarse_search(source, target, cross_floor ? params_.loop_closure_cross_floor_search_m : params_.loop_closure_max_correction_m);
+            timed.seconds.rough_search = lap();
             t.window_information.assign(static_cast<size_t>(points_[j].windows), Eigen::Matrix3d::Zero());
             T = ndt_refine(source, target, T, params_.use_exact_ndt_bucket_statistics, &t.information, &source_window, &t.window_information);
+            timed.seconds.fine_fit = lap();
             t.overlap_after = overlap(source, T, fitness_grid, 0.2);
             // how far the correction moves the segment: its centre's movement (T's translation would also contain the
             // rotation about the world origin, growing with the distance from the start)
@@ -1371,15 +1454,33 @@ namespace
             t.angle_deg = Eigen::AngleAxisd(T.linear()).angle() / DEG;
             if (cross_floor)
                 t.information_ratio = information_ratio(target, 0.2);
-            return t;
+            timed.seconds.rest += lap();
+            return timed;
         }
 
         const std::vector<LoopSegmentPoints> &points_;
         const OdometryConfig &params_;
         const std::function<void()> &checkpoint_;
+        ParallelExecutor *parallel_;
         std::deque<LoopClosureTry> tries_; // a deque: the pointers handed out stay valid while it grows
         std::map<std::tuple<int, int, bool>, size_t> index_;
+        std::map<std::tuple<int, int, bool>, LoopClosureTry> ready_; // the group computed ahead, less what was asked for
+        std::size_t computed_ = 0;
+        RegistrationSeconds seconds_;
     };
+
+    // the registrations' computing time is summed over the cores, so it can be longer than the search. Without what a loop
+    // closure capture costs (its extra registrations and its file)
+    void log_loop_closure_times(double reading_s, double search_s, double after_s, const PointRegistrations &registrations, Logger &logger)
+    {
+        if (registrations.computed() == 0)
+            return;
+        const RegistrationSeconds &s = registrations.seconds();
+        log_info(logger) << "loop closure times: reading the points " << std::fixed << std::setprecision(1) << reading_s << " s, search " << search_s
+                         << " s, after the search " << after_s << " s; " << registrations.tries().size() << " registrations asked for, "
+                         << registrations.computed() - registrations.tries().size() << " more computed ahead; computing time summed over the cores: rough search "
+                         << s.rough_search << " s, fine fit " << s.fine_fit << " s, rest " << s.rest << " s";
+    }
 
     // capture_loop_closure_max_tries: per segment and kind, the qualifying candidates not yet registered (nearest first)
     // until that many registrations exist; for replays with rules that would ask for them. Returns how many were added.
@@ -1426,8 +1527,10 @@ namespace
 } // namespace
 
 int run_loop_closure(std::vector<Window> &windows, const OdometryConfig &params, PointStore &point_store, Logger &logger,
-                     LoopClosureCaptureSink *capture, LoopClosureReport *report, const std::function<void()> &checkpoint)
+                     LoopClosureCaptureSink *capture, LoopClosureReport *report, const std::function<void()> &checkpoint,
+                     ParallelExecutor *parallel)
 {
+    Lap lap;
     const std::vector<LoopClosureSegment> segments = loop_closure_segments(windows, params);
     // 1. the segments' world points (the only step besides the registrations that reads points)
     // (none with too few windows: close_loops then registers nothing)
@@ -1442,7 +1545,7 @@ int run_loop_closure(std::vector<Window> &windows, const OdometryConfig &params,
             points.push_back(loop_segment_points(windows, s, params, point_store, params.loop_closure_fine_time_placement));
         }
     warn_unread_windows(points, logger);
-    PointRegistrations registrations(points, params, checkpoint);
+    PointRegistrations registrations(points, params, checkpoint, parallel);
     PointFineTimeScores fine_time(points, segments, point_store, params);
 
     LoopClosureCapture captured;
@@ -1450,7 +1553,9 @@ int run_loop_closure(std::vector<Window> &windows, const OdometryConfig &params,
         captured.windows = windows;
     LoopClosureReport local;
     LoopClosureReport &rep = report ? *report : local;
+    const double reading_s = lap();
     const int loops = close_loops(windows, segments, registrations, params, logger, &rep, &fine_time);
+    log_loop_closure_times(reading_s, rep.search_s, lap() - rep.search_s, registrations, logger);
     if (!capture)
         return loops;
 

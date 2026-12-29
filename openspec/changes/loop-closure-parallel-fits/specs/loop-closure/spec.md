@@ -26,11 +26,11 @@ search did not ask for SHALL NOT appear in the log's candidate lines, the counts
 ### Requirement: The time of the loop closure's parts in the log
 A run whose loop closure registers points SHALL log one line with the seconds spent on reading the points, on the search
 for loops and on what follows it, the number of registrations asked for and of those computed without being asked for,
-and the summed computing time of the rough search, of the fine fit and of the rest of the registrations. The line SHALL
-NOT change any result.
+and the summed computing time of the rough search, of the fine fit and of the rest of the registrations. What is done
+only for a loop closure capture is not in the line. The line SHALL NOT change any result.
 
 #### Scenario: A processed walk
-- **WHEN** a recording is processed with the loop closure on
+- **WHEN** a recording is processed with the loop closure on and without a loop closure capture
 - **THEN** its log holds the line once, and the three parts add up to the stage's duration within a second
 
 #### Scenario: A replay from a capture

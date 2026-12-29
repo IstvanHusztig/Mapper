@@ -29,6 +29,16 @@ public:
     const LoopEdgeTries &tries() const { return tries_; }
 
 private:
+    // segment j's pairs, in the order the search asks for them: same floor (all of them), then cross-floor (it stops at the
+    // first one used, the further ones may not be asked for)
+    std::vector<LoopPair> pairs_of(int j) const;
+    // hands the pairs of the segments from j on to the registrations, whole segments until the group is full; returns the
+    // first segment after the group
+    int prepare_group(int j);
+    bool use_cross_floor() const;
+    // the candidates tried for segment j, both by the search and by pairs_of
+    std::vector<RevisitTry> same_floor_candidates(int j) const;
+    std::vector<int> cross_floor_candidates(int j) const;
     void search_same_floor(int j);
     void search_cross_floor(int j);
     const LoopClosureTry *accepted_try(int i, int j, bool cross_floor);

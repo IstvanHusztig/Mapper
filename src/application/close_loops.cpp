@@ -3,6 +3,7 @@
 #include "loop_edge_search.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <iomanip>
 #include <limits>
@@ -215,7 +216,9 @@ namespace
             LoopEdgeSearch search(segments_, registrations, params_, logger_, report_);
             if (params_.loop_closure_skip_blind_edges)
                 search.protect_portions(windows_);
+            const auto start = std::chrono::steady_clock::now();
             search.run();
+            report_.search_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
             loops_ = search.edges();
             tries_ = search.tries();
             if (!loops_.empty())
