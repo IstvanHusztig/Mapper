@@ -175,6 +175,7 @@ files = [
     "src/domain/chi_square.h",
     "src/infrastructure/odometry_snapshot_file.h",
     "src/infrastructure/odometry_snapshot_file.cpp",
+    "tests/loop_closure_parallel_test.cpp",
     "tests/loop_closure_test.cpp",
     "tests/loop_fine_time_test.cpp",
     "tests/consistency_test.cpp",

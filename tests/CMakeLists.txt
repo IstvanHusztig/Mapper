@@ -62,6 +62,7 @@ add_executable(lidar_odometry_tests
   lidar_claim_test.cpp
   odometry_snapshot_test.cpp
   folder_result_sink_test.cpp
+  loop_closure_parallel_test.cpp
   loop_closure_test.cpp
   loop_fine_time_test.cpp
   consistency_test.cpp
