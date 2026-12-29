@@ -942,8 +942,9 @@ In this order: the Release build, the unit tests, the Python tool tests (`python
 against their reference files (exact hexadecimal doubles), the replays of the two captures (44_short 20-40 s, Livox 3
 100-130 s: every window identical with its capture), the per-term table of the 44_short replay against its reference,
 the loop closure replays (`loop_replay_check.py`, below),
-and 44_short against its manifest, with the count of windows stopped at the time limit (above 0 with a difference: the
-result depended on the machine's load, run again). About 8 minutes. "IDENTICAL" everywhere means the change changes no number; that is this command's word, not
+and 44_short and `livox8` against their manifests, with the count of windows stopped at the time limit (above 0 with a
+difference: the result depended on the machine's load, run again). About 45 minutes. `livox8` (`livox/8`, about 1 min,
+0.7 GB) is the one short walk processed with the shipped `settings/livox-vertical.toml`. "IDENTICAL" everywhere means the change changes no number; that is this command's word, not
 its author's.
 
 - `--record` refuses when `src/`, `tests/` or `CMakeLists.txt` have uncommitted changes, runs each guard twice (they
@@ -997,9 +998,9 @@ d3eb0cf): 292 cases (7 should_fail, 25 skip), 1,933 assertions, 168 Python tests
 python tools/end_runs.py [--debug] [--only 44,livox3] [--no-build]
 ```
 
-The runs that end a change: the full 44, Livox 3 and 44_short with their shipped settings, one after the other, each
-against its manifest, with its odometry time, wall time, CPU time and peak memory; `--debug` adds the Debug build and
-`ctest`. About 50 minutes, so start it in the background; one line per run goes to `<guards>/runs/<worktree>/end_runs.log`.
+The runs that end a change: the full 44, Livox 3, 44_short and `livox8` with their shipped settings, one after the other,
+each against its manifest, with its odometry time, wall time, CPU time and peak memory; `--debug` adds the Debug build and
+`ctest`. About 35 minutes, so start it in the background; one line per run goes to `<guards>/runs/<worktree>/end_runs.log`.
 It holds the gate for itself (no replay runs beside a full run) and starts nothing when a dMapper process runs that did
 not come through the gate.
 
@@ -1058,6 +1059,7 @@ Refactors must reproduce `44_short` and the full 44 bit for bit (see `docs/ARCHI
 |---|---|---|---|
 | `raw data/44_short` | first 30 s of 44, made with `cut_recording` | about 1.5 min | `tools/baseline/44_short.manifest.json` |
 | `raw data/44` | the full recording (loops on every floor) | about 10 min | `tools/baseline/44.manifest.json` |
+| `raw data/livox/8` | a short walk with `settings/livox-vertical.toml` (`livox8`) | about 1 min | `tools/baseline/livox8.manifest.json` |
 
 Workflow: check **every intermediate commit on `44_short`**, and run the **full 44 once at the end of each change** (only the full recording exercises loop closure). Always run with the Release build and `settings/l2-vertical.toml`, into a new output folder outside the input folder. Never run two jobs on the same input folder at the same time: they share its `cache/`. A stale `cache/` from an older build is harmless (every run rewrites it).
 
@@ -1084,6 +1086,13 @@ python tools/compare_baseline.py --tolerance 1e-6 "<raw data>/44_check" "<raw da
 ```
 
 To set new baselines after such a change: rename the two folders with a date suffix, move the new output folders in their place, and write the manifests from them with `compare_baseline.py --write-manifest <out> <manifest> --dataset <44|44_short> --params settings/l2-vertical.toml`.
+
+**The Livox manifests** (`livox3`, `livox8`) are made with `settings/livox-vertical.toml`. A deliberate change of that file
+or of a number needs new ones for both, and so does a version change:
+
+```
+python tools/compare_baseline.py --write-manifest <result> tools/baseline/livox8.manifest.json --dataset livox8 --params settings/livox-vertical.toml
+```
 
 There is one build and one floating-point mode (`/fp:precise`), so an exact refactor is bit-identical on both datasets; no second "precise" build is needed.
 
