@@ -18,9 +18,9 @@ captures and the replays' table files (`*_window_terms.csv`, `*_window_features.
 **Gives:**
 - `step_checks.py`: one line per check and `ALL HOLD` / `FAILED: ...`, exit 0 only if all hold. "IDENTICAL" everywhere
   means the change changes no number; that is this command's word, not the change author's.
-- `end_runs.py`: the full 44, Livox 3 and 44_short against their manifests, with odometry time and cost; exit 2 when a
+- `end_runs.py`: the full 44, Livox 3, 44_short and `livox8` against their manifests, with odometry time and cost; exit 2 when a
   dMapper process runs that did not come through the gate (nothing is started), 1 when a run or comparison fails.
-  `step_checks.py` covers 44_short only: its `ALL HOLD` says nothing about the full 44 and Livox 3, which a change needs
+  `step_checks.py` covers 44_short and `livox8` only: its `ALL HOLD` says nothing about the full 44 and Livox 3, which a change needs
   once, from `end_runs.py`.
 - `run_replay.py`: the replay's summary, its cost, and how many windows stopped at the time limit (above 0: the result
   depended on the machine's load, run again). Exit code: the replay's.
@@ -40,7 +40,7 @@ captures and the replays' table files (`*_window_terms.csv`, `*_window_features.
   into the time limit: start sweeps only when nothing else runs.
 - The references: `<guards>/refs` (guard outputs as exact hexadecimal doubles, the 44_short replay's term tables) with
   `recorded.json` naming the commit; `--record` refuses with uncommitted changes in `src/`, `tests/`, `CMakeLists.txt`
-  and runs each guard twice. The manifests `tools/baseline/{44,44_short,livox3,livox4}.manifest.json`, compared by
+  and runs each guard twice. The manifests `tools/baseline/{44,44_short,livox3,livox4,livox8}.manifest.json`, compared by
   SHA-256 with only run-specific values normalized (`compare_baseline.py`; exit 0 identical, 1 different, 2 error).
 - Exit codes the skills read: `run_health.py` 2 incomplete evidence, 1 triggers, 0 complete without triggers;
   `perturbation_sweep.py` 2 incomplete or invalid, 1 triggers or stability violations, 0 complete; `imu_health.py` 1 on
@@ -55,7 +55,7 @@ captures and the replays' table files (`*_window_terms.csv`, `*_window_features.
 
 All of `tools/**` (but `tools/revisit_fit.py`, passage-fit's), the verify skills and the test helpers (`docs/regions/owners.toml`), grouped by purpose:
 - **The kit:** `step_checks.py` (build, unit tests, the Python tool tests, the check register, characterization guard,
-  loop guard, the two capture replays, the 44_short replay's term table, the loop closure replays of `loop_replay_check.py`, 44_short against its manifest; about 45 min, of which the Python tool tests take 35-39), `end_runs.py` (about 50 min; `--debug`
+  loop guard, the two capture replays, the 44_short replay's term table, the loop closure replays of `loop_replay_check.py`, 44_short and `livox8` against their manifests; about 45 min, of which the Python tool tests take 35-39), `end_runs.py` (about 35 min; `--debug`
   adds the Debug build and `ctest`), `run_replay.py` (the gate), `kit_lib.py` (paths, build through `vcvars64.bat`, the
   gate, `run_dmapper` with wall/CPU time and peak memory; Windows only), `local_paths.toml` (the one file to change on
   another machine), `region_owners.py` (the ownership list's check and `--diff`), `function_sizes.py`,
@@ -223,6 +223,23 @@ Not applicable to the Python tools. The region's C++ (`tools/cut_recording/cut_r
   off. Limits: the world is the settings' own claims (check `world matches settings`), 1,800 points per window, windows
   of one walk are not independent. Not explained: R1's attitude error of 1.3-1.8 deg, why the shipped file loses R1, a
   moving window taken for rest in every R2 run. `experiments/consistency/loop.md`, `loop/run-2026-11-21/`.
+- **2026-12-29, a short walk with the shipped Livox settings in the step checks** (R118): `livox8` (`livox/8`, 16 loops, one
+  weak window; identical in three runs; about 1 min, 0.7 GB, no window at the time limit). Chosen over the first minute of
+  Livox 3 and recording 7. Switching one thing off at a time (12 runs), the map changes without `imu_edges_follow_state`, without the surface pattern,
+  without the loop closure, without the readings rule of the odometry steps, with `gyro_scale_z` = 1.0 and with the cosine
+  reflectivity. It does not notice what this walk never needs (files identical with the rule off): the match check, the
+  time-support limit and the fine-time placement (each has a loop closure replay), cross-floor loops (44's replay and the
+  Livox 3 full run), height-drift edges and place after lost hold (no real recording in any automatic check).
+- **2026-12-29, the computed walk again, shipped Livox settings** (the test's overrides in its `settings.txt`), 20 seeds
+  each: R1 largest error median 0.28 m, max 0.35 m (2026-11-21: 29.7 / 36.9 m), end error median 1.2 cm (27.1 m); R3
+  largest error at most 0.03 m (0.18 m). R1's errors are still larger than claimed, mostly in turns (mean normalised
+  error 14.9, median 3.7; turns 28.5; expected 1). Code and settings both changed since, so no single cause is claimed.
+  `experiments/consistency/loop/run-2026-12-29/`.
+- **2026-12-29, the test audit and its new tests** (49c991d4): place after lost hold and height-drift edges through a
+  whole run, a result that is not whole or an odometry stopped early shown as Failed, the command line's exit code
+  (Windows only), a dropped window and the 10 ms rule, the merge's refusal and warning, the Downloader waiting while
+  dLidar records and while a scan is processed, one app settings case. 15 faults planted on purpose, all caught, removed
+  again. Open findings: tracker R118-R124; lists in `experiments/test-audit-2026-12-29/`.
 - **2026-11-21, the markers** (`consistency-harness` 5.8): five `doctest::should_fail` cases (K3/F2a, K4/F2b, K6/F3,
   K7/C16, K9/F9), each failing as measured; a marker that starts to pass is reported by doctest and then goes. The kit
   refuses a Debug configuration in the Release folder (about 30 times slower, results identical).

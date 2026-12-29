@@ -107,16 +107,61 @@ void LoopEdgeSearch::protect_portions(const std::vector<Window> &windows)
 
 void LoopEdgeSearch::run()
 {
-    const bool use_cross_floor = params_.loop_closure_cross_floor_max_vertical_m > params_.loop_closure_max_vertical_offset_m;
+    int group_end = 0;
     for (int j = 0; j < static_cast<int>(segments_.size()); j++)
     {
+        if (j == group_end)
+            group_end = prepare_group(j);
         search_same_floor(j);
-        if (use_cross_floor)
+        if (use_cross_floor())
             search_cross_floor(j);
     }
     add_height_drift_edges();
-    if (use_cross_floor)
+    if (use_cross_floor())
         log_info(logger_) << "loop closure: " << cross_floor_accepted_ << " of " << cross_floor_tries_ << " cross-floor registrations accepted";
+}
+
+bool LoopEdgeSearch::use_cross_floor() const
+{
+    return params_.loop_closure_cross_floor_max_vertical_m > params_.loop_closure_max_vertical_offset_m;
+}
+
+int LoopEdgeSearch::prepare_group(int j)
+{
+    // enough registrations for the cores of a PC; a pause waits for the group being computed, so it is no larger
+    constexpr std::size_t group_pairs = 32;
+    std::vector<LoopPair> group;
+    for (; j < static_cast<int>(segments_.size()) && group.size() < group_pairs; j++)
+    {
+        const std::vector<LoopPair> pairs = pairs_of(j);
+        group.insert(group.end(), pairs.begin(), pairs.end());
+    }
+    registrations_.prepare(group);
+    return j;
+}
+
+std::vector<LoopPair> LoopEdgeSearch::pairs_of(int j) const
+{
+    std::vector<LoopPair> pairs;
+    for (const RevisitTry &c : same_floor_candidates(j))
+        pairs.push_back({c.i, j, false});
+    for (const int i : cross_floor_candidates(j))
+        pairs.push_back({i, j, true});
+    return pairs;
+}
+
+std::vector<RevisitTry> LoopEdgeSearch::same_floor_candidates(int j) const
+{
+    std::vector<RevisitTry> candidates = revisit_tries(revisit_segments_, j, params_);
+    candidates.resize(tries_of(candidates.size()));
+    return candidates;
+}
+
+std::vector<int> LoopEdgeSearch::cross_floor_candidates(int j) const
+{
+    std::vector<int> candidates = cross_floor_revisits(segments_, j, params_); // empty when cross-floor loops are off
+    candidates.resize(tries_of(candidates.size()));
+    return candidates;
 }
 
 // the first loop_closure_candidates of the candidates are tried, at least one
@@ -128,11 +173,10 @@ std::size_t LoopEdgeSearch::tries_of(std::size_t candidates) const
 // the same floor: every try of revisit_tries is registered, the edges are chosen afterwards (revisit_slots)
 void LoopEdgeSearch::search_same_floor(int j)
 {
-    const std::vector<RevisitTry> candidates = revisit_tries(revisit_segments_, j, params_);
     std::vector<AcceptedRevisit> accepted;
-    for (std::size_t c = 0; c < tries_of(candidates.size()); c++)
-        if (const LoopClosureTry *t = accepted_try(candidates[c].i, j, false))
-            accepted.push_back({edge_from(*t, segments_, params_), candidates[c].near, candidates[c].far});
+    for (const RevisitTry &c : same_floor_candidates(j))
+        if (const LoopClosureTry *t = accepted_try(c.i, j, false))
+            accepted.push_back({edge_from(*t, segments_, params_), c.near, c.far});
     for (const LoopClosureEdge &e : revisit_slots(accepted, params_.loop_closure_edges_per_segment))
         if (use_edge(e))
         {
@@ -146,10 +190,9 @@ void LoopEdgeSearch::search_same_floor(int j)
 // loop_closure_skip_blind_edges off
 void LoopEdgeSearch::search_cross_floor(int j)
 {
-    const std::vector<int> candidates = cross_floor_revisits(segments_, j, params_);
-    for (std::size_t c = 0; c < tries_of(candidates.size()); c++)
+    for (const int i : cross_floor_candidates(j))
     {
-        const LoopClosureTry *t = accepted_try(candidates[c], j, true);
+        const LoopClosureTry *t = accepted_try(i, j, true);
         const std::optional<LoopClosureEdge> e = t ? cross_floor_edge(*t) : std::nullopt;
         if (!e)
             continue;

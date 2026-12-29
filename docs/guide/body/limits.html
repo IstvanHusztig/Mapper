@@ -9,6 +9,7 @@
 <tr><td>You turn on the spot where the scanner has little to hold on to.</td><td>Things can show twice, shifted. With the Livox settings, dMapper looks for the place again and corrects the path. Where everything looks alike, it cannot.</td><td>Check such places in the map.</td></tr>
 <tr><td>You moved at the start.</td><td>The first points can be blurred and the map tilted.</td><td>Stand still for at least 5 s at the start (<a href="recording.html#rest">Recording well</a>).</td></tr>
 <tr><td>The clocks of the IMU and the LiDAR disagree.</td><td>The map is worse.</td><td>Correct the timestamps before processing (<a href="recording.html#clock">The sensor and its clocks</a>).</td></tr>
+<tr><td>The IMU file was cut off exactly at the end of a line.</td><td>The map ends before your walk did. No warning is given.</td><td>Copy the recording from the recorder again.</td></tr>
 <tr><td>A loop closure is wrong or missed.</td><td>Walls show twice, or a part moved although it was right. With the Livox settings, further checks look for wrong matches. They do not catch every one.</td><td>Mark the place and report it (<a href="bad-place.html">A bad place</a>).</td></tr>
 <tr><td>Loop closure moves a path that was right.</td><td>Very small shifts, up to about 3 cm in a test scene (measured before a change to loop closure on 25 December).</td><td>Nothing.</td></tr>
 <tr><td>The consistency step moves a path that was right. It is on in the L2 settings and off in the Livox settings.</td><td>Very small shifts, up to about 6 mm in a test scene.</td><td>Nothing.</td></tr>

@@ -107,7 +107,7 @@ A pure refactor SHALL reproduce `44_short` bit for bit. The full dataset 44 SHAL
 The repository SHALL provide the checks of a refactor commit as one command (`tools/step_checks.py`) that runs, in this
 order and one at a time, the Release build, the unit tests, the Python tool tests, the comparison of the test sources
 with the check register and of the instruments' file with the register, the characterization guard, the loop guard, the
-replays of the 44_short and Livox 3 captures, 44_short against its manifest, and the per-term table of the 44_short
+replays of the 44_short and Livox 3 captures, 44_short and `livox8` (a short walk with the shipped Livox settings) against their manifests, and the per-term table of the 44_short
 replay, and prints one line per check. The reference files of the guards and of the per-term table SHALL be written by
 the same command (`--record`) from a tree without uncommitted source changes, with the commit they were recorded from;
 the check register SHALL NOT be written by it. The workstation's paths SHALL come from one file
@@ -167,8 +167,8 @@ SHALL return the replay's exit code.
 - **THEN** the gate treats the slot as free
 
 ### Requirement: End-of-change runs as one command
-The repository SHALL provide the runs that end a change as one command (`tools/end_runs.py`): the full 44, Livox 3 and
-44_short with their shipped settings, one after the other, each compared with its manifest, with the odometry time of
+The repository SHALL provide the runs that end a change as one command (`tools/end_runs.py`): the full 44, Livox 3,
+44_short and `livox8` with their shipped settings, one after the other, each compared with its manifest, with the odometry time of
 each; with `--debug` the Debug build and `ctest` after them. It SHALL hold the replay gate for itself while it runs, SHALL refuse to start while another dMapper process
 runs, and SHALL write one line per run to a log file so that it can run in the background.
 

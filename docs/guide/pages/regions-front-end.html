@@ -50,6 +50,7 @@
 <li>The recording through the <code>RecordingSource</code> port (<code>input_ports.h</code>), built by <code>make_folder_inputs</code> (<code>folder_inputs.cpp</code>) on the pairs of <code>pair_recording_files</code> (<code>recording_files.cpp</code>): files sorted, <code>.laz</code>/<code>.las</code> and <code>.csv</code> paired by the last four characters of the stem; a missing partner in the middle fails, a missing last partner is ignored with a message.</li>
 <li><code>OrientationEstimator</code> and <code>ParallelExecutor</code> from <code>RunServices</code> (<code>service_ports.h</code>).</li>
 <li><code>load_imu</code> reads the legacy CSV format only when there is no <code>timestamp</code> column, and keeps a legacy line only if its <code>imuId</code> is the one in use. <code>calculate_trajectory</code> gets <code>imu_data</code> already merged and sorted by <code>load_data</code>; it does not check that the timestamps strictly increase, it only guards <code>dt &lt;= 0</code>.</li>
+<li>A damaged line of an IMU file with a header (a value that is not a number, too few or too many values) is left out and the lines after it are read; a warning, also on the window's result card, gives their number and the first one. A needed column missing is an error that names the columns, and no sample is returned. Not covered: a file cut off exactly at the end of a line gives no warning; the legacy format does not check its lines; a file with a quoted header is no longer read; a line of only spaces counts as damaged; the line number named is too low when empty lines come before it.</li>
 <li>Settings from <code>OdometryConfig</code>: <code>filter_threshold_xy_inner/outer</code>, <code>lidar_imu_lever_arm_*</code>, <code>gyro_scale_x/y/z</code> (<code>[sensor_calibration]</code>, 1 = untouched), <code>fusionConvention*</code>, <code>ahrs_gain</code>, <code>use_remove_imu_bias_from_first_stationary_scan</code>, <code>startup_gyro_bias_nr_samples</code>, <code>startup_gyro_bias_max_variance_deg2_s2</code>, <code>threshold_initial_points</code> (60 000 in both sensor settings; built-in default 10 000), <code>threshold_nr_poses</code> (360 in <code>l2-vertical.toml</code>, 180 in <code>livox-vertical.toml</code>, of which <code>default_settings.toml</code> is a copy), <code>decimation</code> (0.03 m in both sensor settings, 0.01 built in).</li>
 </ul>
 <p><b>Gives</b> (stages 1–3 of <code>OdometryPipeline::load</code>, in this order)</p>
@@ -128,11 +129,7 @@
 <ul>
 <li>T1 (roadmap): no setting for an IMU–LiDAR time offset; 44 was restamped outside dMapper.</li>
 <li>T3 (roadmap): first AHRS step 1/200 s and dt ≤ 0 → 0.002 s are fixed constants (<code>calculate_trajectory</code>).</li>
-<li>(The <code>load_imu</code> column check and the unchecked <code>windows[0]</code> are tracker row C42, below. Detail: a partial header throws inside the row loop, which is caught and logged at info level, and the samples read so far are returned.)</li>
 </ul></li>
-</ul>
-<ul>
-<li><b>C42</b> (reported): <code>load_imu</code> rejects a CSV for missing columns only when all three column groups are missing; nothing checks for an empty <code>windows</code> before <code>windows[0]</code> is read in <code>compute_step_1</code>.</li>
 </ul>
 <h2 id="to-split-in-the-first-job">To split in the first job</h2>
 <p>From <code>python tools/function_sizes.py src --min 80</code> (2026-11-18):</p>

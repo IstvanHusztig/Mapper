@@ -42,6 +42,37 @@ inline const Eigen::Matrix3d *ndt_cell_inverse(const NdtBucket &bucket, Eigen::M
 unsigned long long int ndt_cell_key(const int16_t x, const int16_t y, const int16_t z);
 unsigned long long int ndt_cell_index(const Eigen::Vector3d p, const Eigen::Vector3d b);
 
+// What a cell must have to be compared with a point, beyond a usable inverse. The users differ on purpose: the odometry
+// asks for the side seen (use_view_point_and_normal_vectors), the registration of two clouds for 3 points, the
+// consistency for neither. How far from the sensor a point may lie is each user's own test, before the point is placed.
+struct NdtCellRule
+{
+    const Eigen::Vector3d *seen_from = nullptr; // the cell's normal must not face away from here; a zero normal passes
+    unsigned long long int min_points = 1;
+};
+struct NdtCellMatch
+{
+    const NdtBucket *cell = nullptr; // nullptr: no cell the point may be compared with
+    const Eigen::Matrix3d *inverse = nullptr;
+};
+
+// The cell a placed point falls into, if it may be compared with it: the one place of this rule for the odometry, the
+// consistency and the registrations. scratch: as in ndt_cell_inverse
+inline NdtCellMatch match_ndt_cell(const NDTBucketMapType &buckets, const Eigen::Vector3d &cell_size, const Eigen::Vector3d &point,
+                                   const NdtCellRule &rule, Eigen::Matrix3d &scratch)
+{
+    const auto it = buckets.find(ndt_cell_index(point, cell_size));
+    if (it == buckets.end() || it->second.number_of_points < rule.min_points)
+        return {};
+    const NdtBucket &cell = it->second;
+    const Eigen::Matrix3d *inverse = ndt_cell_inverse(cell, scratch);
+    if (inverse == nullptr)
+        return {};
+    if (rule.seen_from && cell.normal_vector.dot(*rule.seen_from - cell.mean) < 0)
+        return {};
+    return {&cell, inverse};
+}
+
 // a point's number and its cell
 struct PointBucketIndex
 {

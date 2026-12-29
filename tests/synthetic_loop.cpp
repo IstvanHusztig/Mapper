@@ -194,7 +194,7 @@ namespace
         return Eigen::Vector3d(c.in_out_params_indoor.resolution_X, c.in_out_params_indoor.resolution_Y, c.in_out_params_indoor.resolution_Z);
     }
 
-    // a point's match as the NDT term accepts it (ndt_term.cpp, matched_cell and add_ndt_point_term): in range, a cell with a
+    // a point's match as the NDT term accepts it (ndt_map.h, match_ndt_cell, and add_ndt_point_term): in range, a cell with a
     // usable inverse, seen from its front (with the view point test on)
     const NdtBucket *accepted_cell(const NDTBucketMapType &buckets, const Point3Di &p, const Eigen::Affine3d &node_pose, const OdometryConfig &c,
                                    std::uint64_t &key)

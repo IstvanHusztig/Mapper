@@ -32,6 +32,8 @@ lidar-matching's.
   stored `cov_inverse` with `inverse_usable` / `inverse_computed`, refreshed by `refresh_cell_inverse` for every cell an
   `update_rgd` call added or changed, at its end. Readers go through `ndt_cell_inverse`: a cell with an inverse entry
   beyond ±100 000 is skipped.
+- `match_ndt_cell` (`ndt_map.h`): the cell a placed point may be compared with, one rule for the odometry, the consistency
+  and the registration of two clouds; what they ask differently is in `NdtCellRule` (the side seen, the number of points).
 - `decimate(points, x, y, z)`: one point per cell of the given size, the first after an unstable `std::sort` by cell
   key; the output is in key order. Called by `compute_step_1` (front-end, sensor frame) and by the rebuild (world frame).
 

@@ -27,12 +27,16 @@
 // else is close_loops, which the run and the loop closure replay (loop_closure_replay.h) share. With a capture sink the
 // run hands it what close_loops worked from (loop_closure_capture.h); the results are the same with and without it.
 // With `report` the run's LoopClosureReport is handed back (the pipeline hands its protected ranges to the passage stage,
-// change blind-edges-in-fitted-portions D3). checkpoint is called before each segment's points and each registration, on
-// the calling thread: a pause waits in it, a cancelled run throws from it.
+// change blind-edges-in-fitted-portions D3). With `parallel` the registrations the search will ask for are computed ahead,
+// several at a time (LoopClosureRegistrations::prepare); the result is the one without it, bit for bit. checkpoint is called
+// before each segment's points and before each group of registrations (without `parallel`: before each registration), on
+// the calling thread: a pause waits in it, a cancelled run throws from it. One log line gives the time of the parts.
 class LoopClosureCaptureSink;
+class ParallelExecutor;
 struct LoopClosureReport;
 int run_loop_closure(std::vector<Window> &windows, const OdometryConfig &params, PointStore &point_store, Logger &logger,
-                     LoopClosureCaptureSink *capture = nullptr, LoopClosureReport *report = nullptr, const std::function<void()> &checkpoint = {});
+                     LoopClosureCaptureSink *capture = nullptr, LoopClosureReport *report = nullptr, const std::function<void()> &checkpoint = {},
+                     ParallelExecutor *parallel = nullptr);
 
 // Step 1 without the points: the windows grouped into segments of loop_closure_segment_windows windows (the last one may be
 // shorter), with the path walked (path_at_windows) and times
@@ -76,11 +80,22 @@ inline constexpr double loop_cross_floor_max_shift_m = 1.0;
 // whether a registration passes the acceptance rule of its kind (loop_closure_min_fitness, ..._cross_floor_*)
 bool loop_try_accepted(const LoopClosureTry &t, const OdometryConfig &params);
 
+// A registration the search may ask for: segment j against the earlier segment i
+struct LoopPair
+{
+    int i = 0;
+    int j = 0;
+    bool cross_floor = false;
+};
+
 // Where close_loops gets its registrations from: the run registers the points, a replay looks them up in a capture
 class LoopClosureRegistrations
 {
 public:
     virtual ~LoopClosureRegistrations() = default;
+    // the pairs the search may ask for next, for a source that computes them ahead; what it asks for, and in which order,
+    // does not depend on it
+    virtual void prepare(const std::vector<LoopPair> &) {}
     // segment j registered against segment i; nullptr if this source can't give it (a capture that doesn't hold it)
     virtual const LoopClosureTry *registration(int i, int j, bool cross_floor) = 0;
     // true: this try counts as rejected whatever its acceptance rule says (a replay's --reject-tries)
@@ -458,6 +473,7 @@ struct LoopClosureReport
     // (loop_skip_blind_edges_refusal: likewise), time_support_without_readings (loop_time_support_refusal: likewise),
     // time_support_information_missing (nothing applied), no_loops, all_dropped, implausible, applied
     std::string outcome = "too_few_windows";
+    double search_s = 0.0; // the time the search for loops took, its registrations included (for the log only)
     // loop_closure_skip_blind_edges: the accepted registrations not used as loop edges (loop_blind_touch), in the order met,
     // the passage stage's blind stretches they were read against (first and last window), and the protected ranges (the
     // portions to be fitted, passage_protected_ranges; none before the rule is read: a refusal or too few windows)

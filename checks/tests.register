@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 973 cases (7 should_fail, 42 skip), 7300 assertions, 772 python tests
-# assertions by macro: CHECK 5197, CHECK_FALSE 718, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 15, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1290, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 167 of them in asserting helpers; 440 calls of helpers, 2609 values, 1252 loop lines, 3515 number lines; 114 built files; 2479 python assertions
+# totals: 991 cases (7 should_fail, 42 skip), 7426 assertions, 772 python tests
+# assertions by macro: CHECK 5278, CHECK_FALSE 727, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 16, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1324, REQUIRE_FALSE 16, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 181 of them in asserting helpers; 465 calls of helpers, 2631 values, 1278 loop lines, 3583 number lines; 115 built files; 2479 python assertions
 # python lines by kind: assert 2501, call 122, conditional 2, default 111, guarded 108, loop 166, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -71,6 +71,7 @@
   built: lidar_claim_test.cpp
   built: odometry_snapshot_test.cpp
   built: folder_result_sink_test.cpp
+  built: loop_closure_parallel_test.cpp
   built: loop_closure_test.cpp
   built: loop_fine_time_test.cpp
   built: consistency_test.cpp
@@ -1406,6 +1407,19 @@
   assert: CHECK(overview_density_of(options).finest_m == doctest::Approx(0.001))
   assert: CHECK(overview_density_of(options).finest_m == overview_density_of(options).coarsest_m)
 
+[case] tests/gui_app_settings_test.cpp :: gui app settings: the Downloader's settings and the result view's others are saved and read back
+  markers: -
+  number: s.result_view.spot_near_m = 42.0f
+  assert: REQUIRE(s.downloader != AppSettings().downloader)
+  assert: REQUIRE(save_app_settings(file.path, s, log))
+  assert: CHECK(read.downloader.host == s.downloader.host)
+  assert: CHECK(read.downloader.user == s.downloader.user)
+  assert: CHECK(read.downloader.destination == s.downloader.destination)
+  assert: CHECK(read.downloader.known_keys == s.downloader.known_keys)
+  assert: CHECK(read.result_view.marked_full_density == s.result_view.marked_full_density)
+  assert: CHECK(read.result_view.spot_near_m == s.result_view.spot_near_m)
+  assert: CHECK(read == s)
+
 [file] tests/gui_camera_test.cpp
   loop: finish() :: for (int frame = 0; frame < 1000 && camera.in_transition(); frame++)
   number: finish() :: camera.update(0.016f)
@@ -1791,11 +1805,15 @@
   value: passage() :: const double side = uniform(-0.5, 0.5), face = k % 2 ? 0.5 : -0.5
   value: passage() :: const Eigen::Vector3d p = k % 4 < 2 ? Eigen::Vector3d(side, face, uniform(0, 0.7)) : Eigen::Vector3d(face, side, uniform(0, 0.7))
   number: passage() :: out.push_back((k % 8 < 4 ? rock_a : rock_b) + p)
+  default: make_result() :: defaults of (const fs::path &folder, unsigned seed, const Eigen::Affine3d &to_map, const Eigen::Vector3d &click_error, double blur_m = 0.0)
   loop: make_result() :: for (int k = 0; k < 300; k++)
   value: make_result() :: const Eigen::Vector3d at = to_map * Eigen::Vector3d(-15.0 + 0.1 * k, 0, 0)
   number: make_result() :: trajectory << std::llround((1.0 + 0.1 * k) * 1e9)
   loop: make_result() :: for (int row = 0; row < 3; row++)
   number: make_result() :: trajectory << " " << r(row, 0) << " " << r(row, 1) << " " << r(row, 2) << " " << at[row]
+  value: make_result() :: std::mt19937 engine(seed + 100)
+  number: make_result() :: [blur] return blur_m * (engine() / 2147483648.0 - 1.0)
+  number: make_result() :: points.push_back(to_map * p + (blur_m > 0.0 ? Eigen::Vector3d(blur(), blur(), blur()) : Eigen::Vector3d::Zero()))
   number: make_result() :: times.push_back(1.0 + 29.0 * times.size() / 86000.0)
   assert: make_result() :: REQUIRE(exportLaz((folder / "scan_lio_0.laz").string(), points, std::vector<unsigned short>(points.size(), 100), times, 0, 0, 0))
   loop: make_result() :: for (const Eigen::Vector3d &rock : {rock_a, rock_b})
@@ -1941,6 +1959,27 @@
   number: elsewhere.pairs[1].second = to_second * Eigen::Vector3d(-2.0, 1.5, 9.0)
   assert: CHECK(merger.state().step == MergeState::Step::None)
   assert: CHECK_FALSE(merger.state().error.empty())
+
+[case] tests/gui_merge_test.cpp :: merge: two clouds that do not lie on each other at the spots are refused, and nothing can be saved
+  markers: -
+  assert: REQUIRE(desk.frames_until([&] { return desk.merge.clouds().size() == 2; }))
+  assert: REQUIRE(ready.ask)
+  call: make_result(strangers.second, 5, known_move().inverse(), Eigen::Vector3d::Zero(), 1.0)
+  assert: CHECK(merger.state().step == MergeState::Step::None)
+  assert: CHECK(merger.state().error.find("the two clouds do not lie on each other at the spots") != std::string::npos)
+  assert: CHECK(desk.written().empty())
+  assert: CHECK(merger.state().step == MergeState::Step::Fitted)
+  assert: CHECK(merger.state().error.empty())
+
+[case] tests/gui_merge_test.cpp :: merge dialog: a direction the surfaces do not hold is warned of, by its name
+  markers: -
+  number: fit.share = 0.9
+  number: fit.median_distance_m = 0.005
+  number: fit.held_to_m = 0.001
+  assert: CHECK(fit_words(fit).warning.empty())
+  assert: CHECK(fit_words(fit).found.find("90 %") == 0)
+  assert: CHECK(fit_words(fit).warning.find("do not hold cloud 2 in one direction, usually along the passage") != std::string::npos)
+  assert: CHECK(fit_words(fit).warning.find("do not hold cloud 2 in height") != std::string::npos)
 
 [file] tests/gui_node_facts_test.cpp
   number: verdict() :: v.evidence.speed_mps = 1.25
@@ -2236,6 +2275,10 @@
   value: finish() :: const auto end = std::chrono::steady_clock::now() + std::chrono::minutes(2)
   number: finish() :: std::this_thread::sleep_for(std::chrono::milliseconds(5))
   assert: finish() :: FAIL("the runs did not end")
+  assert: run_without_points() :: REQUIRE(write_still_recording(recording.path))
+  assert: run_without_points() :: REQUIRE(model.pick_recording(recording.text()))
+  assert: run_without_points() :: REQUIRE(model.start_run())
+  assert: run_without_points() :: CHECK(gone)
 
 [case] tests/gui_run_queue_test.cpp :: run queue: in the order added, each tab once; one taken out does not run
   markers: -
@@ -2492,6 +2535,20 @@
   assert: REQUIRE((odometry && saving && status.summary))
   assert: CHECK(status.summary->elapsed_seconds > 0.0)
   assert: CHECK(status.summary->elapsed_seconds < with_pause - 0.9)
+
+[case] tests/gui_run_queue_test.cpp :: run queue: a run whose result could not be saved whole has failed, and says what is missing
+  markers: -
+  call: run_without_points(a, RunStage::Saving, "original_points_2.cache")
+  assert: CHECK(status.state == RunState::Failed)
+  assert: CHECK(status.reason.find("The result is not complete, this could not be saved: the points of window 3") != std::string::npos)
+
+[case] tests/gui_run_queue_test.cpp :: run queue: a run whose odometry stopped early has failed, with what it reached saved
+  markers: -
+  call: run_without_points(a, RunStage::Odometry, "intermediate_points_2.cache")
+  assert: CHECK(status.state == RunState::Failed)
+  assert: CHECK(status.reason.find("The odometry stopped before the end of the recording") != std::string::npos)
+  assert: REQUIRE(status.summary)
+  assert: CHECK(fs::exists(fs::path(status.summary->folder) / "session_poses.mrp"))
 
 [file] tests/gui_scene_test.cpp
   number: session_of() :: session.add_point({{1.0f, 2.0f, z}, 10.0f, 0.0f})
@@ -4136,6 +4193,101 @@
   number: t << " | " << f(m.start_move * 1e3, 2) << ", " << f(m.prior_mean_error * 1e3, 2) << ", " << f(m.start_error * 1e3, 2) << ", " << f(m.end_error * 1e3, 2) << ", " << f(m.first_x_error * 1e3, 3)
   number: t << " (hypothesis: +17-19 mm/s start move, a fitted hypothesis; " << f(runs[0].seconds + runs[1].seconds, 1) << " s)"
 
+[file] tests/loop_closure_parallel_test.cpp
+  value: OtherOrder :: std::size_t groups = 0, largest = 0
+  loop: for_each_index() :: for (std::size_t i = n; i-- > 0;)
+  loop: for_each_index() :: for (const std::size_t first : {std::size_t(1), std::size_t(0)})
+  number: for_each_index() :: for (std::size_t i = first; i < n; i += 2)
+  value: DriftedLoop :: Recording recording = loop_recording(2)
+  loop: DriftedLoop() :: for (std::size_t w = 0; w < recording.points.size(); w++)
+  loop: DriftedLoop() :: for (std::size_t p = 0; p < recording.points[w].size(); p += 4)
+  loop: DriftedLoop() :: for (std::size_t n = 0; n < w.poses.size(); n++)
+  number: DriftedLoop() :: if (f < 0.0)
+  number: DriftedLoop() :: w.poses[n] = Eigen::Translation3d(0.2 * f, 0.3 * f, climb_m) * w.poses[n]
+  number: loop_config() :: c.loop_closure_segment_windows = 4
+  number: loop_config() :: c.loop_closure_min_path_m = 8.0
+  number: loop_config() :: c.loop_closure_radius_per_path = 0.5
+  number: loop_config() :: c.loop_closure_search_radius_m = 8.0
+  number: loop_config() :: c.loop_closure_max_vertical_offset_m = 1.5
+  number: loop_config() :: c.loop_closure_max_correction_m = 1.0
+  number: loop_config() :: c.loop_closure_min_fitness = 0.2
+  number: loop_config() :: c.min_distance_lidar = 0.15
+  number: loop_config() :: c.max_distance_lidar = 25.0
+  number: cross_floor_config() :: c.loop_closure_max_vertical_offset_m = 0.1
+  number: cross_floor_config() :: c.loop_closure_cross_floor_max_vertical_m = 4.0
+  number: cross_floor_config() :: c.loop_closure_cross_floor_min_fitness = 0.2
+  value: Outcome :: int loops = 0
+  assert: close() :: REQUIRE(write_loop_closure_capture(file, o.sink.capture, config, why))
+  loop: same_nodes() :: for (std::size_t w = 0; w < a.size(); w++)
+  loop: same_nodes() :: for (std::size_t n = 0; n < a[w].poses.size(); n++)
+  call: check_same_at_any_order() :: close(walk, config, parallel)
+  assert: check_same_at_any_order() :: CHECK(several.loops == one_by_one.loops)
+  assert: check_same_at_any_order() :: CHECK(same_nodes(several.windows, one_by_one.windows))
+  assert: check_same_at_any_order() :: CHECK(several.logger.without("loop closure times:") == one_by_one.logger.without("loop closure times:"))
+  assert: check_same_at_any_order() :: CHECK((several.capture_bytes == one_by_one.capture_bytes))
+  assert: check_same_at_any_order() :: CHECK(reversed.groups >= 1)
+  assert: check_same_at_any_order() :: CHECK(reversed.largest >= 2)
+  assert: prepare() :: CHECK(told_.insert({p.i, p.j, p.cross_floor}).second)
+  number: registration() :: not_told += told_.count({i, j, cross_floor}) == 0
+  value: ToldBefore :: int asked = 0, not_told = 0
+
+[case] tests/loop_closure_parallel_test.cpp :: loop closure at once: every registration the search asks for was named before, in groups of whole segments
+  markers: -
+  loop: for (int lap = 0; lap < 10; lap++)
+  loop: for (int w = 0; w < 40; w++)
+  loop: for (int n = 0; n < 2; n++)
+  value: const double a = 2.0 * M_PI * (w + 0.5 * n) / 40.0
+  number: window.poses.push_back(Eigen::Translation3d(8.0 * std::cos(a), 8.0 * std::sin(a), lap % 2 * 2.0) * Eigen::Affine3d::Identity())
+  number: window.timestamps.emplace_back(lap * 40.0 + w + 0.5 * n, 0.0)
+  number: config.loop_closure_cross_floor_max_vertical_m = 4.0
+  assert: CHECK(registrations.asked > 100)
+  assert: CHECK(registrations.not_told == 0)
+  assert: REQUIRE(registrations.groups.size() >= 3)
+  value: std::size_t named = 0
+  loop: for (std::size_t g = 0; g < registrations.groups.size(); g++)
+  assert: CHECK(registrations.groups[g] < 32 + 8)
+  number: if (g + 1 < registrations.groups.size())
+  assert: CHECK(registrations.groups[g] >= 32)
+  assert: CHECK(named == static_cast<std::size_t>(registrations.asked))
+
+[case] tests/loop_closure_parallel_test.cpp :: loop closure at once: the same floor, bit for bit as one by one, in any order
+  markers: -
+  value: DriftedLoop walk(0.0)
+  call: close(walk, config, nullptr)
+  assert: REQUIRE(one_by_one.loops >= 1)
+  assert: REQUIRE(!same_nodes(one_by_one.windows, walk.recording.windows))
+  call: check_same_at_any_order(walk, config, one_by_one)
+
+[case] tests/loop_closure_parallel_test.cpp :: loop closure at once: between floors, registrations computed but not asked for are in no result
+  markers: -
+  value: DriftedLoop walk(0.3)
+  call: close(walk, config, nullptr)
+  assert: REQUIRE(one_by_one.loops >= 1)
+  call: check_same_at_any_order(walk, config, one_by_one)
+  call: close(walk, config, &threads)
+  assert: REQUIRE(times.size() == 1)
+  assert: CHECK(times.front().find(std::to_string(several.sink.capture.tries.size()) + " registrations asked for") != std::string::npos)
+  assert: CHECK(times.front().find(" 0 more computed ahead") == std::string::npos)
+  assert: REQUIRE(alone.size() == 1)
+  assert: CHECK(alone.front().find(" 0 more computed ahead") != std::string::npos)
+  assert: CHECK(replay.identical_nodes == replay.nodes)
+  assert: CHECK(replay_log.with("loop closure times:").empty())
+
+[case] tests/loop_closure_parallel_test.cpp :: loop closure at once: a stop comes before a group of registrations, on the run's own thread
+  markers: -
+  value: DriftedLoop walk(0.0)
+  value: std::size_t calls = 0
+  assert: [stop] CHECK(std::this_thread::get_id() == own)
+  assert: CHECK_THROWS_AS(run_loop_closure(windows, config, walk.store, logger, nullptr, nullptr, stop, &counting), RunCancelled)
+  assert: CHECK(counting.groups == 0)
+  assert: CHECK(same_nodes(windows, before))
+  number: calls = 0
+  assert: [count] CHECK(std::this_thread::get_id() == own)
+  assert: CHECK(counting.groups >= 1)
+  assert: CHECK(calls == segments + counting.groups)
+  number: calls = 0
+  assert: CHECK(calls == segments + counting.groups)
+
 [file] tests/loop_closure_test.cpp
   number: loop_closure_config() :: c.loop_closure_segment_windows = 4
   number: loop_closure_config() :: c.loop_closure_min_path_m = 8.0
@@ -4272,6 +4424,28 @@
   value: Closed :: int loops = 0
   default: close_straight_walk() :: defaults of (bool stall, const std::vector<LoopClosureTry> &tries, const OdometryConfig &config, LoopFineTimeScores *scores = nullptr)
   assert: replay_json() :: REQUIRE(write_loop_closure_replay_json(file, replayed, LoopClosureSettingsDifference{}, config, why))
+  value: constexpr int drift_first_later = 71, drift_revisits = 8
+  value: constexpr double lifted_m = 1.9
+  number: lifted_walk() :: [at] if (s < 32.0)
+  number: lifted_walk() :: [at] return {s, 0.0, 0.0}
+  value: lifted_walk() :: const double z = lifted_m * std::min(1.0, (s - 32.0) / 252.0)
+  number: lifted_walk() :: [at] if (s < 142.0)
+  number: lifted_walk() :: [at] return {32.0, s - 32.0, z}
+  number: lifted_walk() :: [at] if (s < 174.0)
+  number: lifted_walk() :: [at] return {174.0 - s, 110.0, z}
+  number: lifted_walk() :: [at] if (s < 284.0)
+  number: lifted_walk() :: [at] return {0.0, 284.0 - s, z}
+  number: lifted_walk() :: [at] return {s - 284.0, 0.0, z}
+  loop: lifted_walk() :: for (int w = 0; w < 316; w++)
+  loop: lifted_walk() :: for (int n = 0; n < 3; n++)
+  number: lifted_walk() :: window.poses.push_back(Eigen::Translation3d(at(w + n / 3.0)) * Eigen::Affine3d::Identity())
+  number: lifted_walk() :: window.timestamps.emplace_back(w + n / 3.0, 0.0)
+  number: close_lifted_walk() :: config.loop_closure_cross_floor_max_vertical_m = 4.0
+  assert: close_lifted_walk() :: REQUIRE(segments.size() == drift_first_later + drift_revisits)
+  loop: close_lifted_walk() :: for (int k = 0; k < agreeing; k++)
+  number: close_lifted_walk() :: t.overlap_before = 0.14
+  number: close_lifted_walk() :: t.overlap_after = 0.6
+  number: close_lifted_walk() :: t.information = Eigen::Matrix<double, 6, 6>::Identity() * 1e6
 
 [case] tests/loop_closure_test.cpp :: loop closure: drift on the second lap is reduced
   markers: skip
@@ -5545,6 +5719,20 @@
   assert: CHECK(logger.says("per-window information"))
   assert: CHECK(replay_loop_closure(capture, config, logger).report.outcome == "applied")
 
+[case] tests/loop_closure_test.cpp :: loop closure height drift: refused revisits that agree take the climb out of the walk
+  markers: -
+  value: const Closed on = close_lifted_walk(3.0, drift_revisits)
+  call: close_lifted_walk(3.0, drift_revisits)
+  assert: CHECK(on.loops == drift_revisits)
+  loop: for (std::size_t w = 284; w < on.windows.size(); w++)
+  assert: CHECK(std::abs(on.windows[w].poses.front().translation().z()) < 0.1)
+  assert: CHECK(on.windows.front().poses.front().translation().norm() < 1e-6)
+  loop: for (const Closed &c : {close_lifted_walk(0.0, drift_revisits), close_lifted_walk(3.0, 4)})
+  call: close_lifted_walk(0.0, drift_revisits)
+  call: close_lifted_walk(3.0, 4)
+  assert: CHECK(c.loops == 0)
+  assert: CHECK(max_error(all_poses(c.windows), all_poses(lifted_walk())).position == 0.0)
+
 [file] tests/loop_fine_time_test.cpp
   number: numpy_arange() :: if (n > 0)
   number: numpy_arange() :: v[0] = start
@@ -6477,6 +6665,33 @@
   number: plain.cov = Eigen::Matrix3d::Identity() * 0.03 * 0.03
   assert: REQUIRE(inverse != nullptr)
   assert: CHECK(std::memcmp(inverse->data(), expected.data(), 9 * sizeof(double)) == 0)
+
+[case] tests/ndt_map_test.cpp :: match_ndt_cell: which cell a point may be compared with, by the rule each user asks for
+  markers: -
+  number: const Eigen::Vector3d size(0.5, 0.5, 0.5), point(1.1, 1.1, 1.1), above(1.2, 1.2, 5.0), below(1.2, 1.2, -5.0)
+  number: cell.number_of_points = 2
+  number: cell.mean = Eigen::Vector3d(1.2, 1.2, 1.2)
+  number: cell.cov = Eigen::Matrix3d::Identity() * 0.03 * 0.03
+  assert: [matched] CHECK((match.cell == nullptr) == (match.inverse == nullptr))
+  assert: CHECK(matched(point, {}))
+  call: matched(point, {})
+  assert: CHECK_FALSE(matched(point + Eigen::Vector3d(0.5, 0.0, 0.0), {}))
+  call: matched(point + Eigen::Vector3d(0.5, 0.0, 0.0), {})
+  assert: [the number of points] CHECK(matched(point, {.min_points = 2}))
+  call: [the number of points] matched(point, {.min_points = 2})
+  assert: [the number of points] CHECK_FALSE(matched(point, {.min_points = 3}))
+  call: [the number of points] matched(point, {.min_points = 3})
+  assert: [the side seen; a cell without a normal has none] CHECK(matched(point, {.seen_from = &above}))
+  call: [the side seen; a cell without a normal has none] matched(point, {.seen_from = &above})
+  assert: [the side seen; a cell without a normal has none] CHECK_FALSE(matched(point, {.seen_from = &below}))
+  call: [the side seen; a cell without a normal has none] matched(point, {.seen_from = &below})
+  assert: [the side seen; a cell without a normal has none] CHECK(matched(point, {.seen_from = &below}))
+  call: [the side seen; a cell without a normal has none] matched(point, {.seen_from = &below})
+  number: cell.cov(2, 2) = 1e-6
+  assert: [a nearly flat cell has no usable inverse, whatever the rule] CHECK_FALSE(matched(point, {}))
+  call: [a nearly flat cell has no usable inverse, whatever the rule] matched(point, {})
+  assert: [a nearly flat cell has no usable inverse, whatever the rule] CHECK_FALSE(matched(point, {.seen_from = &above, .min_points = 2}))
+  call: [a nearly flat cell has no usable inverse, whatever the rule] matched(point, {.seen_from = &above, .min_points = 2})
 
 [file] tests/normal_equations_test.cpp
   default: pose_band_to_sparse() :: defaults of (const Eigen::MatrixXd &m, const Eigen::MatrixXi &written, int n_pose_params, int max_offset = 17)
@@ -8875,6 +9090,25 @@
   loop: steps() :: for (int k = 0; k < n; k++)
   value: const Eigen::Vector2d right(0.0, 0.0), slipped(0.06, -0.52)
   value: CountingProgress :: int changes = 0
+  value: constexpr int first_lost = 14, first_back = 18, windows_of_walk = 30, nodes = 6
+  value: const Eigen::Vector3d stands(0.025, 0.025, 1.3), stands_after = stands + Eigen::Vector3d(0.1, -0.6, 0.0)
+  number: walk_aside() :: config.nr_iter = 10
+  number: walk_aside() :: config.real_time_threshold_seconds = 1000.0
+  number: walk_aside() :: config.in_out_params_indoor.resolution_X = config.in_out_params_indoor.resolution_Y = config.in_out_params_indoor.resolution_Z = 0.3
+  value: walk_aside() :: std::mt19937 engine(7)
+  number: walk_aside() :: [uniform] return from + (to - from) * (engine() / 4294967296.0)
+  loop: walk_aside() :: for (int w = 0; w < windows_of_walk; w++)
+  number: walk_aside() :: [add] p.timestamp = (w + (node + 0.5) / nodes) * window_s
+  loop: walk_aside() :: for (int k = 0; k < nodes; k++)
+  loop: walk_aside() :: for (int n = 0; n < 200; n++)
+  number: walk_aside() :: add({uniform(-6, 6), uniform(-6, 6), 0.1 + uniform(-0.005, 0.005)}, k)
+  loop: walk_aside() :: for (int n = 0; n < 40; n++)
+  value: walk_aside() :: const double a = uniform(0, 6.283185), r = 0.25 + uniform(-0.005, 0.005)
+  number: walk_aside() :: add({tree.x() + r * std::cos(a), tree.y() + r * std::sin(a), uniform(0.2, 3.0)}, k)
+  number: walk_aside() :: if (w == 0)
+  value: walk_aside() :: double ts_failure = 0.0
+  assert: walk_aside() :: REQUIRE(optimize_windows(windows, config, state, ts_failure, false, store, preview, logger, progress))
+  number: off_by() :: return (w.poses.back().translation() - truth).head<2>().norm()
 
 [case] tests/place_after_lost_hold_test.cpp :: place after lost hold: the comparison gives the Python reference's answers
   markers: -
@@ -9001,6 +9235,21 @@
 [case] tests/place_after_lost_hold_test.cpp :: place after lost hold: a window capture's replay is refused with it on
   markers: -
   assert: CHECK(capture_replay_refusal(WindowCapture{}, odometry_settings_hash(c), c).find("--replay-from") != std::string::npos)
+
+[case] tests/place_after_lost_hold_test.cpp :: place after lost hold: a whole run's windows stand where the walker stood after the section, and the section is marked
+  markers: -
+  call: walk_aside(false)
+  call: walk_aside(true)
+  assert: REQUIRE(without[w].readings)
+  assert: REQUIRE(without[w].readings->information_ratio < lost_hold_information_ratio)
+  assert: CHECK(off_by(without.back(), stands_after) > 0.4)
+  assert: CHECK(off_by(with[first_lost - 1], stands) < 0.05)
+  loop: for (int w = first_back + 1; w < windows_of_walk; w++)
+  assert: CHECK(off_by(with[w], stands_after) < 0.10)
+  loop: for (int w = 0; w < windows_of_walk; w++)
+  assert: REQUIRE(with[w].readings)
+  assert: CHECK_FALSE(without[w].readings->place_found_again)
+  assert: CHECK(with[w].readings->place_found_again)
 
 [file] tests/place_card_test.cpp
   value: constexpr double start_s = 1000.0
@@ -11546,6 +11795,8 @@
   conditional: #endif
   conditional: #ifdef _WIN32
   conditional: #endif
+  conditional: #ifdef _WIN32
+  conditional: #endif
 
 [case] tests/run_log_test.cpp :: sha256: the standard's own examples, whole and in pieces
   markers: -
@@ -11718,6 +11969,15 @@
   assert: CHECK(window.contains(name))
   assert: REQUIRE(line.contains(name))
   assert: CHECK((text == line.at(name)))
+
+[case] tests/run_log_test.cpp :: run outputs: the command line ends with 1 when a file of the result could not be written, with 0 when all are there
+  markers: -
+  assert: REQUIRE(write_still_recording(rec.path))
+  assert: REQUIRE(GetModuleFileNameW(nullptr, own, MAX_PATH) > 0)
+  assert: CHECK(exit_code(out.path / "whole") == 0)
+  assert: CHECK(exit_code(out.path / "part") == 1)
+  assert: REQUIRE(logs_in(out.path / "part").size() == 1)
+  assert: CHECK(text_of(logs_in(out.path / "part")[0]).find("The result is not complete, this could not be saved") != std::string::npos)
 
 [file] tests/run_reporting_test.cpp
 
@@ -12787,6 +13047,7 @@
   assert: row() :: FAIL("no such scan")
   number: row() :: return 0
   loop: until() :: for (int k = 0; k < 500; k++, std::this_thread::sleep_for(std::chrono::milliseconds(10)))
+  number: Recording() :: [before_list] scan.modified_s = 9
 
 [case] tests/scan_downloader_test.cpp :: scan downloader: connecting lists the scans, newest first, and the password is only in the store
   markers: -
@@ -13038,6 +13299,45 @@
   assert: CHECK(model.run_tab() == tabs.tabs()[1].id)
   assert: CHECK(model.status_of(tabs.tabs()[2].id).state == RunState::Queued)
   assert: CHECK_FALSE(follower.update())
+
+[case] tests/scan_downloader_test.cpp :: scan downloader: while dLidar records nothing is copied; it goes on once the scan is saved
+  markers: -
+  call: desk.row("scan-1")
+  assert: CHECK(desk.until([](const DownloaderState &s) { return s.copying == Copying::DlidarRecords; }))
+  assert: CHECK_FALSE(fs::exists(desk.destination / "scan-1.part"))
+  assert: CHECK_FALSE(fs::exists(desk.destination / "scan-1"))
+  assert: CHECK(d.state().copying == Copying::No)
+  assert: CHECK(fs::exists(desk.destination / "scan-1" / "lidar0001.laz"))
+
+[case] tests/scan_downloader_test.cpp :: scan downloader: a recording that begins during a copy holds the copy, which goes on afterwards
+  markers: -
+  call: desk.row("scan-1")
+  assert: CHECK(desk.until([](const DownloaderState &s) { return s.copying == Copying::DlidarRecords; }))
+  assert: CHECK_FALSE(fs::exists(desk.destination / "scan-1"))
+  assert: CHECK(fs::exists(desk.destination / "scan-1" / "lidar0001.laz"))
+
+[case] tests/scan_downloader_test.cpp :: gui view-model: a run holds the copying, the export and the merge, and so does a paused one that goes on
+  markers: -
+  assert: REQUIRE(write_still_recording(recording))
+  assert: REQUIRE(d.state().rows.size() == 3)
+  number: [ask_all] model.exporter().start({desk.folder / "none", "a place", {{0.0, 1.0}}, std::nullopt, desk.folder / "place.laz"})
+  loop: for (int k = 0; k < 500 && d.state().copying != Copying::ScanIsProcessed; k++)
+  number: [all_wait] std::this_thread::sleep_for(std::chrono::milliseconds(10))
+  number: [all_wait] return d.state().copying == Copying::ScanIsProcessed && model.merger().state().waits && model.exporter().progress().held == 1
+  number: [all_done] return d.state().copying == Copying::No && !model.merger().state().waits && model.exporter().progress().held == 0
+  assert: REQUIRE(model.pick_recording(recording.string()))
+  assert: REQUIRE(model.start_run())
+  number: ask_all(0)
+  assert: CHECK(all_wait())
+  loop: for (int k = 0; k < 3000 && !model.may_read(); k++)
+  number: std::this_thread::sleep_for(std::chrono::milliseconds(10))
+  assert: REQUIRE(model.may_read())
+  assert: CHECK(all_done())
+  number: ask_all(1)
+  assert: CHECK(all_wait())
+  assert: CHECK(model.status().state == RunState::Finished)
+  assert: CHECK(all_wait())
+  assert: CHECK(all_done())
 
 [file] tests/scan_to_map_test.cpp
   default: room() :: defaults of (const Eigen::Vector3d &offset = grid_offset)
@@ -24821,13 +25121,15 @@
   value: constexpr int n_samples = 130
   number: imu_pose() :: m.topLeftCorner<3, 3>() = Eigen::AngleAxisd(yaw_rate * t, Eigen::Vector3d::UnitZ()).toRotationMatrix()
   number: yaw_of() :: return std::atan2(m.linear()(1, 0), m.linear()(0, 0))
-  default: cut_into() :: defaults of (Cut &c, PointStore &store, int samples_per_window = 20)
+  value: Gap :: double from = 0.0, to = 0.0
+  default: cut_into() :: defaults of (Cut &c, PointStore &store, int samples_per_window = 20, const Gap &no_points = {}, const Gap &no_imu = {})
   number: cut_into() :: params.threshold_initial_points = 100
   number: cut_into() :: params.decimation = 0.0
   loop: cut_into() :: for (int k = 0; k < n_samples; k++)
   number: cut_into() :: trajectory[k * imu_dt] = {imu_pose(k * imu_dt), 1000.0 + k * imu_dt}
   value: cut_into() :: std::vector<std::vector<Point3Di>> points_per_file(1)
   loop: cut_into() :: for (int j = 0; (j + 0.5) * point_dt < n_samples * imu_dt; j++)
+  number: cut_into() :: if (no_points.holds((j + 0.5) * point_dt))
   number: cut_into() :: p.point = Eigen::Vector3d(2.0, 0.0, 0.0)
   number: cut_into() :: p.timestamp = (j + 0.5) * point_dt
   number: cut_into() :: points_per_file[0].push_back(p)
@@ -24878,6 +25180,31 @@
   assert: CHECK(found == expected)
   assert: CHECK(in_gaps == c.windows.size() * 100)
   assert: CHECK(gaps_at_last_node == in_gaps)
+
+[case] tests/window_cut_test.cpp :: window cut: a window without points in the middle is left out, and the next one keeps the turn made meanwhile
+  markers: -
+  assert: REQUIRE(cut_into(c, c.store, 20, Gap{0.042, 0.062}))
+  assert: REQUIRE(c.windows.size() == 5)
+  assert: CHECK(c.windows[1].timestamps.back().first == doctest::Approx(0.041))
+  assert: CHECK(c.windows[2].timestamps.front().first == doctest::Approx(0.062))
+  assert: REQUIRE(c.store.load(PointSet::WindowOriginal, 2, points))
+  assert: REQUIRE_FALSE(points.empty())
+  assert: CHECK(points.front().timestamp > 0.062)
+  number: place_windows_after(c.windows, 1)
+  loop: for (std::size_t k = 0; k < w.poses.size(); k++)
+  assert: CHECK(std::abs(yaw_of(w.poses[k]) - yaw_rate * w.timestamps[k].first) < 1e-6)
+
+[case] tests/window_cut_test.cpp :: window cut: points more than 10 ms after the last IMU sample before them have no pose and are left out
+  markers: -
+  assert: REQUIRE(cut_into(c, c.store, 20, {}, Gap{0.0455, 0.0745}))
+  value: std::size_t in_gap = 0
+  loop: for (std::size_t i = 0; i < c.windows.size(); i++)
+  assert: REQUIRE(c.store.load(PointSet::WindowOriginal, i, points))
+  assert: REQUIRE(p.index_pose >= 0)
+  assert: CHECK(behind > 0.0)
+  assert: CHECK(behind <= 0.01)
+  number: in_gap += p.timestamp > 0.045 && p.timestamp < 0.075
+  assert: CHECK(in_gap == 1000)
 
 [file] tests/window_noise_model_test.cpp
   value: uneven_window() :: double t = 0.0

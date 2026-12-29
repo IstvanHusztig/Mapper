@@ -209,8 +209,8 @@ second job):
 | Command | What it says | Time |
 |---|---|---|
 | `python tools/run_replay.py <capture> <settings>` | one replay through the gate, with its cost | 0.5 to 1.5 min |
-| `python tools/step_checks.py` | does this worktree's code give the same bits (build, tests, the Python tool tests, the check register, both guards, both replays, the per-term table, the loop closure replays, 44_short)? | about 45 min, of which the Python tool tests take 35-39 |
-| `python tools/end_runs.py [--debug]` | the full 44, Livox 3 and 44_short against their manifests (orchestrator only) | about 50 min |
+| `python tools/step_checks.py` | does this worktree's code give the same bits (build, tests, the Python tool tests, the check register, both guards, both replays, the per-term table, the loop closure replays, 44_short, `livox8`)? | about 45 min, of which the Python tool tests take 35-39 |
+| `python tools/end_runs.py [--debug]` | the full 44, Livox 3, 44_short and `livox8` against their manifests (orchestrator only) | about 35 min |
 | `python tools/region_owners.py --diff ... --region ...` | does a branch stay in its region? | seconds |
 | `python tools/region_owners.py --survey` | what came into master since `checked_to`, and how large each region is | seconds |
 

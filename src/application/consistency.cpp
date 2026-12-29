@@ -249,18 +249,9 @@ bool Consistency(std::vector<Window> &windows, const OdometryConfig &params, Poi
                 continue;
 
             Eigen::Vector3d point_global = trajectory[intermediate_points_i.index_pose] * intermediate_points_i.point;
-            auto index_of_bucket = ndt_cell_index(point_global, b);
-
-            auto bucket_it = buckets.find(index_of_bucket);
-            // no bucket found
-            if (bucket_it == buckets.end())
-                continue;
-
-            auto &this_bucket = bucket_it->second;
-
             Eigen::Matrix3d inverse_scratch;
-            const Eigen::Matrix3d *inverse = ndt_cell_inverse(this_bucket, inverse_scratch);
-            if (inverse == nullptr)
+            const auto [cell, inverse] = match_ndt_cell(buckets, b, point_global, NdtCellRule{}, inverse_scratch);
+            if (cell == nullptr)
                 continue;
             const Eigen::Matrix3d &infm = *inverse;
 
@@ -279,7 +270,7 @@ bool Consistency(std::vector<Window> &windows, const OdometryConfig &params, Poi
 
             point_to_point_source_to_target_tait_bryan_wc(delta_x, delta_y, delta_z,
                                                           pose_s.px, pose_s.py, pose_s.pz, pose_s.om, pose_s.fi, pose_s.ka,
-                                                          p_s.x(), p_s.y(), p_s.z(), this_bucket.mean.x(), this_bucket.mean.y(), this_bucket.mean.z());
+                                                          p_s.x(), p_s.y(), p_s.z(), cell->mean.x(), cell->mean.y(), cell->mean.z());
 
             point_to_point_source_to_target_tait_bryan_wc_jacobian(jacobian,
                                                                    pose_s.px, pose_s.py, pose_s.pz, pose_s.om, pose_s.fi, pose_s.ka,

@@ -3,11 +3,11 @@
     python tools/end_runs.py [--debug] [--only 44,livox3] [--no-build]
 
 One after the other, with this worktree's Release build: each recording of tools/local_paths.toml (44, livox3,
-44_short), compared with its manifest by tools/compare_baseline.py, with its odometry time and its cost. `--debug` adds
+44_short, livox8), compared with its manifest by tools/compare_baseline.py, with its odometry time and its cost. `--debug` adds
 the Debug build and ctest at the end. It holds the gate for itself while it runs (no replay of a region agent beside a
 full run: a full run is timing-sensitive and uses its recording's cache folder), and refuses to start when a dMapper
 process runs that did not come through the gate. One line per run goes to <guards>/runs/<worktree>/end_runs.log and to
-the console, so it can run in the background (about 50 min for the three recordings, 10 min more with --debug).
+the console, so it can run in the background (about 35 min for the four recordings, 10 min more with --debug).
 Results are written to <guards>/runs/<worktree>/end_<name>/."""
 import argparse
 import shutil

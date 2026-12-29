@@ -139,32 +139,6 @@ namespace
         }
     }
 
-    // the cell a point falls into, when it can take part: in range, a cell with a usable inverse, seen from its front
-    // (view point test); nullptr otherwise (counted as unmatched when in range)
-    const NdtBucket *matched_cell(const NdtGrid &grid, const Point3Di &p, const Eigen::Vector3d &point_global, const Eigen::Affine3d &node_pose,
-                                  const ScanToMapOptions &scan_to_map, Eigen::Matrix3d &inverse_scratch, const Eigen::Matrix3d *&inverse, NdtPointTarget &t)
-    {
-        auto bucket_it = grid.buckets.find(ndt_cell_index(point_global, grid.b));
-        if (bucket_it == grid.buckets.end())
-        {
-            count_unmatched(p, t);
-            return nullptr;
-        }
-        const NdtBucket &bucket = bucket_it->second;
-        inverse = ndt_cell_inverse(bucket, inverse_scratch);
-        if (inverse == nullptr)
-        {
-            count_unmatched(p, t);
-            return nullptr;
-        }
-        if (scan_to_map.use_view_point_and_normal_vectors && bucket.normal_vector.dot(node_pose.translation() - bucket.mean) < 0)
-        {
-            count_unmatched(p, t);
-            return nullptr;
-        }
-        return &bucket;
-    }
-
     // the planarity / range weight of a point term (1 when neither is on)
     double ndt_point_weight(const NdtGrid &grid, const NdtBucket &bucket, const Eigen::Vector3d &p_s)
     {
@@ -196,11 +170,15 @@ namespace
         if (p.point.norm() < grid.min_distance || p.point.norm() > scan_to_map.max_distance)
             return;
         const Eigen::Vector3d point_global = node_pose * p.point;
+        const Eigen::Vector3d sensor = node_pose.translation();
+        const NdtCellRule rule{.seen_from = scan_to_map.use_view_point_and_normal_vectors ? &sensor : nullptr};
         Eigen::Matrix3d inverse_scratch;
-        const Eigen::Matrix3d *inverse = nullptr;
-        const NdtBucket *bucket = matched_cell(grid, p, point_global, node_pose, scan_to_map, inverse_scratch, inverse, t);
+        const auto [bucket, inverse] = match_ndt_cell(grid.buckets, grid.b, point_global, rule, inverse_scratch);
         if (bucket == nullptr)
+        {
+            count_unmatched(p, t);
             return;
+        }
         const Eigen::Matrix3d &infm = *inverse;
         const Eigen::Vector3d &p_s = p.point;
         // the information the block and right-hand side carry: the whole, or (the per-term table) one part of it
