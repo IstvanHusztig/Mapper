@@ -25,7 +25,10 @@ bool RecordingFolderSource::open(Logger &logger)
 
 Imu RecordingFolderSource::read_imu(std::size_t chunk, const ImuCalibration &calibration, Logger &logger)
 {
-    return load_imu(files_.csv[chunk].c_str(), 0, logger, calibration);
+    std::string damaged;
+    Imu samples = load_imu(files_.csv[chunk], 0, logger, calibration, &damaged);
+    keep_problem(std::move(damaged));
+    return samples;
 }
 
 std::vector<Point3Di> RecordingFolderSource::read_points(std::size_t chunk, const PointFilter &filter, Logger &logger)
@@ -33,12 +36,16 @@ std::vector<Point3Di> RecordingFolderSource::read_points(std::size_t chunk, cons
     std::string broken_off;
     std::vector<Point3Di> points = load_point_cloud(files_.laz[chunk], filter.omit_zero_timestamp, filter.xy_inner, filter.xy_outer, filter.lever_arm, logger,
                                                     checkpoint_, &broken_off);
-    if (!broken_off.empty())
-    {
-        const std::lock_guard<std::mutex> lock(problems_mutex_);
-        problems_.push_back(std::move(broken_off));
-    }
+    keep_problem(std::move(broken_off));
     return points;
+}
+
+void RecordingFolderSource::keep_problem(std::string sentence)
+{
+    if (sentence.empty())
+        return;
+    const std::lock_guard<std::mutex> lock(problems_mutex_);
+    problems_.push_back(std::move(sentence));
 }
 
 std::vector<std::string> RecordingFolderSource::problems()
@@ -47,12 +54,143 @@ std::vector<std::string> RecordingFolderSource::problems()
     return problems_;
 }
 
-Imu load_imu(const std::string &imu_file, int imuToUse, Logger &logger, const ImuCalibration &calibration)
+namespace
+{
+// one line of an IMU file with a header, the gyro scaled as parsed; throws when a value is not a number
+ImuSample imu_sample_of(csv::CSVRow &row, const ImuCalibration &calibration)
+{
+    const double timestamp = row["timestamp"].get<double>();
+    const double timestampUnix = row["timestampUnix"].get<double>();
+    Eigen::Vector3f gyr;
+    gyr.x() = calibration.gyro(0, row["gyroX"].get<double>());
+    gyr.y() = calibration.gyro(1, row["gyroY"].get<double>());
+    gyr.z() = calibration.gyro(2, row["gyroZ"].get<double>());
+    Eigen::Vector3f acc;
+    acc.x() = row["accX"].get<double>();
+    acc.y() = row["accY"].get<double>();
+    acc.z() = row["accZ"].get<double>();
+    return {std::pair(timestamp / 1e9, timestampUnix / 1e9), gyr, acc};
+}
+
+// the lines of an IMU file that could not be read (a value that is not a number, too few or too many values)
+struct DamagedLines
+{
+    std::size_t lines = 0; // all read, the header not counted
+    std::size_t damaged = 0, first = 0, last = 0;
+
+    void add()
+    {
+        damaged++;
+        last = lines;
+        if (first == 0)
+            first = lines;
+    }
+
+    // for the user; empty without one. Line 1 of the file is its header; empty lines are not counted
+    std::string sentence(const std::string &file) const
+    {
+        if (damaged == 0)
+            return {};
+        std::string s = "The IMU file '" + fs::path(file).filename().string() + "' is damaged: " + std::to_string(damaged) + " of its " +
+                        std::to_string(lines) + " lines could not be read and " + (damaged == 1 ? "was" : "were") + " left out (" +
+                        (damaged == 1 ? "line " : "the first is line ") + std::to_string(first + 1) + ").";
+        if (last == lines)
+            s += " Its last line is one of them: the file may end too early.";
+        return s;
+    }
+};
+
+// A row the parser makes of an empty line: it takes a line's end in two (CR and LF) as one line only when both lie in the
+// same of its parts of 10 MB
+bool is_empty_line(csv::CSVRow &row)
+{
+    return row.size() == 1 && row[std::size_t{0}].get<csv::string_view>().empty();
+}
+
+// a damaged line is left out and counted, the lines after it are read
+void read_imu_rows(csv::CSVReader &reader, std::size_t columns, bool has_imu_id, int imuToUse, const ImuCalibration &calibration, Imu &samples,
+                   DamagedLines &damaged)
+{
+    for (csv::CSVRow &row : reader)
+    {
+        if (is_empty_line(row))
+            continue;
+        damaged.lines++;
+        if (row.size() != columns)
+        {
+            damaged.add();
+            continue;
+        }
+        try
+        {
+            const int imu_id = has_imu_id ? row["imuId"].get<int>() : -1;
+            if (imu_id < 0 || imuToUse == imu_id)
+                samples.push_back(imu_sample_of(row, calibration));
+        }
+        catch (const std::runtime_error &)
+        {
+            damaged.add();
+        }
+    }
+}
+
+// the format without a header: gyro, acceleration and the optional id and unix time behind the time stamp
+void read_legacy_imu(const std::string &imu_file, int imuToUse, const ImuCalibration &calibration, Imu &all_data)
+{
+    std::ifstream myfile(imu_file);
+    if (myfile.is_open())
+    {
+        while (myfile)
+        {
+            double data[7];
+            double timestampUnix = 0.0;
+            int imuId = 0;
+            std::string line;
+            std::getline(myfile, line);
+            std::istringstream iss(line);
+            iss >> data[0] >> data[1] >> data[2] >> data[3] >> data[4] >> data[5] >> data[6];
+            if (!iss.eof())
+            {
+                iss >> imuId;
+            }
+            if (!iss.eof())
+            {
+                iss >> timestampUnix;
+            }
+            if (data[0] > 0 && imuId == imuToUse)
+            {
+                Eigen::Vector3f gyr;
+                gyr.x() = calibration.gyro(0, data[1]);
+                gyr.y() = calibration.gyro(1, data[2]);
+                gyr.z() = calibration.gyro(2, data[3]);
+
+                Eigen::Vector3f acc;
+                acc.x() = data[4];
+                acc.y() = data[5];
+                acc.z() = data[6];
+
+                all_data.push_back({std::pair(data[0] / 1e9, timestampUnix / 1e9), gyr, acc});
+            }
+        }
+        myfile.close();
+    }
+}
+} // namespace
+
+Imu load_imu(const std::string &imu_file, int imuToUse, Logger &logger, const ImuCalibration &calibration, std::string *problem)
 {
     Imu all_data;
+    const auto tell = [&](LogLevel level, const std::string &sentence)
+    {
+        logger.write(level, sentence);
+        if (problem)
+            *problem = sentence;
+    };
 
     csv::CSVFormat format;
     format.delimiter({' ', ',', '\t'});
+    format.variable_columns(csv::VariableColumnPolicy::KEEP); // a line of another length is counted, not dropped without a word
+    format.quote(false); // the files have no quotes; a damaged character read as one would swallow the lines after it
 
     try
     {
@@ -75,84 +213,30 @@ Imu load_imu(const std::string &imu_file, int imuToUse, Logger &logger, const Im
         if (hasTsColumn)
         {
             is_legacy = false;
-            if (!hasAccsColumns && !hasGyrosColumns && !hasUnixTimestampColumn)
+            if (!hasAccsColumns || !hasGyrosColumns || !hasUnixTimestampColumn)
             {
-                log_error(logger) << "Input csv file is missing one of the mandatory columns :\n"
-                                  << "timestamp,timestampUnix,gyroX,gyroY,gyroZ,accX,accY,accZ";
+                tell(LogLevel::Error, "The IMU file '" + fs::path(imu_file).filename().string() + "' lacks one of the columns it needs: " +
+                                          "timestamp,timestampUnix,gyroX,gyroY,gyroZ,accX,accY,accZ");
                 return all_data;
             }
         }
 
         if (!is_legacy)
         {
-            // check if all needed columns are in csv
-            for (auto row : reader)
-            {
-                int imu_id = -1;
-                if (hasImuIdColumn)
-                {
-                    imu_id = row["imuId"].get<int>();
-                }
-                if (imu_id < 0 || imuToUse == imu_id)
-                {
-                    double timestamp = row["timestamp"].get<double>();
-                    double timestampUnix = row["timestampUnix"].get<double>();
-                    Eigen::Vector3f gyr;
-                    gyr.x() = calibration.gyro(0, row["gyroX"].get<double>());
-                    gyr.y() = calibration.gyro(1, row["gyroY"].get<double>());
-                    gyr.z() = calibration.gyro(2, row["gyroZ"].get<double>());
-                    Eigen::Vector3f acc;
-                    acc.x() = row["accX"].get<double>();
-                    acc.y() = row["accY"].get<double>();
-                    acc.z() = row["accZ"].get<double>();
-                    all_data.push_back({std::pair(timestamp / 1e9, timestampUnix / 1e9), gyr, acc});
-                }
-            }
+            DamagedLines damaged;
+            read_imu_rows(reader, columns.size(), hasImuIdColumn, imuToUse, calibration, all_data, damaged);
+            const std::string sentence = damaged.sentence(imu_file);
+            if (!sentence.empty())
+                tell(LogLevel::Warning, sentence);
         }
         if (is_legacy)
         {
-            std::ifstream myfile(imu_file);
-            if (myfile.is_open())
-            {
-                while (myfile)
-                {
-                    double data[7];
-                    double timestampUnix = 0.0;
-                    int imuId = 0;
-                    std::string line;
-                    std::getline(myfile, line);
-                    std::istringstream iss(line);
-                    iss >> data[0] >> data[1] >> data[2] >> data[3] >> data[4] >> data[5] >> data[6];
-                    if (!iss.eof())
-                    {
-                        iss >> imuId;
-                    }
-                    if (!iss.eof())
-                    {
-                        iss >> timestampUnix;
-                    }
-                    if (data[0] > 0 && imuId == imuToUse)
-                    {
-                        Eigen::Vector3f gyr;
-                        gyr.x() = calibration.gyro(0, data[1]);
-                        gyr.y() = calibration.gyro(1, data[2]);
-                        gyr.z() = calibration.gyro(2, data[3]);
-
-                        Eigen::Vector3f acc;
-                        acc.x() = data[4];
-                        acc.y() = data[5];
-                        acc.z() = data[6];
-
-                        all_data.push_back({std::pair(data[0] / 1e9, timestampUnix / 1e9), gyr, acc});
-                    }
-                }
-                myfile.close();
-            }
+            read_legacy_imu(imu_file, imuToUse, calibration, all_data);
         }
     }
-    catch (...)
+    catch (const std::exception &e)
     {
-        log_info(logger) << "load_imu error for file: '" << imu_file << "'";
+        tell(LogLevel::Error, "The IMU file '" + fs::path(imu_file).filename().string() + "' could not be read to its end (" + e.what() + ").");
     }
 
     return all_data;

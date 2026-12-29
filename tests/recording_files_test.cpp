@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <numeric>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -143,6 +144,107 @@ TEST_CASE("load_imu scales the gyro as parsed, one rounding to float, axes at 1 
         CHECK(scaled[i].acc == plain[i].acc);
         CHECK(scaled[i].timestamps == plain[i].timestamps);
     }
+    fs::remove(file);
+}
+
+TEST_CASE("load_imu: damaged lines are left out and named, the lines after them are read")
+{
+    const fs::path file = test_folder() / "imu_damaged.csv";
+    // 100 lines (2 to 101 of the file), the gyro's x the line's number; the lines given are damaged
+    const auto write = [&](const std::vector<std::pair<int, std::string>> &damaged)
+    {
+        std::ofstream out(file, std::ios::binary);
+        out << "gyroX gyroY gyroZ accX accY accZ imuId timestamp timestampUnix\n";
+        for (int i = 2; i <= 101; i++)
+        {
+            const auto d = std::find_if(damaged.begin(), damaged.end(), [&](const auto &p) { return p.first == i; });
+            if (d != damaged.end())
+                out << d->second;
+            else
+                out << i << " 0 0 0 0 1 0 " << i * 5000000 << " " << i * 5000000 << "\n";
+        }
+    };
+    const auto numbers = [](const Imu &imu)
+    {
+        std::vector<int> n;
+        for (const ImuSample &s : imu)
+            n.push_back(static_cast<int>(s.gyro.x()));
+        return n;
+    };
+    std::vector<int> all(100);
+    std::iota(all.begin(), all.end(), 2);
+    const auto without = [&](std::vector<int> left_out)
+    {
+        std::vector<int> n = all;
+        std::erase_if(n, [&](int i) { return std::find(left_out.begin(), left_out.end(), i) != left_out.end(); });
+        return n;
+    };
+
+    NullLogger logger;
+    std::string said;
+    write({});
+    CHECK(numbers(load_imu(file.string(), 0, logger, {}, &said)) == all);
+    CHECK(said.empty());
+
+    write({{50, "50 0 0 0 0 1 0 2500#0000 250000000\n"}}); // one wrong character
+    CHECK(numbers(load_imu(file.string(), 0, logger, {}, &said)) == without({50}));
+    CHECK(said == "The IMU file 'imu_damaged.csv' is damaged: 1 of its 100 lines could not be read and was left out (line 50).");
+    CHECK(std::find(logger.messages.begin(), logger.messages.end(), said) != logger.messages.end());
+
+    write({{20, "20 0 0 0\n"}, {60, "60 0 0 0 0 1 0 300000000 300000000 7 7\n"}}); // values missing, and too many
+    CHECK(numbers(load_imu(file.string(), 0, logger, {}, &said)) == without({20, 60}));
+    CHECK(said == "The IMU file 'imu_damaged.csv' is damaged: 2 of its 100 lines could not be read and were left out (the first is line 20).");
+
+    write({{101, "101 0 0 0 0"}}); // cut off in its last line
+    CHECK(numbers(load_imu(file.string(), 0, logger, {}, &said)) == without({101}));
+    CHECK(said.find("(line 101). Its last line is one of them: the file may end too early.") != std::string::npos);
+
+    write({{30, "30 \"0 0 0 0 1 0 1500#0000 150000000\n"}}); // a quote is a wrong character like any other
+    CHECK(numbers(load_imu(file.string(), 0, logger, {}, &said)) == without({30}));
+    CHECK(said.find("(line 30).") != std::string::npos);
+    fs::remove(file);
+}
+
+TEST_CASE("load_imu: a missing column is said as that, not as damaged lines")
+{
+    const fs::path file = test_folder() / "imu_column.csv";
+    std::ofstream(file, std::ios::binary) << "gyroX gyroY accX accY accZ timestamp timestampUnix\n0 0 0 0 1 5000000 5000000\n";
+    NullLogger logger;
+    std::string said;
+    CHECK(load_imu(file.string(), 0, logger, {}, &said).empty());
+    CHECK(said == "The IMU file 'imu_column.csv' lacks one of the columns it needs: timestamp,timestampUnix,gyroX,gyroY,gyroZ,accX,accY,accZ");
+    fs::remove(file);
+}
+
+TEST_CASE("load_imu: a whole file with Windows line ends is not called damaged where the parser's part ends inside one")
+{
+    // the parser reads parts of 10,000,000 bytes: here the first one ends between the two characters of a line's end
+    constexpr std::size_t part = 10'000'000;
+    const fs::path file = test_folder() / "imu_line_ends.csv";
+    std::string text = "gyroX gyroY gyroZ accX accY accZ timestamp timestampUnix\r\n";
+    std::size_t lines = 0;
+    const auto line = [&](std::size_t zeros)
+    {
+        lines++;
+        const std::string time = std::to_string(1'000'000'000 + 5'000'000 * lines);
+        return "0." + std::string(zeros, '0') + " 0 0 0 0 1 " + time + " " + time + "\r\n";
+    };
+    while (text.size() + 200 < part)
+        text += line(1);
+    const std::size_t left = part + 1 - text.size(); // the line's CR is the part's last byte
+    text += line(1);
+    if (text.size() < part + 1) // lengthened by zeros behind the decimal point of its first value
+        text.insert(part + 1 - left + 3, part + 1 - text.size(), '0');
+    REQUIRE(text[part - 1] == '\r');
+    REQUIRE(text[part] == '\n');
+    for (int k = 0; k < 10; k++)
+        text += line(1);
+    std::ofstream(file, std::ios::binary) << text;
+
+    NullLogger logger;
+    std::string said;
+    CHECK(load_imu(file.string(), 0, logger, {}, &said).size() == lines);
+    CHECK(said.empty());
     fs::remove(file);
 }
 

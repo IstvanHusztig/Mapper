@@ -437,6 +437,40 @@ TEST_CASE("gui view-model: a point cloud that breaks off is processed as far as 
     CHECK(model.status().summary->warnings[0].find("'lidar0000.laz' breaks off") != std::string::npos);
 }
 
+TEST_CASE("gui view-model: a damaged line in the IMU file does not end the walk there, and the result card says so")
+{
+    TemporaryFolder folder;
+    REQUIRE(write_still_recording(folder.path));
+    const auto windows_of_run = [&](std::vector<std::string> &warnings)
+    {
+        GuiViewModel model;
+        REQUIRE(model.pick_recording(folder.path.string()));
+        REQUIRE(model.start_run());
+        model.wait_for_run();
+        INFO(model.status().reason);
+        REQUIRE(model.status().state == RunState::Finished);
+        REQUIRE(model.status().summary.has_value());
+        warnings = model.status().summary->warnings;
+        return model.run().windows.size();
+    };
+    std::vector<std::string> warnings;
+    const std::size_t whole = windows_of_run(warnings);
+    CHECK(warnings.empty());
+
+    const fs::path file = folder.path / "imu0000.csv";
+    std::string text;
+    {
+        std::ifstream in(file, std::ios::binary);
+        text.assign(std::istreambuf_iterator<char>(in), {});
+    }
+    const std::size_t middle = text.find('\n', text.size() / 2) + 4; // inside a time stamp, half way through the walk
+    text[middle] = '#';
+    std::ofstream(file, std::ios::binary) << text;
+    CHECK(windows_of_run(warnings) >= whole - 1);
+    REQUIRE(warnings.size() == 1);
+    CHECK(warnings[0].find("'imu0000.csv' is damaged: 1 of its 800 lines") != std::string::npos);
+}
+
 TEST_CASE("gui view-model: a saved run's summary says what was saved")
 {
     // a short recording as dMapper reads it: the sensor still in front of two walls and a floor
