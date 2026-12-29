@@ -50,7 +50,8 @@
 <ul>
 <li><code>std::vector&lt;Window&gt; &amp;windows</code> as the odometry left them: <code>poses</code> (world <code>Eigen::Affine3d</code>, one per node), <code>timestamps</code> (<code>first</code> = seconds), <code>imu_angles</code>, <code>gyro_bias.mean</code> (rad/s); window and node counts do not change.</li>
 <li><code>PointStore</code> with <code>PointSet::WindowIntermediate</code> per window: points in the node's frame, <code>index_pose</code> = node index in its window. Loop closure places them with <code>windows[w].poses[p.index_pose]</code>; consistency recomputes each point's node from its timestamp against the whole trajectory.</li>
-<li><code>const OdometryConfig &amp;</code> (<code>[loop_closure]</code>, <code>[consistency]</code>, <code>holdout_block_s</code>, <code>in_out_params_indoor</code>, <code>min/max_distance_lidar</code>, <code>use_exact_ndt_bucket_statistics</code>), and a <code>Logger</code>.</li>
+<li><code>const OdometryConfig &amp;</code> (<code>[loop_closure]</code>, <code>[consistency]</code>, <code>holdout_block_s</code>, <code>in_out_params_indoor</code>, <code>min/max_distance_lidar</code>, <code>use_exact_ndt_bucket_statistics</code>), and a <code>Logger</code>; for loop closure optionally the run's <code>ParallelExecutor</code> (without one everything runs one by one).</li>
+<li><b>The registrations run on all cores</b> (<code>loop-closure-parallel-fits</code>, merged 2026-12-29): the search names the fits it will ask for in groups of whole segments (at least 32, <code>LoopEdgeSearch::prepare_group</code>), <code>PointRegistrations::prepare</code> computes them at the same time, then the search asks in the old order. The result is bit for bit that of one fit after the other; a fit computed ahead and not asked for is in no log line, count, capture or result (the extra fits of <code>capture_loop_closure_max_tries</code> still run one by one). <code>checkpoint()</code> runs between groups, so Pause and closing a tab can wait about 8-12 s (3-4 s before). The log line <code>loop closure times:</code> gives the parts.</li>
 </ul>
 <p><b>Gives:</b></p>
 <ul>
@@ -88,6 +89,7 @@
 <li><b>Unit tests</b> (Release <code>lidar_odometry_tests</code>, from <code>out/build/x64-Release/bin</code>):
 <ul>
 <li><code>-tc="loop closure*"</code>: path walked, revisit rule, tries and slots, leave-one-out drop order, pose graph (drift removed, implausible result refused, false edge stands out), information edges, plausibility independent of the distance from the origin. Three end-to-end cases on the synthetic two-lap recording are <code>doctest::skip()</code> (about 20 s each): add <code>--no-skip -s</code>. "a trajectory that is already right stays" is <code>should_fail</code> (moves 32 mm / 0.09°).</li>
+<li><code>-tc="loop closure at once*"</code> (<code>loop_closure_parallel_test.cpp</code>): several fits at a time against one by one, bit for bit.</li>
 <li><code>-tc="loop fine time*"</code>; <code>tests/loop_height_drift_test.cpp</code>.</li>
 <li><code>-tc="cloud registration*"</code> (a place 0 to 300 m from the origin) and <code>-tc="cloud merge*"</code> (a synthetic passage).</li>
 <li><code>-tc="consistency*"</code>: several chunks repeatable and reduce seams, offsets between windows reduced, and the <code>should_fail</code> truth case (moves the true trajectory up to 6.3 mm).</li>
@@ -126,6 +128,7 @@
 <p>From <code>python tools/function_sizes.py src --min 80</code> (2026-12-27, after the loop closure split): <code>Consistency</code> (<code>consistency.cpp</code>, 292 lines), <code>write_loop_closure_replay_json</code> (162), <code>loop_fine_time_curves_from_points</code> (116), <code>read_loop_closure_capture</code> (96), <code>replay_loop_closure</code> (80). The CLI's <code>loop_closure_replay</code> is the orchestrator's.</p>
 <h2 id="experiments">Experiments</h2>
 <ul>
+<li><b>2026-12-29, the fits on all cores</b> (<code>loop-closure-parallel-fits</code>; 8 cores, 16 logical), loop closure stage before -&gt; after: garage walk 171 -&gt; 35 s, Livox 3 345 -&gt; 75-78 s, 44 about 407 -&gt; 79 s; peak memory unchanged; results identical. The rough search is about 95 % of the fits' computing time, the fine fit about 4 %.</li>
 <li><b>2026-12-24, the fit far from the origin</b> (<code>loop-fit-far-from-origin</code>): <code>ndt_refine</code> damped its step over the translation about the origin, so a room 0.4 deg off kept 0.27 deg at 30 m and 0.40 deg at 100 and 300 m. Damped in the segment's own terms. Before and after on the same odometry: Livox 3 at most 6 mm; forest, loops used 12 -&gt; 24, up to 2.38 m; recording 9, 11 -&gt; 11 loops, up to 0.37 m, almost all along the passage.</li>
 <li><b>2026-12-20 .. 12-22, weak means held by nothing</b> (<code>weak-means-unmeasured</code>, merged b5fad63a; since 2026-12-22 on the surface pattern and the found-again place). A weak run's sigma (<code>weak_runs</code> -&gt; <code>set_run_sigma</code>) takes S1 and S2 over each unbroken gap of windows nothing measured (<code>WindowReadings::travel_measured()</code>: <code>pattern_measured</code> or <code>place_found_again</code>), gaps added as squares, plus 5 % (<code>pattern_drift_share</code>) of the distance placed in measured windows; only the axis's horizontal part is counted on; no measured window gives the old sigma bit for bit. <code>held_by_pattern</code> (at least 80 % of the weak windows measured, axis at most 30 deg steep) is the one test, used by the fine-time step, the places list and <code>--probe report</code>. Measured with the floor's pattern, one recording: a weak run of 46 m from 57.1 to about 2.6 m, the path under 1 mm. 5 %, 80 % and 30 deg are not validated on a second one; registrations inside such a run are judged as before.</li>
 <li><b>2026-12-20, height-drift edges</b> (<code>loop-height-drift</code>, archived 2026-12-21): refused cross-floor registrations that at least five later segments agree on become edges holding the height (<code>loop_closure_height_drift_max_m</code>, 0 = off, 3.0 in the Livox settings). Set on one recording (the forest).</li>
@@ -163,6 +166,7 @@
 </ul>
 <h2 id="open-questions">Open questions</h2>
 <ul>
+<li>Is a cheaper rough search worth proposing (about 95 % of the fits' computing time)? A question to the user (<code>loop-closure-parallel-fits</code> 5.3), nothing decided.</li>
 <li>Time-support limit: the pruning and the match check are not run again after the rule takes an edge out (<code>close_loops</code>); an edge they dropped because of the edge now gone stays dropped, and one the new solution would fail is not tested again. Not met on the seven Livox 3 members (one edge each, the plausibility check after it).</li>
 </ul>
 <ul>

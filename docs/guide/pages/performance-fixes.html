@@ -66,6 +66,7 @@
 <tr><td><a href="#12-stored-ndt-cell-inverses">Stored NDT cell inverses</a></td><td>2026-10-08</td><td>window optimizer, consistency</td><td>44: odometry 517 → 490 s (−5 %), processing time 628 → 601 s</td><td>bit-identical</td></tr>
 <tr><td><a href="#13-imu-always-on-a-cost">IMU always on (a cost, for precision)</a></td><td>2026-10-09</td><td>window optimizer, loop closure</td><td>44: processing time 715 → 1249 s (1.75×), <code>44_short</code> 76 → 120 s</td><td>new algorithm (new baselines)</td></tr>
 <tr><td><a href="#14-surface-pattern-only-the-filled-cells">Surface pattern: only the filled cells</a></td><td>2026-12-23</td><td>surface pattern</td><td>Livox 3: odometry 149 → 98 s (−34 %), whole run 618 → 555 s</td><td>bit-identical</td></tr>
+<tr><td><a href="#15-loop-closure-fits-on-all-cores">Loop closure fits on all cores</a></td><td>2026-12-29</td><td>loop closure</td><td>stage: Livox 3 345 → 75–78 s, 44 about 407 → 79 s</td><td>bit-identical</td></tr>
 </table></div>
 <h2 id="1-sparse-band-of-the-normal-matrix">1. Sparse band of the normal matrix</h2>
 <p><b>Problem.</b> Each window's Levenberg–Marquardt iteration builds a dense normal matrix: 6 unknowns per trajectory node plus 3 gyro-bias unknowns. Every iteration, the whole dense matrix was scanned and turned into a sparse matrix for the Cholesky solver. Most of it is zero, because a node is only connected to its neighbours.</p>
@@ -201,6 +202,19 @@
 <p><b>Effect.</b> The whole of Livox 3: odometry 149 → 98 s, whole run 618 → 555 s. The pattern still costs about 25 s there; the local mean and the comparing of the shifts are the largest parts left.</p>
 <p><b>Checks.</b> <code>tests/surface_pattern_test.cpp</code> (the pictures of one search do not leave cells to one another); all 36 files of Livox 3 and all 11 of <code>44_short</code> IDENTICAL with their manifests; the step checks hold.</p>
 <p>OpenSpec change <code>surface-pattern-hold</code>, task 6.2b.</p>
+<h2 id="15-loop-closure-fits-on-all-cores">15. Loop closure fits on all cores</h2>
+<p><b>Problem.</b> The loop closure took longer than the odometry on most Livox recordings. Nearly all of it was the search for loops: hundreds of fits of one section of the walk onto another, one after the other on one core, although none needs the result of another.</p>
+<p><b>Fix.</b> The search names the fits it will ask for in groups of at least 32, they are computed at the same time, and the search then asks in the old order. Results are the same bits.</p>
+<p><b>Effect</b> (8 cores, 16 logical; loop closure stage, peak memory unchanged):</p>
+<div class="table-wrap"><table>
+<tr><th>Recording</th><th>Before</th><th>After</th></tr>
+<tr><td>a garage walk</td><td>171 s</td><td>35 s</td></tr>
+<tr><td>Livox 3</td><td>345 s</td><td>75–78 s</td></tr>
+<tr><td>44</td><td>about 407 s</td><td>79 s</td></tr>
+</table></div>
+<p>The rough search is about 95 % of the fits' computing time, the fine fit about 4 %; every run logs the parts in a <code>loop closure times:</code> line. Pause and closing a tab now wait for the group being computed: up to about 12 s (before 3–4 s).</p>
+<p><b>Checks.</b> <code>tests/loop_closure_parallel_test.cpp</code>; the loop closure captures byte for byte the same, the full 44 and Livox 3 identical, the step checks hold.</p>
+<p>OpenSpec change <code>loop-closure-parallel-fits</code>.</p>
 <h2 id="settings-that-trade-speed">Settings that trade speed</h2>
 <div class="table-wrap"><table>
 <tr><th>Setting</th><th>Default</th><th>Effect on speed</th><th>Cost</th></tr>

@@ -22,7 +22,14 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
   window. Loop closure places them with `windows[w].poses[p.index_pose]`; consistency recomputes each point's node from its
   timestamp against the whole trajectory.
 - `const OdometryConfig &` (`[loop_closure]`, `[consistency]`, `holdout_block_s`, `in_out_params_indoor`,
-  `min/max_distance_lidar`, `use_exact_ndt_bucket_statistics`), and a `Logger`.
+  `min/max_distance_lidar`, `use_exact_ndt_bucket_statistics`), and a `Logger`; for loop closure optionally the run's
+  `ParallelExecutor` (without one everything runs one by one).
+- **The registrations run on all cores** (`loop-closure-parallel-fits`, merged 2026-12-29): the search names the fits it
+  will ask for in groups of whole segments (at least 32, `LoopEdgeSearch::prepare_group`), `PointRegistrations::prepare`
+  computes them at the same time, then the search asks in the old order. The result is bit for bit that of one fit after
+  the other; a fit computed ahead and not asked for is in no log line, count, capture or result (the extra fits of
+  `capture_loop_closure_max_tries` still run one by one). `checkpoint()` runs between groups, so Pause and closing a tab
+  can wait about 8-12 s (3-4 s before). The log line `loop closure times:` gives the parts.
 
 **Gives:**
 - `run_loop_closure` (`loop_closure.cpp`) returns the number of kept loop edges and, if any, rewrites every node's pose in
@@ -105,6 +112,8 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
     implausible result refused, false edge stands out), information edges, plausibility independent of the distance from the
     origin. Three end-to-end cases on the synthetic two-lap recording are `doctest::skip()` (about 20 s each): add
     `--no-skip -s`. "a trajectory that is already right stays" is `should_fail` (moves 32 mm / 0.09°).
+  - `-tc="loop closure at once*"` (`loop_closure_parallel_test.cpp`): several fits at a time against one by one, bit
+    for bit.
   - `-tc="loop fine time*"`; `tests/loop_height_drift_test.cpp`.
   - `-tc="cloud registration*"` (a place 0 to 300 m from the origin) and `-tc="cloud merge*"` (a synthetic passage).
   - `-tc="consistency*"`: several chunks repeatable and reduce seams, offsets between windows reduced, and the
@@ -207,6 +216,9 @@ From `python tools/function_sizes.py src --min 80` (2026-12-27, after the loop c
 
 ## Experiments
 
+- **2026-12-29, the fits on all cores** (`loop-closure-parallel-fits`; 8 cores, 16 logical), loop closure stage before ->
+  after: garage walk 171 -> 35 s, Livox 3 345 -> 75-78 s, 44 about 407 -> 79 s; peak memory unchanged; results identical.
+  The rough search is about 95 % of the fits' computing time, the fine fit about 4 %.
 - **2026-12-24, the fit far from the origin** (`loop-fit-far-from-origin`): `ndt_refine` damped its step over the
   translation about the origin, so a room 0.4 deg off kept 0.27 deg at 30 m and 0.40 deg at 100 and 300 m. Damped in the
   segment's own terms. Before and after on the same odometry: Livox 3 at most 6 mm; forest, loops used 12 -> 24, up to
@@ -307,6 +319,8 @@ From `python tools/function_sizes.py src --min 80` (2026-12-27, after the loop c
 
 ## Open questions
 
+- Is a cheaper rough search worth proposing (about 95 % of the fits' computing time)? A question to the user
+  (`loop-closure-parallel-fits` 5.3), nothing decided.
 - Time-support limit: the pruning and the match check are not run again after the rule takes an edge out
   (`close_loops`); an edge they dropped because of the edge now gone stays dropped, and one the new solution would
   fail is not tested again. Not met on the seven Livox 3 members (one edge each, the plausibility check after it).
