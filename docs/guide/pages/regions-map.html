@@ -60,6 +60,7 @@
 <ul>
 <li><code>OdometryState::buckets_indoor</code> and <code>buckets_outdoor</code> (<code>NDTBucketMapType</code>, an <code>unordered_map&lt;uint64_t, NdtBucket&gt;</code>, <code>ndt_map.h</code>). Both grids are always filled: <code>ablation_study_use_hierarchical_rgd</code> is <code>true</code> and not a TOML key.</li>
 <li>Per cell (<code>NdtBucket</code>, <code>ndt_types.h</code>): <code>mean</code>, <code>cov</code>, <code>normal_vector</code> (zero = no normal), <code>number_of_points</code>, and the stored <code>cov_inverse</code> with <code>inverse_usable</code> / <code>inverse_computed</code>, refreshed by <code>refresh_cell_inverse</code> for every cell an <code>update_rgd</code> call added or changed, at its end. Readers go through <code>ndt_cell_inverse</code>: a cell with an inverse entry beyond ±100 000 is skipped.</li>
+<li><code>match_ndt_cell</code> (<code>ndt_map.h</code>): the cell a placed point may be compared with, one rule for the odometry, the consistency and the registration of two clouds; what they ask differently is in <code>NdtCellRule</code> (the side seen, the number of points).</li>
 <li><code>decimate(points, x, y, z)</code>: one point per cell of the given size, the first after an unstable <code>std::sort</code> by cell key; the output is in key order. Called by <code>compute_step_1</code> (front-end, sensor frame) and by the rebuild (world frame).</li>
 </ul>
 <p><b>Invariants others rely on</b></p>

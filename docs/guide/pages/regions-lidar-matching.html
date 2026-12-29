@@ -51,7 +51,7 @@
 <ul>
 <li>From the window loop, through <code>WindowProblem::linearize</code> (solver region): the window's points (<code>std::vector&lt;Point3Di&gt;</code>, each with its node in <code>index_pose</code>, coordinates in the sensor frame after the lever arm), the window's node poses (<code>Window::poses</code>, world frame), the two NDT maps (<code>NDTBucketMapType</code>, map region) and <code>ScanToMapOptions</code> (<code>optimizer_options.h</code>).</li>
 <li>From the noise-budget region: <code>NdtNoise</code> (<code>window_noise_model.h</code>, built by <code>ndt_noise</code>): planarity, the range weight and its cap (<code>ndt_weight_cap</code> = 10, indoor grid only), the Huber cutoff (<code>ndt_huber_cutoff</code>), the information scale (<code>ndt_information_scale</code>), the projection ratios (<code>degenerate_projection_ratio</code>, <code>_full</code>). The formulas of these weights are the noise-budget's; this region applies them in this order: cell information, planarity, range weight and cap, Huber weight, information scale (<code>ndt_term.cpp::add_ndt_point_term</code>, <code>apply_huber_and_scale</code>).</li>
-<li>From the map region: each cell's <code>mean</code>, <code>cov</code>, <code>normal_vector</code> and stored inverse (<code>ndt_cell_inverse</code>, <code>ndt_map.h</code>), and the cell index <code>ndt_cell_index</code>.</li>
+<li>From the map region: each cell's <code>mean</code>, <code>cov</code>, <code>normal_vector</code> and stored inverse (<code>ndt_cell_inverse</code>, <code>ndt_map.h</code>), and which cell a point may be compared with, <code>match_ndt_cell</code>.</li>
 </ul>
 <p><b>Gives</b></p>
 <ul>

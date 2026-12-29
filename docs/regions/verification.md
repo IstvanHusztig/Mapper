@@ -223,6 +223,16 @@ Not applicable to the Python tools. The region's C++ (`tools/cut_recording/cut_r
   off. Limits: the world is the settings' own claims (check `world matches settings`), 1,800 points per window, windows
   of one walk are not independent. Not explained: R1's attitude error of 1.3-1.8 deg, why the shipped file loses R1, a
   moving window taken for rest in every R2 run. `experiments/consistency/loop.md`, `loop/run-2026-11-21/`.
+- **2026-12-29, the computed walk again, shipped Livox settings** (the test's overrides in its `settings.txt`), 20 seeds
+  each: R1 largest error median 0.28 m, max 0.35 m (2026-11-21: 29.7 / 36.9 m), end error median 1.2 cm (27.1 m); R3
+  largest error at most 0.03 m (0.18 m). R1's errors are still larger than claimed, mostly in turns (mean normalised
+  error 14.9, median 3.7; turns 28.5; expected 1). Code and settings both changed since, so no single cause is claimed.
+  `experiments/consistency/loop/run-2026-12-29/`.
+- **2026-12-29, the test audit and its new tests** (49c991d4): place after lost hold and height-drift edges through a
+  whole run, a result that is not whole or an odometry stopped early shown as Failed, the command line's exit code
+  (Windows only), a dropped window and the 10 ms rule, the merge's refusal and warning, the Downloader waiting while
+  dLidar records and while a scan is processed, one app settings case. 15 faults planted on purpose, all caught, removed
+  again. Open findings: tracker R118-R124; lists in `experiments/test-audit-2026-12-29/`.
 - **2026-11-21, the markers** (`consistency-harness` 5.8): five `doctest::should_fail` cases (K3/F2a, K4/F2b, K6/F3,
   K7/C16, K9/F9), each failing as measured; a marker that starts to pass is reported by doctest and then goes. The kit
   refuses a Debug configuration in the Release folder (about 30 times slower, results identical).
