@@ -79,3 +79,10 @@ folder = "44_short"
 settings = "settings/l2-vertical.toml"
 manifest = "tools/baseline/44_short.manifest.json"
 step_check = true         # run by step_checks.py on every commit (about 2 min)
+
+[[recording]]
+name = "livox8"           # a short walk with the shipped Livox settings (code-review R118)
+folder = "livox/8"
+settings = "settings/livox-vertical.toml"
+manifest = "tools/baseline/livox8.manifest.json"
+step_check = true         # about 1 min

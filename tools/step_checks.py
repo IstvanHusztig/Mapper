@@ -11,7 +11,7 @@ listing is <run folder>/check_register.txt; the same line compares what the unit
 register's totals, `executed`); the characterization guard and the loop guard against
 their reference files (exact hexadecimal doubles); the replays of the captures of tools/local_paths.toml, every window
 identical with its capture; the per-term table of the captures marked `terms`, against its reference; the loop closure captures (tools/loop_replay_check.py); and the recordings
-marked `step_check` (44_short) against their manifest, with the count of windows that stopped at the time limit (a
+marked `step_check` (44_short, livox8) against their manifest, with the count of windows that stopped at the time limit (a
 difference with a count above zero depended on the machine's load). The replays go through the gate (tools/run_replay.py's), the full
 run has the gate alone.
 
