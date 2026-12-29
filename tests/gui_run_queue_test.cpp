@@ -553,3 +553,42 @@ TEST_CASE("run queue: the duration saved with a result leaves out the pauses")
     CHECK(status.summary->elapsed_seconds > 0.0);
     CHECK(status.summary->elapsed_seconds < with_pause - 0.9);
 }
+
+namespace
+{
+    // a run from whose cache one window's points are gone once the stage begins
+    RunStatus run_without_points(const Folder &recording, RunStage stage, const std::string &points)
+    {
+        REQUIRE(write_still_recording(recording.path));
+        GuiViewModel *run = nullptr;
+        std::atomic<bool> gone{false};
+        GuiViewModel model([&] {
+            if (!gone && run && run->running() && run->progress().stage() == stage)
+                gone = fs::remove(recording.path / "cache" / points);
+        });
+        run = &model;
+        REQUIRE(model.pick_recording(recording.text()));
+        REQUIRE(model.start_run());
+        model.wait_for_run();
+        CHECK(gone);
+        return model.status();
+    }
+}
+
+TEST_CASE("run queue: a run whose result could not be saved whole has failed, and says what is missing")
+{
+    const Folder a("not_whole");
+    const RunStatus status = run_without_points(a, RunStage::Saving, "original_points_2.cache");
+    CHECK(status.state == RunState::Failed);
+    CHECK(status.reason.find("The result is not complete, this could not be saved: the points of window 3") != std::string::npos);
+}
+
+TEST_CASE("run queue: a run whose odometry stopped early has failed, with what it reached saved")
+{
+    const Folder a("stopped_early");
+    const RunStatus status = run_without_points(a, RunStage::Odometry, "intermediate_points_2.cache");
+    CHECK(status.state == RunState::Failed);
+    CHECK(status.reason.find("The odometry stopped before the end of the recording") != std::string::npos);
+    REQUIRE(status.summary);
+    CHECK(fs::exists(fs::path(status.summary->folder) / "session_poses.mrp"));
+}

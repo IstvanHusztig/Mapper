@@ -5,7 +5,9 @@
 #include "download_follower.h"
 #include "downloader_tab.h"
 #include "memory_scanner.h"
+#include "gui_view_model.h"
 #include "scan_downloader.h"
+#include "still_recording.h"
 
 #include <run_reporting.h>
 
@@ -706,4 +708,112 @@ TEST_CASE("downloads to process: each gets a Processing tab behind, the first on
     CHECK(model.status_of(tabs.tabs()[2].id).state == RunState::Queued);
     CHECK_FALSE(follower.update());
     model.wait_for_run(); // the made-up scan can't be loaded
+}
+
+namespace
+{
+    // dLidar records a scan: its file grows with every look, until it is saved
+    struct Recording
+    {
+        std::atomic<bool> records{false}, saved{false};
+        explicit Recording(Station &station)
+        {
+            station.scanner.before_list = [this, &station] {
+                if (!records)
+                    return;
+                auto &scan = station.scanner.scans["scan-9"];
+                scan.modified_s = 9;
+                if (saved)
+                    scan.files = {{"lidar0001.laz", "saved"}};
+                else
+                    scan.files["points_temp0001.bin"] += "more";
+            };
+        }
+    };
+}
+
+TEST_CASE("scan downloader: while dLidar records nothing is copied; it goes on once the scan is saved")
+{
+    Desk desk;
+    desk.connect();
+    ScanDownloader &d = *desk.downloader;
+    Recording recording(desk.station);
+    recording.records = true;
+    d.set_download(desk.row("scan-1"), true);
+    d.start();
+    CHECK(desk.until([](const DownloaderState &s) { return s.copying == Copying::DlidarRecords; }));
+    CHECK_FALSE(fs::exists(desk.destination / "scan-1.part"));
+    CHECK_FALSE(fs::exists(desk.destination / "scan-1"));
+    recording.saved = true;
+    d.wait();
+    CHECK(d.state().copying == Copying::No);
+    CHECK(fs::exists(desk.destination / "scan-1" / "lidar0001.laz"));
+}
+
+TEST_CASE("scan downloader: a recording that begins during a copy holds the copy, which goes on afterwards")
+{
+    Desk desk;
+    desk.connect();
+    ScanDownloader &d = *desk.downloader;
+    Recording recording(desk.station);
+    desk.station.scanner.before_read = [&] { recording.records = true; };
+    d.set_download(desk.row("scan-1"), true);
+    d.start();
+    CHECK(desk.until([](const DownloaderState &s) { return s.copying == Copying::DlidarRecords; }));
+    CHECK_FALSE(fs::exists(desk.destination / "scan-1"));
+    recording.saved = true;
+    d.wait();
+    CHECK(fs::exists(desk.destination / "scan-1" / "lidar0001.laz"));
+}
+
+TEST_CASE("gui view-model: a run holds the copying, the export and the merge, and so does a paused one that goes on")
+{
+    Desk desk;
+    const fs::path recording = desk.folder / "recording";
+    fs::create_directories(recording);
+    REQUIRE(write_still_recording(recording));
+    GuiViewModel model([] {}, desk.services());
+    ScanDownloader &d = model.downloader();
+    d.set_destination(desk.destination.string());
+    d.connect({"dlidar", "pi", "right", std::nullopt});
+    d.wait();
+    REQUIRE(d.state().rows.size() == 3);
+    const auto ask_all = [&](std::size_t row) {
+        d.set_download(row, true);
+        d.start();
+        model.merger().fit({desk.folder / "none", desk.folder / "none either", {}});
+        model.exporter().start({desk.folder / "none", "a place", {{0.0, 1.0}}, std::nullopt, desk.folder / "place.laz"});
+    };
+    const auto all_wait = [&] {
+        for (int k = 0; k < 500 && d.state().copying != Copying::ScanIsProcessed; k++)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return d.state().copying == Copying::ScanIsProcessed && model.merger().state().waits && model.exporter().progress().held == 1;
+    };
+    const auto all_done = [&] {
+        d.wait();
+        model.merger().wait();
+        model.exporter().wait();
+        return d.state().copying == Copying::No && !model.merger().state().waits && model.exporter().progress().held == 0;
+    };
+
+    REQUIRE(model.pick_recording(recording.string()));
+    REQUIRE(model.start_run());
+    model.pause_run();
+    ask_all(0);
+    CHECK(all_wait());
+    for (int k = 0; k < 3000 && !model.may_read(); k++)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    REQUIRE(model.may_read()); // the run has come to its checkpoint
+    model.open_next_result();  // as every frame
+    CHECK(all_done());
+
+    model.resume_run();
+    ask_all(1);
+    CHECK(all_wait());
+    model.continue_run();
+    model.wait_for_run();
+    CHECK(model.status().state == RunState::Finished);
+    CHECK(all_wait()); // until the next frame
+    model.open_next_result();
+    CHECK(all_done());
 }
