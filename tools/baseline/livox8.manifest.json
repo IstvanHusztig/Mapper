@@ -1,0 +1,25 @@
+{
+  "dataset": "livox8",
+  "params": "settings/livox-vertical.toml",
+  "commit": "aa66328a",
+  "hd_cpu_optimization": "AUTO",
+  "created": "2026-12-29",
+  "files": {
+    "dMapper_params_27.1a_<DATETIME>.toml": "b53e3d9395b7fe00e84a40247c81403941127de02a13574ce0c23d0eb2665101",
+    "dMapper_results_27.1a_<DATETIME>.json": "beb3fceefec65ffec3e8a299fe5c7c7ccf646e282fdf9a7a9003e55c1481d9d7",
+    "point_sizes_per_chunk.json": "6126bca97539523f3056b035806fbcf152e61d967fe38be1eb1d81252bedbb09",
+    "reflectivity_response.csv": "4d374cd6bd37673a021b348ecaf8462fe346ca7e605b8b305264d8501ca06299",
+    "scan_lio_0.laz": "af2d67df9b0e70cd74fa2c86cb37c9a7b055e127892ae57788e44723e723c467",
+    "scan_lio_1.laz": "0edbb8aba06b8e59515851e270a4ecbf209635c380995f29cbfc16e318a5e3de",
+    "scan_lio_2.laz": "279448d745dd04be7d5c5e4ea5c3b318b5f4220092ba3c10e3bc800e3d3ffd1e",
+    "scan_lio_3.laz": "4339f4682f509bb8e1331945b21fbfc4956e09fab1734cba60f2f8d9a07b5e76",
+    "scan_lio_merged.laz": "21adc620ba9ed7841cf5789875367942f646eb9f9e96172689524f79cf763a67",
+    "session.mjs": "b0c4da48b664467b5bd9d213809bfdd8f45af194c5c0cde344df643fa3c428e9",
+    "session_ini_poses.mri": "10d75b46e44da5d891b4754b2a2e0123357730a7cbcc7065bfa71463f41820fd",
+    "session_poses.mrp": "10d75b46e44da5d891b4754b2a2e0123357730a7cbcc7065bfa71463f41820fd",
+    "trajectory_lio_0.csv": "4237411e5e92a326d44cc12b0857be6b17e158aaa3fe1b06d49f93ac66f821dc",
+    "trajectory_lio_1.csv": "66bfb87e52db1de39abb6f79c5ca57cf0636923a32bd2cf008e350c289970579",
+    "trajectory_lio_2.csv": "de163e3b05f929f4a7078d661f29212cf7f0d25035d991576a3b32e4c63c4e34",
+    "trajectory_lio_3.csv": "2eb9af0a8f6031b94142228ff908f5fddae780c00141d635d830da45e252202b"
+  }
+}

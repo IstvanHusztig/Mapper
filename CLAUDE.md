@@ -66,8 +66,8 @@ merged. `docs/regions/README.md` has the rules and the protocol; in short:
   reviewer), then merges a branch that changes no number on its own judgment and one that changes a number only after the
   user's decision on its numbers; after each merge `tools/step_checks.py` runs on the main tree.
 - **Verification kit:** `tools/step_checks.py` (build, tests, the Python tool tests, the check register, both guards,
-  both replays, the per-term table, the six loop closure replays (`tools/loop_replay_check.py`), 44_short with its time-limit count; about 45 min, of which the Python tool tests take 35-39; `--record` writes the references), `tools/end_runs.py` (full 44, Livox 3, 44_short against their
-  manifests, `--debug`; about 50 min, background), `tools/run_replay.py` (the gate every replay goes through: memory and a
+  both replays, the per-term table, the six loop closure replays (`tools/loop_replay_check.py`), 44_short and `livox8` (the shipped Livox settings) with their time-limit count; about 45 min, of which the Python tool tests take 35-39; `--record` writes the references), `tools/end_runs.py` (full 44, Livox 3, 44_short, `livox8` against their
+  manifests, `--debug`; about 35 min, background), `tools/run_replay.py` (the gate every replay goes through: memory and a
   slot, its cost, the time-limit count). Paths in `tools/local_paths.toml`; captures and references in
   `C:/Users/User/Downloads/dLidar/experiments/guards/`.
 - **Check register:** `checks/tests.register` (every test case, marker, assertion and the values its limits come from;
