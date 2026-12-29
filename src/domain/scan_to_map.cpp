@@ -51,16 +51,13 @@ double ndt_window_cost(const std::vector<Point3Di> &intermediate_points, const s
             if (range < min_distance || range > scan_to_map.max_distance)
                 continue;
             const Eigen::Vector3d g = poses[p.index_pose] * p.point;
-            const auto it = buckets.find(ndt_cell_index(g, b));
-            if (it == buckets.end())
-                continue;
-            const NdtBucket &cell = it->second;
+            const Eigen::Vector3d sensor = poses[p.index_pose].translation();
+            const NdtCellRule rule{.seen_from = scan_to_map.use_view_point_and_normal_vectors ? &sensor : nullptr};
             Eigen::Matrix3d scratch;
-            const Eigen::Matrix3d *inverse = ndt_cell_inverse(cell, scratch);
-            if (inverse == nullptr)
+            const auto [matched, inverse] = match_ndt_cell(buckets, b, g, rule, scratch);
+            if (matched == nullptr)
                 continue;
-            if (scan_to_map.use_view_point_and_normal_vectors && cell.normal_vector.dot(poses[p.index_pose].translation() - cell.mean) < 0)
-                continue;
+            const NdtBucket &cell = *matched;
             double w = 1.0;
             if (noise.planarity)
             {
