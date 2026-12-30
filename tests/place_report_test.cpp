@@ -108,7 +108,7 @@ TEST_CASE("place report: a merging spot is only its name and position")
     marked.session.places[2].analysis.reset();
     const std::string text = marked.text();
     INFO(text);
-    CHECK(has(text, "\n3. Spot at 0:01 (a merging spot, A2)\n   Nearest point of the walk: 0:01, window 2\n   Position in the map: 1.50 -2.00 0.25 m\n"));
+    CHECK(has(text, "\n3. Spot at 0:01 (a tie point, A2)\n   Nearest point of the walk: 0:01, window 2\n   Position in the map: 1.50 -2.00 0.25 m\n"));
     CHECK_FALSE(has(text, "The walk was near it"));
     CHECK_FALSE(has(text, "Measured by"));
 }

@@ -302,12 +302,12 @@ bool PlaceMarks::add_place(Session &session, std::optional<std::size_t> picked)
 
 namespace
 {
-    // "Merging spot 1", or the first number no place has: the merge's dialog tells the spots apart by it
+    // "Tie point 1", or the first number no place has: the merge's dialog tells the spots apart by it
     std::string free_merging_title(const Session &session)
     {
         for (int k = 1;; k++)
         {
-            const std::string title = "Merging spot " + std::to_string(k);
+            const std::string title = "Tie point " + std::to_string(k);
             if (std::none_of(session.places.begin(), session.places.end(), [&](const ScenePlace &p) { return p.title == title; }))
                 return title;
         }

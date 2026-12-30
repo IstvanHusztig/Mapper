@@ -94,9 +94,9 @@ Do not undo any of these without a new decision.
   empty one; "+" adds a tab of that type; the type of a non-empty tab can't change. Several Processing tabs run one after
   the other, never at once (Start while another goes queues). A finished run opens a new Results tab, in front only if the
   run's tab was. A tab is named after its type and what it holds, "Processing-<name>".
-- **Merge** (2026-12-24 and -25, `merge-two-clouds`): two clouds at a time, two merging spots in each; a merged result
-  can be merged again. A merging spot is only its name and position (no note, passes or points of its own); what only a
-  spot to look into has is `SpotAnalysis`. Spots of the same name become a pair; the dialog stays open while tabs are
+- **Merge** (2026-12-24 and -25, `merge-two-clouds`): two clouds at a time, two tie points in each (the window says "tie point" since 2026-12-30; the code and `places_to_check.json` still say "merging spot"); a merged result
+  can be merged again. A tie point is only its name and position (no note, passes or points of its own); what only a
+  spot to look into has is `SpotAnalysis`. Tie points of the same name become a pair; the dialog stays open while tabs are
   switched. The trajectory is always coloured by the windows' verdicts (the choice "One colour" is gone). The radius
   slider reads "Looks for points around the spot up to:". The crosshair's patch never comes from a spacing under 0.10 m
   and reaches at least 0.15 m.

@@ -475,7 +475,7 @@ cloud_merge::Pieces read_merge_pieces(const fs::path &first, const fs::path &sec
     if (cancel && *cancel)
         throw std::runtime_error("cancelled");
     if (pieces.spots_first.empty() || pieces.spots_second.empty())
-        throw std::runtime_error("there are no points around the spots of " + (pieces.spots_first.empty() ? first : second).filename().string());
+        throw std::runtime_error("there are no points around the tie points of " + (pieces.spots_first.empty() ? first : second).filename().string());
     return pieces;
 }
 

@@ -95,7 +95,7 @@ namespace
         heading(look.theme, look.fonts, "TOOLS");
         if (ImGui::MenuItem("Merge cloud...", nullptr, false, merge_blocked.empty()))
             request.merge_dialog = true;
-        tooltip(merge_blocked.empty() ? "Two open results into one, by two merging spots marked in each" : merge_blocked.c_str());
+        tooltip(merge_blocked.empty() ? "Two open results into one, by two tie points marked in each" : merge_blocked.c_str());
     }
 
     void point_cloud_menu(const Look &look, ViewOptions &options, const Shortcuts &shortcuts, const std::string &merge_blocked, Request &request)

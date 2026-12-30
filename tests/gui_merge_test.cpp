@@ -253,11 +253,11 @@ TEST_CASE("merge dialog: it says why a choice cannot be merged")
         return ready.words;
     };
     const std::vector<Eigen::Vector3d> two{{0, 0, 0}, {9, 0, 0}};
-    CHECK(words({cloud(1, two), cloud(2, {{0, 0, 0}})}).find("cloud 2 needs two merging spots") == 0);
+    CHECK(words({cloud(1, two), cloud(2, {{0, 0, 0}})}).find("cloud 2 needs two tie points") == 0);
     CHECK(words({cloud(1, two), cloud(2, {{0, 0, 0}, {12, 0, 0}})}).find("swapped") != std::string::npos);
     CHECK(words({cloud(1, {{0, 0, 0}, {1, 0, 0}}), cloud(2, {{0, 0, 0}, {1, 0, 0}})}).find("too close") != std::string::npos);
     CHECK(words({cloud(1, two), cloud(2, two)}, [](MergeChoice &c) { c.tabs[1] = c.tabs[0]; }).find("two different clouds") != std::string::npos);
-    CHECK(words({cloud(1, two), cloud(2, two)}, [](MergeChoice &c) { c.spots[1] = c.spots[0]; }).find("different spots") != std::string::npos);
+    CHECK(words({cloud(1, two), cloud(2, two)}, [](MergeChoice &c) { c.spots[1] = c.spots[0]; }).find("different tie points") != std::string::npos);
     CHECK_FALSE(merge_blocked(1).empty());
     CHECK(merge_blocked(2).empty());
 }
@@ -350,13 +350,13 @@ TEST_CASE("merge: marking a spot again after one was deleted gives it the free n
     for (int k = 0; k < 2; k++)
         marks.apply(mark, session, std::nullopt, results.front());
     REQUIRE(session.places.size() == 2);
-    CHECK(session.places[1].title == "Merging spot 2");
+    CHECK(session.places[1].title == "Tie point 2");
     PlaceRequest remove;
     remove.delete_place = 0;
     marks.apply(remove, session, std::nullopt, results.front());
     marks.apply(mark, session, std::nullopt, results.front());
     REQUIRE(session.places.size() == 2);
-    CHECK(session.places[1].title == "Merging spot 1");
+    CHECK(session.places[1].title == "Tie point 1");
     CHECK(session.places[1].merging());
 }
 
@@ -403,7 +403,7 @@ TEST_CASE("merge: two clouds that do not lie on each other at the spots are refu
     merger.fit(strangers);
     merger.wait();
     CHECK(merger.state().step == MergeState::Step::None);
-    CHECK(merger.state().error.find("the two clouds do not lie on each other at the spots") != std::string::npos);
+    CHECK(merger.state().error.find("the two clouds do not lie on each other at the tie points") != std::string::npos);
     merger.save();
     merger.wait();
     CHECK(desk.written().empty());
