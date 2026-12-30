@@ -32,7 +32,7 @@ namespace
 
     const char *kind_of(const ScenePlace &p)
     {
-        return p.merging() ? "   merging spot" : p.spot ? "   spot, marked by you" : p.end_time_s ? "   section, marked by you" : p.added ? "   added by you" : "   found by the run";
+        return p.merging() ? "   tie point" : p.spot ? "   spot, marked by you" : p.end_time_s ? "   section, marked by you" : p.added ? "   added by you" : "   found by the run";
     }
 
     std::string point_count_text(std::size_t points); // below
@@ -163,7 +163,7 @@ namespace
         bool changed = ImGui::IsItemEdited();
         if (changed)
             field = p.id + ":title";
-        tooltip(p.merging() ? "The spot's name: give the same thing the same name in the other cloud, and Merge cloud... pairs the two"
+        tooltip(p.merging() ? "The tie point's name: give the same thing the same name in the other cloud, and Merge cloud... pairs the two"
                           : "The place's title: type to change it; it is saved as you type");
         if (p.merging()) // it marks a thing to be found again, nothing wrong: only its name is used
             return changed;
@@ -467,9 +467,9 @@ MarksMenuChoice marks_menu_popup(const MarksMenu &menu)
         choice.placing = PlacingFor::Spot;
     if (menu.on_cloud)
     {
-        if (ImGui::MenuItem("Mark a merging spot..."))
+        if (ImGui::MenuItem("Mark a tie point..."))
             choice.placing = PlacingFor::MergingSpot;
-        tooltip("A rock or a corner that another result shows too: two of them in each result place one cloud in the other (Point cloud, Merge cloud...)");
+        tooltip("A rock or a corner that another result shows too: two of them in each result place one cloud in the other (Point cloud, Merge cloud...). dMapper uses the surfaces around it, so it need not be the exact same point");
     }
     if (menu.start)
     {

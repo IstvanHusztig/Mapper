@@ -1,19 +1,19 @@
 # cloud-merge Specification
 
 ## Purpose
-Merging the clouds of two results into one map from two merging spots marked in each, for a place that was recorded in two separate walks.
+Merging the clouds of two results into one map from two tie points marked in each, for a place that was recorded in two separate walks.
 
 ## Requirements
 
 ### Requirement: Two clouds are merged from marked spots
-The system SHALL place a second result's cloud in a first one's map from two pairs of merging spots, as one rigid piece, and SHALL leave both results unchanged.
+The system SHALL place a second result's cloud in a first one's map from two pairs of tie points, as one rigid piece, and SHALL leave both results unchanged.
 
 #### Scenario: Spots marked roughly
-- **WHEN** the marked spots are up to 0.3 m off the same place in both clouds
+- **WHEN** the marked tie points are up to 0.3 m off the same place in both clouds
 - **THEN** the clouds are aligned by their surfaces, not by the marks
 
 #### Scenario: Pairs that do not fit
-- **WHEN** the distances between the two spots differ by more than 1 m between the clouds
+- **WHEN** the distances between the two tie points differ by more than 1 m between the clouds
 - **THEN** the merge is not made and the pairs are named as the cause
 
 #### Scenario: Clouds that do not lie on each other

@@ -157,7 +157,7 @@ namespace
 
     const char *kind_of(const ScenePlace &p)
     {
-        return p.merging() ? "a merging spot" : p.spot ? "a spot" : p.end_time_s ? "a section" : p.added ? "a place on the walk" : "found by dMapper";
+        return p.merging() ? "a tie point" : p.spot ? "a spot" : p.end_time_s ? "a section" : p.added ? "a place on the walk" : "found by dMapper";
     }
 }
 
