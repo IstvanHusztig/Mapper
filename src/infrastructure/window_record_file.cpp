@@ -334,6 +334,7 @@ bool write_window_record(const fs::path &folder, const WindowRecord &record, con
                     << ((cols[k].reading && !row.readings) || (cols[k].verdict && !row.verdict) ? std::string() : cols[k].put(row));
             out << "\n";
         }
+        out.close(); // what is still in the stream's buffer reaches the disk only here
         if (!out)
         {
             why = "cannot write " + (folder / kRowsFile).string();
@@ -353,6 +354,7 @@ bool write_window_record(const fs::path &folder, const WindowRecord &record, con
             for (const Eigen::Affine3d &p : row.poses)
                 write_pose(w, p);
         }
+        out.close(); // what is still in the stream's buffer reaches the disk only here
         if (!out)
         {
             why = "cannot write " + (folder / kNodesFile).string();
@@ -379,6 +381,7 @@ bool write_window_record(const fs::path &folder, const WindowRecord &record, con
     {
         std::ofstream out(tmp, std::ios::binary);
         out << m.dump(2) << "\n";
+        out.close(); // what is still in the stream's buffer reaches the disk only here
         if (!out)
         {
             why = "cannot write " + tmp.string();

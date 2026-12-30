@@ -63,6 +63,19 @@ TEST_CASE("settings refusals: a window's settled step is 0 or above")
     CHECK(settings_refusals(c)[0].find("window_settled_step_m") != std::string::npos);
 }
 
+TEST_CASE("settings refusals: a window has at least two nodes")
+{
+    OdometryConfig c;
+    for (const int refused : {0, 1, -180})
+    {
+        c.threshold_nr_poses = refused;
+        REQUIRE(settings_refusals(c).size() == 1);
+        CHECK(settings_refusals(c)[0].find("threshold_nr_poses = " + std::to_string(refused)) != std::string::npos);
+    }
+    c.threshold_nr_poses = 2;
+    CHECK(settings_refusals(c).empty());
+}
+
 TEST_CASE("settings refusals: nothing is refused with the passage stage off, or with the settings it was accepted with")
 {
     CHECK(settings_refusals(OdometryConfig{}).empty());
