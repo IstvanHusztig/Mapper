@@ -1908,7 +1908,7 @@
   assert: [words] CHECK_FALSE(ready.ask)
   assert: [words] CHECK(ready.warning)
   value: const std::vector<Eigen::Vector3d> two{{0, 0, 0}, {9, 0, 0}}
-  assert: CHECK(words({cloud(1, two), cloud(2, {{0, 0, 0}})}).find("cloud 2 needs two merging spots") == 0)
+  assert: CHECK(words({cloud(1, two), cloud(2, {{0, 0, 0}})}).find("cloud 2 needs two tie points") == 0)
   call: words({cloud(1, two), cloud(2, {{0, 0, 0}})})
   assert: CHECK(words({cloud(1, two), cloud(2, {{0, 0, 0}, {12, 0, 0}})}).find("swapped") != std::string::npos)
   call: words({cloud(1, two), cloud(2, {{0, 0, 0}, {12, 0, 0}})})
@@ -1916,7 +1916,7 @@
   call: words({cloud(1, {{0, 0, 0}, {1, 0, 0}}), cloud(2, {{0, 0, 0}, {1, 0, 0}})})
   assert: CHECK(words({cloud(1, two), cloud(2, two)}, [](MergeChoice &c) { c.tabs[1] = c.tabs[0]; }).find("two different clouds") != std::string::npos)
   call: words({cloud(1, two), cloud(2, two)}, [](MergeChoice &c) { c.tabs[1] = c.tabs[0]; })
-  assert: CHECK(words({cloud(1, two), cloud(2, two)}, [](MergeChoice &c) { c.spots[1] = c.spots[0]; }).find("different spots") != std::string::npos)
+  assert: CHECK(words({cloud(1, two), cloud(2, two)}, [](MergeChoice &c) { c.spots[1] = c.spots[0]; }).find("different tie points") != std::string::npos)
   call: words({cloud(1, two), cloud(2, two)}, [](MergeChoice &c) { c.spots[1] = c.spots[0]; })
   assert: CHECK_FALSE(merge_blocked(1).empty())
   assert: CHECK(merge_blocked(2).empty())
@@ -1975,10 +1975,10 @@
   number: mark.add_spot = SpotAt{{0.5f, 1.0f, 0.0f}, 0.2, true}
   loop: for (int k = 0; k < 2; k++)
   assert: REQUIRE(session.places.size() == 2)
-  assert: CHECK(session.places[1].title == "Merging spot 2")
+  assert: CHECK(session.places[1].title == "Tie point 2")
   number: remove.delete_place = 0
   assert: REQUIRE(session.places.size() == 2)
-  assert: CHECK(session.places[1].title == "Merging spot 1")
+  assert: CHECK(session.places[1].title == "Tie point 1")
   assert: CHECK(session.places[1].merging())
 
 [case] tests/gui_merge_test.cpp :: merge: while a scan is processed it waits, and goes on afterwards; marks without points around them are refused
@@ -1999,7 +1999,7 @@
   assert: REQUIRE(ready.ask)
   call: make_result(strangers.second, 5, known_move().inverse(), Eigen::Vector3d::Zero(), 1.0)
   assert: CHECK(merger.state().step == MergeState::Step::None)
-  assert: CHECK(merger.state().error.find("the two clouds do not lie on each other at the spots") != std::string::npos)
+  assert: CHECK(merger.state().error.find("the two clouds do not lie on each other at the tie points") != std::string::npos)
   assert: CHECK(desk.written().empty())
   assert: CHECK(merger.state().step == MergeState::Step::Fitted)
   assert: CHECK(merger.state().error.empty())
@@ -9879,7 +9879,7 @@
 [case] tests/place_report_test.cpp :: place report: a merging spot is only its name and position
   markers: -
   number: marked.session.places[2].analysis.reset()
-  assert: CHECK(has(text, "\n3. Spot at 0:01 (a merging spot, A2)\n Nearest point of the walk: 0:01, window 2\n Position in the map: 1.50 -2.00 0.25 m\n"))
+  assert: CHECK(has(text, "\n3. Spot at 0:01 (a tie point, A2)\n Nearest point of the walk: 0:01, window 2\n Position in the map: 1.50 -2.00 0.25 m\n"))
   assert: CHECK_FALSE(has(text, "The walk was near it"))
   assert: CHECK_FALSE(has(text, "Measured by"))
 

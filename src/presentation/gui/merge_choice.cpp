@@ -137,13 +137,13 @@ MergeReady merge_ready(const MergeChoice &choice, const std::vector<MergeCloud> 
         return {std::nullopt, true, "Choose two different clouds."};
     for (const MergeCloud *cloud : {first, second})
         if (cloud->spots.size() < 2)
-            return {std::nullopt, true, cloud->name + " needs two merging spots: right-click its cloud and choose \"Mark a merging spot...\"."};
+            return {std::nullopt, true, cloud->name + " needs two tie points: right-click its cloud and choose \"Mark a tie point...\"."};
     const std::optional<cloud_merge::SpotPairs> pairs = pairs_of(choice, *first, *second);
     if (!pairs)
-        return {std::nullopt, true, "Choose the same thing in both clouds for each pair, and different spots for the two pairs."};
+        return {std::nullopt, true, "Choose the same thing in both clouds for each pair, and different tie points for the two pairs."};
     const MergeAsk ask{first->folder, second->folder, *pairs};
     const cloud_merge::PairsCheck check = cloud_merge::check_pairs(ask.pairs);
-    const std::string apart = "The spots are " + metres(check.first_m) + " apart in cloud 1 and " + metres(check.second_m) + " in cloud 2";
+    const std::string apart = "The tie points are " + metres(check.first_m) + " apart in cloud 1 and " + metres(check.second_m) + " in cloud 2";
     switch (check.state)
     {
     case cloud_merge::PairsState::NotTheSame:
@@ -151,7 +151,7 @@ MergeReady merge_ready(const MergeChoice &choice, const std::vector<MergeCloud> 
     case cloud_merge::PairsState::TooClose:
         return {std::nullopt, true, apart + ". That is too close together: mark two things farther apart."};
     case cloud_merge::PairsState::Close:
-        return {ask, true, apart + ". They agree, but spots farther apart are safer."};
+        return {ask, true, apart + ". They agree, but tie points farther apart are safer."};
     case cloud_merge::PairsState::Good:
         break;
     }
@@ -173,7 +173,7 @@ std::string merge_blocked(std::size_t results_open)
 FitWords fit_words(const cloud_merge::MergeFit &fit)
 {
     char text[256];
-    std::snprintf(text, sizeof text, "%.0f %% of the surface both clouds saw around the spots lies together, %.1f cm apart in the middle. Moved %.2f m and turned %.1f degrees from the marks.",
+    std::snprintf(text, sizeof text, "%.0f %% of the surface both clouds saw around the tie points lies together, %.1f cm apart in the middle. Moved %.2f m and turned %.1f degrees from the marks.",
                   100.0 * fit.share, 100.0 * fit.median_distance_m, fit.moved_m, fit.turned_deg);
     FitWords words{text, {}};
     if (cloud_merge::state_of(fit) != cloud_merge::FitState::NotHeld)

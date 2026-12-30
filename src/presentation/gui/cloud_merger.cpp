@@ -167,7 +167,7 @@ void CloudMerger::do_job(const MergeState &job, std::uint64_t number)
                            << 100.0 * fit.share_at_start << " % by the marks alone), median distance " << fit.median_distance_m << " m, moved " << fit.moved_m << " m and "
                            << fit.turned_deg << " deg from the marks, the surfaces fix the place to " << fit.held_to_m << " m in the direction they fix it least";
             if (cloud_merge::state_of(fit) == cloud_merge::FitState::Wrong)
-                throw std::runtime_error("the two clouds do not lie on each other at the spots; check that each pair marks the same thing in both");
+                throw std::runtime_error("the two clouds do not lie on each other at the tie points; check that each pair marks the same thing in both");
             finish(number, [&](MergeState &s) {
                 s.fit = fit;
                 s.step = MergeState::Step::Fitted;

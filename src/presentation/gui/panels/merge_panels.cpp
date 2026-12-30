@@ -31,7 +31,7 @@ namespace
         const auto chosen = std::find_if(spots.begin(), spots.end(), [&](const MergeSpot &s) { return s.id == spot; });
         ImGui::SetNextItemWidth(-1.0f);
         ImGui::BeginDisabled(spots.empty());
-        if (ImGui::BeginCombo(id, chosen != spots.end() ? chosen->title.c_str() : "no merging spot"))
+        if (ImGui::BeginCombo(id, chosen != spots.end() ? chosen->title.c_str() : "no tie point"))
         {
             for (const MergeSpot &s : spots)
             {
@@ -122,7 +122,7 @@ ViewArea merge_dialog(const Look &look, bool &open, MergeChoice &choice, const s
         ImGui::End();
         return area;
     }
-    small_text(look.fonts, look.theme.muted, "Mark the same two things in both clouds as merging spots (right-click the cloud). Spots of the same name become a pair. This window stays open while you switch tabs.");
+    small_text(look.fonts, look.theme.muted, "Mark the same two things in both clouds as tie points (right-click the cloud). Tie points of the same name become a pair. This window stays open while you switch tabs.");
     ImGui::Spacing();
     settle(choice, clouds);
     ImGui::BeginDisabled(state.busy());
@@ -171,7 +171,7 @@ void merge_preview_panel(const Look &look, const ViewArea &area, const MergeStat
             ImGui::SameLine();
         if (ImGui::Button(pair == 0 ? "Pair 1" : "Pair 2"))
             request.look_at = state.ask.pairs[pair].first.cast<float>();
-        tooltip("Show this pair of merging spots in the view");
+        tooltip("Show this pair of tie points in the view");
     }
     ImGui::Spacing();
     if (state.step == MergeState::Step::Saving)

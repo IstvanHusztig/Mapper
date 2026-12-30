@@ -86,7 +86,7 @@ struct ScenePlace
     std::string symptom;                           // what the user saw there (place_symptoms); empty: not said
     std::size_t first_node = 0, last_node = 0;     // a located section: its nodes, indices into the session's trajectory
     std::optional<Eigen::Vector3f> spot;           // a spot of the cloud the user marked (10.4, D35): where, in the session's coordinates
-    std::optional<SpotAnalysis> analysis;          // a spot to look into; a spot without it is a merging spot
+    std::optional<SpotAnalysis> analysis;          // a spot to look into; a spot without it is a merging spot, in the window a "tie point"
     bool merging() const { return spot && !analysis; } // marked to merge this result with another one (merge-two-clouds)
     std::vector<std::uint64_t> full_density;       // the full density's number of each of its ranges (section_ranges); 0: none loaded
     // the user's choice for its full density (10.4d), the window's only (not saved): hidden, its points stay in memory
