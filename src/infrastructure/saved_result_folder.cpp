@@ -3,6 +3,7 @@
 
 #include "cloud_cubes.h"
 #include "laz_export.h"
+#include "laz_file_check.h"
 #include "memory_budget.h"
 #include "overview_file.h"
 #include "overview_thinning.h"
@@ -56,6 +57,8 @@ namespace
     void read_chunk_points(const fs::path &file, const Eigen::Affine3d &pose, double &first_s, double &last_s, std::size_t &read,
                            const std::atomic<bool> *cancel, Add add)
     {
+        if (laz_ends_before_its_points(file))
+            throw std::runtime_error(file.string() + ": is damaged, it ends before its first point");
         LazReader r;
         laszip_BOOL compressed = 0;
         if (laszip_create(&r.reader) || laszip_open_reader(r.reader, file.string().c_str(), &compressed))
