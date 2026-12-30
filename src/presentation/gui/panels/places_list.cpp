@@ -8,7 +8,6 @@
 
 #include <place_notes.h>
 
-#include "run_view.h"
 
 #include <algorithm>
 

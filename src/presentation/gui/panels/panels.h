@@ -8,7 +8,7 @@
 #include "merge_choice.h"
 #include "node_facts.h"
 #include "place_marks.h"
-#include "run_view.h"
+#include "scene.h"
 #include "surface_placing.h"
 #include "tab_book.h"
 #include "tab_closing.h"

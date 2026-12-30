@@ -9,7 +9,7 @@
 #include "result_places.h"
 #include "gui_view_model.h"
 #include "place_marks.h"
-#include "run_view.h"
+#include "session_places.h"
 
 #include <filesystem>
 #include <fstream>
