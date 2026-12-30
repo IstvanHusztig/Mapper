@@ -3,16 +3,15 @@
 // and after the user's look writes the merged result. While a run computes it waits, as an export does. Without ImGui, GLFW
 // or OpenGL.
 
+#include "held_worker.h"
 #include "merged_result.h"
 
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <mutex>
 #include <string>
-#include <thread>
 
 class Logger;
 
@@ -70,7 +69,6 @@ public:
     void wait();
 
 private:
-    void start_worker(); // unless it runs, is held or has nothing to do
     void work();
     bool take(MergeState &job, std::uint64_t &number);
     void do_job(const MergeState &job, std::uint64_t number);
@@ -80,10 +78,8 @@ private:
 
     Logger &log_;
     std::function<void()> changed_;
-    std::atomic<bool> stop_{false}; // the job going on; the worker takes it back when it takes the next one
-    mutable std::mutex mutex_;      // of what follows
+    mutable std::mutex mutex_; // of what follows
     MergeState state_;
     std::uint64_t number_ = 0; // of the merge asked last
-    bool held_ = false, closing_ = false, running_ = false;
-    std::thread worker_; // the main thread's
+    HeldWorker worker_{mutex_, [this] { return state_.busy(); }, [this] { work(); }};
 };

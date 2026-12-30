@@ -8,12 +8,7 @@
 
 void PlaceExporter::close()
 {
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        closing_ = true;
-        stop_ = true;
-    }
-    wait();
+    worker_.close();
     std::lock_guard<std::mutex> lock(mutex_);
     for (const PlaceExport &place : asked_) // named, so the log says why the file is not there (master review of bc66114a)
         log_warning(log_) << "result view: " << place.name << " was not exported: dMapper was closed first";
@@ -22,8 +17,7 @@ void PlaceExporter::close()
 
 void PlaceExporter::wait()
 {
-    if (worker_.joinable())
-        worker_.join();
+    worker_.wait();
 }
 
 void PlaceExporter::start(const PlaceExport &place)
@@ -31,51 +25,30 @@ void PlaceExporter::start(const PlaceExport &place)
     {
         std::lock_guard<std::mutex> lock(mutex_);
         asked_.push_back(place);
-        if (held_)
+        if (worker_.held())
             log_info(log_) << "result view: " << place.name << " is exported when the run is paused or has ended";
-        if (held_ || progress_.running)
-            return; // release starts it, or the worker takes it next
-        progress_.running = true;
     }
-    start_worker();
+    worker_.start();
 }
 
 void PlaceExporter::hold()
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (held_)
-        return;
-    held_ = true;
-    stop_ = true;
-    if (progress_.running || !asked_.empty())
+    if (worker_.hold() && (worker_.running() || !asked_.empty()))
         log_info(log_) << "result view: the export waits until the run is paused or has ended";
 }
 
 void PlaceExporter::release()
 {
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (!held_)
-            return;
-        held_ = false;
-        if (asked_.empty() || progress_.running)
-            return; // a worker still stopping takes it up again itself
-        progress_.running = true;
-    }
-    start_worker();
-}
-
-void PlaceExporter::start_worker()
-{
-    wait(); // the one before has ended: it was not running
-    worker_ = std::thread([this] { work(); });
+    worker_.release();
 }
 
 PlaceExporter::Progress PlaceExporter::progress() const
 {
     std::lock_guard<std::mutex> lock(mutex_);
     Progress progress = progress_;
-    if (held_)
+    progress.running = worker_.running();
+    if (worker_.held())
         progress.held = asked_.size();
     return progress;
 }
@@ -106,12 +79,10 @@ bool PlaceExporter::take_next(PlaceExport &place)
     std::lock_guard<std::mutex> lock(mutex_);
     writing_.clear();
     progress_ = Progress();
-    if (asked_.empty() || held_ || closing_)
+    if (!worker_.next())
         return false;
-    stop_ = false;
     place = std::move(asked_.front());
     asked_.pop_front();
-    progress_.running = true;
     progress_.name = place.name;
     writing_ = place.file;
     return true;
@@ -129,7 +100,7 @@ void PlaceExporter::export_one(const PlaceExport &place)
     };
     try
     {
-        const PlaceExported done = export_place(place, section_points_for_memory(free_memory_bytes()), &stop_, count);
+        const PlaceExported done = export_place(place, section_points_for_memory(free_memory_bytes()), &worker_.stopped(), count);
         const std::u8string file = place.file.u8string();
         log_info(log_) << "result view: " << place.name << " exported, " << done.points << " points: " << std::string(file.begin(), file.end());
         if (done.empty_chunks > 0)
@@ -139,7 +110,7 @@ void PlaceExporter::export_one(const PlaceExport &place)
     catch (const std::exception &e)
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (stop_) // by a run's start or the window's end, not by a fault of its own
+        if (worker_.stopped()) // by a run's start or the window's end, not by a fault of its own
         {
             asked_.push_front(place);
             return;

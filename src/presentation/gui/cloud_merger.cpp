@@ -20,13 +20,13 @@ void CloudMerger::fit(const MergeAsk &ask)
 {
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        stop_ = true; // the one before
+        worker_.stop(); // the one before
         number_++;
         state_ = MergeState();
         state_.step = MergeState::Step::Fitting;
         state_.ask = ask;
     }
-    start_worker();
+    worker_.start();
 }
 
 void CloudMerger::save()
@@ -39,13 +39,13 @@ void CloudMerger::save()
         state_.error.clear();
         state_.done = state_.of = 0;
     }
-    start_worker();
+    worker_.start();
 }
 
 void CloudMerger::forget()
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    stop_ = true;
+    worker_.stop();
     number_++;
     state_ = MergeState();
 }
@@ -53,65 +53,37 @@ void CloudMerger::forget()
 void CloudMerger::hold()
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (held_)
-        return;
-    held_ = true;
-    stop_ = true;
-    if (state_.busy())
+    if (worker_.hold() && state_.busy())
         log_info(log_) << "merge: waits for scan processing";
 }
 
 void CloudMerger::release()
 {
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (!held_)
-            return;
-        held_ = false;
-    }
-    start_worker();
+    worker_.release();
 }
 
 void CloudMerger::close()
 {
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        closing_ = true;
-        stop_ = true;
-    }
-    wait();
+    worker_.close();
 }
 
 void CloudMerger::wait()
 {
-    if (worker_.joinable())
-        worker_.join();
+    worker_.wait();
 }
 
 MergeState CloudMerger::state() const
 {
     std::lock_guard<std::mutex> lock(mutex_);
     MergeState state = state_;
-    state.waits = held_ && state.busy();
+    state.waits = worker_.held() && state.busy();
     return state;
 }
 
 bool CloudMerger::working() const
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    return running_;
-}
-
-void CloudMerger::start_worker()
-{
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (running_ || held_ || closing_ || !state_.busy())
-            return; // a worker still stopping takes it up itself
-        running_ = true;
-    }
-    wait(); // the one before has ended
-    worker_ = std::thread([this] { work(); });
+    return worker_.running();
 }
 
 void CloudMerger::work()
@@ -129,10 +101,8 @@ void CloudMerger::work()
 bool CloudMerger::take(MergeState &job, std::uint64_t &number)
 {
     std::lock_guard<std::mutex> lock(mutex_);
-    running_ = !held_ && !closing_ && state_.busy();
-    if (!running_)
+    if (!worker_.next())
         return false;
-    stop_ = false;
     job = state_;
     number = number_;
     return true;
@@ -162,7 +132,7 @@ void CloudMerger::do_job(const MergeState &job, std::uint64_t number)
     {
         if (fitting)
         {
-            const cloud_merge::MergeFit fit = cloud_merge::fit_clouds(read_merge_pieces(job.ask.first, job.ask.second, job.ask.pairs, &stop_, counted), job.ask.pairs);
+            const cloud_merge::MergeFit fit = cloud_merge::fit_clouds(read_merge_pieces(job.ask.first, job.ask.second, job.ask.pairs, &worker_.stopped(), counted), job.ask.pairs);
             log_info(log_) << "merge: " << named(job.ask.second) << " fitted onto " << named(job.ask.first) << ": " << 100.0 * fit.share << " % of the shared surface together ("
                            << 100.0 * fit.share_at_start << " % by the marks alone), median distance " << fit.median_distance_m << " m, moved " << fit.moved_m << " m and "
                            << fit.turned_deg << " deg from the marks, the surfaces fix the place to " << fit.held_to_m << " m in the direction they fix it least";
@@ -175,7 +145,7 @@ void CloudMerger::do_job(const MergeState &job, std::uint64_t number)
             return;
         }
         const fs::path out = next_merged_result(job.ask.first);
-        write_merged_result({job.ask.first, job.ask.second, out, job.ask.pairs, job.fit}, &stop_, counted, log_);
+        write_merged_result({job.ask.first, job.ask.second, out, job.ask.pairs, job.fit}, &worker_.stopped(), counted, log_);
         finish(number, [&](MergeState &s) {
             s.folder = out;
             s.step = MergeState::Step::Saved;
@@ -183,7 +153,7 @@ void CloudMerger::do_job(const MergeState &job, std::uint64_t number)
     }
     catch (const std::exception &e)
     {
-        if (stop_)
+        if (worker_.stopped())
             return; // held back or given up, not a fault of its own
         log_error(log_) << "merge: " << (fitting ? "no fit: " : "not saved: ") << e.what();
         finish(number, [&](MergeState &s) {

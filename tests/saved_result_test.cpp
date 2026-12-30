@@ -15,6 +15,7 @@
 #include "run_view.h"
 #include "saved_result.h"
 #include "saved_result_folder.h"
+#include "session_places.h"
 #include "still_recording.h"
 #include "truth_statistics.h"
 #include "window_record_file.h"

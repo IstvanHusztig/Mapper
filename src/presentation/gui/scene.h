@@ -22,6 +22,9 @@
 #include <string>
 #include <vector>
 
+// the two clouds of a merge's preview, told apart on the dark and the light background
+inline constexpr std::array<Colour, 2> merge_colours{Colour{0.24f, 0.62f, 0.95f}, Colour{0.98f, 0.58f, 0.16f}};
+
 struct CloudPoint
 {
     Eigen::Vector3f position;

@@ -31,6 +31,7 @@
 #include "run_follower.h"
 #include "run_view.h"
 #include "live_pivot.h"
+#include "session_places.h"
 #include "surface_placing.h"
 #include "tbb_executor.h"
 #include "view_input.h"

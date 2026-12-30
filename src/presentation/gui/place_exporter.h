@@ -3,15 +3,14 @@
 // in the log. While a run computes nothing is exported (10.6k): the load could change the run through the time limit of its
 // windows. Without ImGui, GLFW or OpenGL.
 
+#include "held_worker.h"
 #include "place_export.h"
 
-#include <atomic>
 #include <deque>
 #include <filesystem>
 #include <functional>
 #include <mutex>
 #include <string>
-#include <thread>
 #include <vector>
 
 class Logger;
@@ -51,16 +50,12 @@ private:
     // the next one to export; false, and the worker ends: none is left, or they are held
     bool take_next(PlaceExport &place);
     void export_one(const PlaceExport &place);
-    void start_worker();
 
     Logger &log_;
     std::function<void()> changed_;
-    std::atomic<bool> stop_{false}; // the export going on; the worker takes it back when it takes the next one
-    mutable std::mutex mutex_;      // of what follows
-    bool held_ = false;
-    bool closing_ = false;
+    mutable std::mutex mutex_; // of what follows
     std::deque<PlaceExport> asked_;
     std::filesystem::path writing_; // the file of the one being exported; empty when none is
-    Progress progress_;
-    std::thread worker_; // the main thread's
+    Progress progress_; // running and held: progress() says them
+    HeldWorker worker_{mutex_, [this] { return !asked_.empty(); }, [this] { work(); }};
 };

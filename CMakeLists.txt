@@ -361,6 +361,7 @@ add_library(lo_gui_view_model STATIC
   src/presentation/gui/tab_book.cpp
   src/presentation/gui/app_settings.cpp
   src/presentation/gui/clock_text.cpp
+  src/presentation/gui/held_worker.cpp
   src/presentation/gui/place_exporter.cpp
   src/presentation/gui/cloud_merger.cpp
   src/presentation/gui/merge_choice.cpp
@@ -386,6 +387,7 @@ add_library(lo_gui_view_model STATIC
   src/presentation/gui/surface_pick.cpp
   src/presentation/gui/surface_placing.cpp
   src/presentation/gui/node_facts.cpp
+  src/presentation/gui/session_places.cpp
   src/presentation/gui/run_view.cpp)
 target_include_directories(lo_gui_view_model PUBLIC src/presentation/gui)
 target_link_libraries(lo_gui_view_model PUBLIC lo_infrastructure)

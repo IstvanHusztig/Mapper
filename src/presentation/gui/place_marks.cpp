@@ -3,7 +3,7 @@
 #include "clock_text.h"
 #include "open_result.h"
 #include "place_report.h"
-#include "run_view.h"
+#include "session_places.h"
 
 #include <run_reporting.h>
 
