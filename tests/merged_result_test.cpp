@@ -12,6 +12,7 @@
 
 #include <atomic>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -267,6 +268,53 @@ TEST_CASE("merged result: a cancelled or failed merge leaves nothing, a folder t
     CHECK(next_merged_result(work.path / "a").filename() == "merged_result_0");
     fs::create_directories(work.path / "merged_result_0");
     CHECK(next_merged_result(work.path / "a").filename() == "merged_result_1");
+}
+
+TEST_CASE("merged result: a cloud cut off before its first point is refused by name, by the loader and by the merge")
+{
+    Folder work("cut");
+    make_result(work.path / "a", 1, "aa");
+    make_result(work.path / "b", 1, "bb");
+    NullLogger logger;
+    const auto nothing = [](std::size_t, std::size_t) {};
+    const auto said_by = [](const auto &action) -> std::string {
+        try
+        {
+            action();
+        }
+        catch (const std::exception &e)
+        {
+            return e.what();
+        }
+        return {};
+    };
+    for (const char *name : {"scan_lio_0.laz", "scan_lio_merged.laz"})
+    {
+        CAPTURE(std::string(name));
+        const fs::path cloud = work.path / "b" / name, whole = work.path / "whole.laz";
+        fs::copy_file(cloud, whole, fs::copy_options::overwrite_existing);
+        std::uint32_t points_start = 0;
+        {
+            std::ifstream in(whole, std::ios::binary);
+            in.seekg(96); // the LAS header's offset to the point data
+            in.read(reinterpret_cast<char *>(&points_start), sizeof(points_start));
+        }
+        REQUIRE(points_start > 227);
+        REQUIRE(points_start + 8 < fs::file_size(whole));
+        for (const std::uint32_t size : {points_start - 1, points_start, points_start + 7})
+        {
+            CAPTURE(size);
+            fs::copy_file(whole, cloud, fs::copy_options::overwrite_existing);
+            fs::resize_file(cloud, size);
+            if (std::string(name) == "scan_lio_0.laz") // the loader reads the chunks' clouds only
+                CHECK(said_by([&] { load(work.path / "b"); }).find(name) != std::string::npos);
+            CHECK(said_by([&] { write_merged_result(request_of(work.path / "a", work.path / "b", work.path / "m"), nullptr, nothing, logger); }).find(name) !=
+                  std::string::npos);
+            CHECK_FALSE(fs::exists(work.path / "m"));
+        }
+        fs::copy_file(whole, cloud, fs::copy_options::overwrite_existing);
+    }
+    merge(request_of(work.path / "a", work.path / "b", work.path / "m")); // whole again: merged
 }
 
 TEST_CASE("merged result: two results whose points have different fields are joined without the merged cloud, and the log says so")

@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 996 cases (7 should_fail, 42 skip), 7456 assertions, 772 python tests
-# assertions by macro: CHECK 5291, CHECK_FALSE 734, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 16, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1333, REQUIRE_FALSE 17, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 185 of them in asserting helpers; 465 calls of helpers, 2635 values, 1281 loop lines, 3587 number lines; 116 built files; 2479 python assertions
+# totals: 997 cases (7 should_fail, 42 skip), 7461 assertions, 772 python tests
+# assertions by macro: CHECK 5293, CHECK_FALSE 735, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 16, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1335, REQUIRE_FALSE 17, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 185 of them in asserting helpers; 468 calls of helpers, 2636 values, 1283 loop lines, 3588 number lines; 116 built files; 2479 python assertions
 # python lines by kind: assert 2501, call 122, conditional 2, default 111, guarded 108, loop 166, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -6548,6 +6548,21 @@
   assert: CHECK(fs::exists(work.path / "a" / "scan_lio_0.laz"))
   assert: CHECK(next_merged_result(work.path / "a").filename() == "merged_result_0")
   assert: CHECK(next_merged_result(work.path / "a").filename() == "merged_result_1")
+
+[case] tests/merged_result_test.cpp :: merged result: a cloud cut off before its first point is refused by name, by the loader and by the merge
+  markers: -
+  call: make_result(work.path / "a", 1, "aa")
+  call: make_result(work.path / "b", 1, "bb")
+  loop: for (const char *name : {"scan_lio_0.laz", "scan_lio_merged.laz"})
+  value: std::uint32_t points_start = 0
+  number: in.seekg(96)
+  assert: REQUIRE(points_start > 227)
+  assert: REQUIRE(points_start + 8 < fs::file_size(whole))
+  loop: for (const std::uint32_t size : {points_start - 1, points_start, points_start + 7})
+  assert: CHECK(said_by([&] { load(work.path / "b"); }).find(name) != std::string::npos)
+  assert: CHECK(said_by([&] { write_merged_result(request_of(work.path / "a", work.path / "b", work.path / "m"), nullptr, nothing, logger); }).find(name) != std::string::npos)
+  assert: CHECK_FALSE(fs::exists(work.path / "m"))
+  call: merge(request_of(work.path / "a", work.path / "b", work.path / "m"))
 
 [case] tests/merged_result_test.cpp :: merged result: two results whose points have different fields are joined without the merged cloud, and the log says so
   markers: -

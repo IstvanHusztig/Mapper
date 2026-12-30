@@ -2,6 +2,7 @@
 
 #include "dmapper_version.h"
 #include "folder_result_sink.h"
+#include "laz_file_check.h"
 #include "place_notes_file.h"
 #include "result_layout.h"
 #include "run_result_folder.h"
@@ -52,6 +53,13 @@ namespace
                 laszip_close_writer(handle);
             laszip_destroy(handle);
         }
+        void open_reader(const fs::path &cloud)
+        {
+            laszip_BOOL compressed = 0;
+            if (laz_ends_before_its_points(cloud) || laszip_open_reader(handle, cloud.string().c_str(), &compressed))
+                throw std::runtime_error(named(cloud) + " cannot be read");
+            reading = true;
+        }
         Laszip(const Laszip &) = delete;
         Laszip &operator=(const Laszip &) = delete;
     };
@@ -66,12 +74,9 @@ namespace
         void add(const fs::path &from, const Eigen::Affine3d *move, double add_s)
         {
             Laszip in;
-            laszip_BOOL compressed = 0;
             laszip_header *header = nullptr;
             laszip_point *point = nullptr;
-            if (laszip_open_reader(in.handle, from.string().c_str(), &compressed))
-                throw std::runtime_error(named(from) + " cannot be read");
-            in.reading = true;
+            in.open_reader(from);
             if (laszip_get_header_pointer(in.handle, &header) || laszip_get_point_pointer(in.handle, &point))
                 throw std::runtime_error(named(from) + " cannot be read");
             if (!out_.writing)
@@ -250,11 +255,8 @@ namespace
     unsigned bytes_per_point(const fs::path &cloud)
     {
         Laszip in;
-        laszip_BOOL compressed = 0;
         laszip_header *header = nullptr;
-        if (laszip_open_reader(in.handle, cloud.string().c_str(), &compressed))
-            throw std::runtime_error(named(cloud) + " cannot be read");
-        in.reading = true;
+        in.open_reader(cloud);
         if (laszip_get_header_pointer(in.handle, &header))
             throw std::runtime_error(named(cloud) + " cannot be read");
         return header->point_data_record_length;
