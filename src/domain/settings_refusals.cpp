@@ -81,6 +81,8 @@ namespace
 std::vector<std::string> settings_refusals(const OdometryConfig &config, SettingsUse use)
 {
     std::vector<std::string> out;
+    if (config.threshold_nr_poses < 2)
+        out.push_back("threshold_nr_poses = " + std::to_string(config.threshold_nr_poses) + ": a window needs at least 2 nodes, a start and an end");
     if (!(config.window_settled_step_m >= 0.0))
         out.push_back("window_settled_step_m must be 0 (off) or above: a window stops once its steps are smaller");
     refuse_reflectivity(config, out);

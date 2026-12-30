@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 991 cases (7 should_fail, 42 skip), 7426 assertions, 772 python tests
-# assertions by macro: CHECK 5278, CHECK_FALSE 727, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 16, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1324, REQUIRE_FALSE 16, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 181 of them in asserting helpers; 465 calls of helpers, 2631 values, 1278 loop lines, 3583 number lines; 115 built files; 2479 python assertions
+# totals: 996 cases (7 should_fail, 42 skip), 7456 assertions, 772 python tests
+# assertions by macro: CHECK 5291, CHECK_FALSE 734, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 16, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1333, REQUIRE_FALSE 17, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 185 of them in asserting helpers; 465 calls of helpers, 2635 values, 1281 loop lines, 3587 number lines; 116 built files; 2479 python assertions
 # python lines by kind: assert 2501, call 122, conditional 2, default 111, guarded 108, loop 166, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -117,6 +117,7 @@
   built: passage_stations_test.cpp
   built: passage_portions_test.cpp
   built: run_log_test.cpp
+  built: failed_writes_test.cpp
   built: passage_stage_test.cpp
   built: passage_state_file_test.cpp
   built: revisit_pairs_test.cpp
@@ -903,6 +904,38 @@
   assert: CHECK(same(loaded, sample_points(k + 1)))
   assert: CHECK_FALSE(store.load(PointSet::WindowOriginal, 8, missing))
   assert: CHECK_FALSE(fs::exists(folder))
+
+[file] tests/failed_writes_test.cpp
+  conditional: #ifdef _WIN32
+  conditional: #define NOMINMAX
+  assert: UnwritableFile() :: REQUIRE(handle_ != INVALID_HANDLE_VALUE)
+  assert: UnwritableFile() :: REQUIRE(LockFile(handle_, 0, 0, MAXDWORD, 0))
+  assert: UnwritableFile() :: REQUIRE(bool(out))
+  assert: UnwritableFile() :: REQUIRE_FALSE(bool(out))
+  conditional: #endif
+
+[case] tests/failed_writes_test.cpp :: failed writes: a parameters file that can't be opened or written is not reported as saved
+  markers: -
+  assert: CHECK_FALSE(repo.save((folder.path / "no such folder" / "params.toml").string(), {}, {}, {}))
+  assert: CHECK_FALSE(repo.save(file.string(), {}, {}, {}))
+  assert: CHECK(repo.save(file.string(), {}, {}, {}))
+
+[case] tests/failed_writes_test.cpp :: failed writes: a window's points that didn't reach the disk are not reported as saved
+  markers: -
+  value: const std::vector<Point3Di> points(3)
+  value: const std::vector<double> values(3, 1.0)
+  assert: CHECK_FALSE(save_vector_data(file, points))
+  assert: CHECK_FALSE(save_vector_data(file, values))
+  assert: CHECK(save_vector_data(file, points))
+  assert: CHECK(save_vector_data(file, values))
+
+[case] tests/failed_writes_test.cpp :: failed writes: a window record with a part that didn't reach the disk fails and names the file
+  markers: -
+  assert: REQUIRE(write_window_record(folder.path, record, {}, why))
+  loop: for (const char *name : {"window_record.csv", "window_record_nodes.bin", "run_manifest.json.tmp"})
+  assert: CHECK_FALSE(write_window_record(folder.path, record, {}, why))
+  assert: CHECK(why.find(name) != std::string::npos)
+  assert: CHECK_FALSE(fs::exists(folder.path / "run_manifest.json"))
 
 [file] tests/folder_result_sink_test.cpp
 
@@ -10004,6 +10037,20 @@
   assert: CHECK(source.read_points(0, filter, logger).size() <= part)
   assert: CHECK(source.problems() == std::vector<std::string>{broken_off})
 
+[case] tests/recording_files_test.cpp :: loading points: a file cut off at any place before or just after the start of its points gives an error or the points read
+  markers: -
+  assert: REQUIRE(write_still_recording(folder))
+  value: std::uint32_t points_start = 0
+  number: in.seekg(96)
+  assert: REQUIRE(points_start > 227)
+  assert: REQUIRE(points_start < 2000)
+  loop: for (std::uint32_t size = 0; size < points_start + 100; size++)
+  value: std::size_t read = 0
+  number: read = load_point_cloud(cut.string(), false, 0.0, 100.0, Eigen::Vector3d::Zero(), logger).size()
+  assert: CHECK(read < 80000)
+  number: if (size < points_start + 8)
+  assert: CHECK(said.find("'cut.laz' cannot be opened") != std::string::npos)
+
 [file] tests/reflectivity_response_test.cpp
   value: constexpr double PI = 3.14159265358979323846
   value: constexpr double SAT = 5000.0
@@ -14005,6 +14052,14 @@
   number: c.window_settled_step_m = -1e-5
   assert: REQUIRE(settings_refusals(c).size() == 1)
   assert: CHECK(settings_refusals(c)[0].find("window_settled_step_m") != std::string::npos)
+
+[case] tests/settings_refusals_test.cpp :: settings refusals: a window has at least two nodes
+  markers: -
+  loop: for (const int refused : {0, 1, -180})
+  assert: REQUIRE(settings_refusals(c).size() == 1)
+  assert: CHECK(settings_refusals(c)[0].find("threshold_nr_poses = " + std::to_string(refused)) != std::string::npos)
+  number: c.threshold_nr_poses = 2
+  assert: CHECK(settings_refusals(c).empty())
 
 [case] tests/settings_refusals_test.cpp :: settings refusals: nothing is refused with the passage stage off, or with the settings it was accepted with
   markers: -
@@ -24049,6 +24104,13 @@
   assert: [the version a file was written for] CHECK(warning_of(dmapper_version()).empty())
   assert: [the version a file was written for] CHECK(older.find("0.1.0") != std::string::npos)
   assert: [the version a file was written for] CHECK(older.find(dmapper_version()) != std::string::npos)
+  assert: [a background colour in whole numbers is read, one that is no number is refused] REQUIRE(load_colour("[0, 1, 0.5, 1]", gui))
+  assert: [a background colour in whole numbers is read, one that is no number is refused] CHECK(gui.clear_color[0] == 0.0f)
+  assert: [a background colour in whole numbers is read, one that is no number is refused] CHECK(gui.clear_color[1] == 1.0f)
+  assert: [a background colour in whole numbers is read, one that is no number is refused] CHECK(gui.clear_color[2] == 0.5f)
+  assert: [a background colour in whole numbers is read, one that is no number is refused] CHECK(gui.clear_color[3] == 1.0f)
+  assert: [a background colour in whole numbers is read, one that is no number is refused] CHECK_FALSE(load_colour("[0.1, 0.2, \"blue\", 1.0]", gui))
+  assert: [a background colour in whole numbers is read, one that is no number is refused] CHECK(repo.load_error().find("clear_color") != std::string::npos)
   assert: [missing file] CHECK_FALSE(repo.load((fs::temp_directory_path() / "lidar_odometry_tests_no_such_file.toml").string(), loaded, loaded_paths, loaded_gui))
   assert: [missing file] CHECK_FALSE(repo.load_error().empty())
   assert: [a refused file says why, and the next one that loads no longer does] CHECK_FALSE(repo.load(refused.string(), loaded, loaded_paths, loaded_gui))

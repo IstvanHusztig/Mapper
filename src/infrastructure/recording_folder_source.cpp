@@ -4,9 +4,14 @@
 
 #include <laszip/laszip_api.h>
 
+#include <array>
+#include <cstdint>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <set>
 #include <stdexcept>
+#include <string_view>
 
 namespace fs = std::filesystem;
 
@@ -244,12 +249,30 @@ Imu load_imu(const std::string &imu_file, int imuToUse, Logger &logger, const Im
 
 namespace
 {
+// true if a LAS or LAZ file ends before its points start: LASzip aborts the whole program on such a file instead of
+// reporting an error. What is no LAS file at all is left to LASzip, which refuses it.
+bool ends_before_its_points(const std::string &file)
+{
+    std::array<char, 105> header{}; // the public header's first bytes, up to the point format
+    std::ifstream in(file, std::ios::binary);
+    if (!in.read(header.data(), header.size()) || std::string_view(header.data(), 4) != "LASF")
+        return false;
+    std::uint32_t points_start = 0;
+    std::memcpy(&points_start, header.data() + 96, sizeof(points_start));
+    const bool compressed = (header[104] & 0x80) != 0; // compressed points begin with the 8 bytes that say where their chunk table is
+    std::error_code ec;
+    const std::uintmax_t size = fs::file_size(file, ec);
+    return !ec && size < std::uintmax_t{points_start} + (compressed ? 8 : 0);
+}
+
 // a LASzip reader on one file: closed and freed at its end, also when the reading ends by an exception
 class LazReader
 {
 public:
     explicit LazReader(const std::string &file) : name_(fs::path(file).filename().string())
     {
+        if (ends_before_its_points(file))
+            throw std::runtime_error("The point cloud file '" + name_ + "' cannot be opened: it is damaged, it ends before its first point.");
         if (laszip_create(&reader_))
             throw std::runtime_error("The point cloud file '" + name_ + "' cannot be read: LASzip does not start.");
         laszip_BOOL is_compressed = 0;

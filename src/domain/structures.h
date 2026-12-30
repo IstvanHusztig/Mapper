@@ -87,7 +87,7 @@ bool save_vector_data(const std::string& file_name, const std::vector<T>& out)
 
 	if constexpr (std::is_trivially_copyable_v<T>)
 		// direct write for POD
-		return file.write(reinterpret_cast<const char*>(out.data()), out.size() * sizeof(T)).good();
+		file.write(reinterpret_cast<const char*>(out.data()), out.size() * sizeof(T));
 	else
 	{
 		// convert to disk type first
@@ -95,8 +95,10 @@ bool save_vector_data(const std::string& file_name, const std::vector<T>& out)
 		for (size_t i = 0; i < out.size(); ++i)
 			convert_to_disk(out[i], disk[i]);
 
-		return file.write(reinterpret_cast<const char*>(disk.data()), disk.size() * sizeof(Point3DiDisk)).good();
+		file.write(reinterpret_cast<const char*>(disk.data()), disk.size() * sizeof(Point3DiDisk));
 	}
+	file.close(); // what is still in the stream's buffer reaches the disk only here
+	return file.good();
 }
 
 template<typename T>
