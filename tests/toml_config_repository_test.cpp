@@ -72,6 +72,24 @@ TEST_CASE("TomlConfigRepository saves and loads the settings")
         CHECK(older.find(dmapper_version()) != std::string::npos);
     }
 
+    SUBCASE("a background colour in whole numbers is read, one that is no number is refused")
+    {
+        const auto load_colour = [&](const std::string &colour, GuiPreferences &gui) {
+            std::ofstream(file, std::ios::binary) << "[misc]\nclear_color = " << colour << "\n";
+            OdometryConfig config;
+            RunPaths paths;
+            return repo.load(file.string(), config, paths, gui);
+        };
+        GuiPreferences gui;
+        REQUIRE(load_colour("[0, 1, 0.5, 1]", gui));
+        CHECK(gui.clear_color[0] == 0.0f);
+        CHECK(gui.clear_color[1] == 1.0f);
+        CHECK(gui.clear_color[2] == 0.5f);
+        CHECK(gui.clear_color[3] == 1.0f);
+        CHECK_FALSE(load_colour("[0.1, 0.2, \"blue\", 1.0]", gui));
+        CHECK(repo.load_error().find("clear_color") != std::string::npos);
+    }
+
     SUBCASE("missing file")
     {
         OdometryConfig loaded;

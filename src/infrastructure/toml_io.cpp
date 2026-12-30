@@ -1,5 +1,6 @@
 #include "toml_io.h"
 #include "setting_rules.h"
+#include <algorithm>
 #include <charconv>
 #include <fstream>
 #include <iostream>
@@ -137,7 +138,8 @@ bool TomlIO::SaveParametersToTomlFile(const std::string &filepath, const Odometr
     tbl.erase("version_info");
     
     out << tbl;
-    return true;
+    out.close(); // what is still in the stream's buffer reaches the disk only here
+    return bool(out);
 }
 
 void TomlIO::read_grid_params(NdtGridParameters &grid, const toml::table *grid_tbl)
@@ -162,6 +164,8 @@ void TomlIO::read_grid_params(NdtGridParameters &grid, const toml::table *grid_t
 
 namespace
 {
+    bool is_number(const toml::node &node) { return node.is_floating_point() || node.is_integer(); }
+
     // the shortest text that reads back as the same double (30, not 30.000000)
     std::string shortest_text(double value)
     {
@@ -203,7 +207,6 @@ std::vector<std::string> TomlIO::check_keys(const toml::table &tbl, std::vector<
             section_of[attribute] = category;
 
     std::vector<std::string> errors;
-    const auto is_number = [](const toml::node &n) { return n.is_floating_point() || n.is_integer(); };
     for (const auto &[key, node] : tbl)
     {
         const std::string section(key.str());
@@ -251,7 +254,7 @@ std::vector<std::string> TomlIO::check_keys(const toml::table &tbl, std::vector<
             }
             bool ok = true;
             if (name == "clear_color")
-                ok = v.is_array();
+                ok = v.is_array() && std::all_of(v.as_array()->begin(), v.as_array()->end(), is_number);
             else if (RUN_PATH_POINTERS.count(name))
                 ok = v.is_string();
             else if (MOTION_MODEL_CORRECTION_POINTERS.count(name))
@@ -366,7 +369,7 @@ bool TomlIO::LoadParametersFromTomlFile(const std::string &filepath, OdometryCon
             if (arr && arr->size() == 4)
             {
                 for (size_t i = 0; i < 4; i++)
-                    gui.clear_color[i] = static_cast<float>(arr->at(i).as_floating_point()->get());
+                    gui.clear_color[i] = static_cast<float>(arr->at(i).value_or(0.0));
             }
         }
     }

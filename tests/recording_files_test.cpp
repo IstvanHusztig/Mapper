@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -298,6 +299,44 @@ TEST_CASE("loading points: a file that breaks off gives the points before the br
     CHECK(source.problems().empty());
     CHECK(source.read_points(0, filter, logger).size() <= part);
     CHECK(source.problems() == std::vector<std::string>{broken_off});
+    std::error_code ignored;
+    fs::remove_all(folder, ignored);
+}
+
+TEST_CASE("loading points: a file cut off at any place before or just after the start of its points gives an error or the points read")
+{
+    const fs::path folder = test_folder() / "cut_early";
+    fs::create_directories(folder);
+    REQUIRE(write_still_recording(folder));
+    const fs::path whole = folder / "lidar0000.laz", cut = folder / "cut.laz";
+    std::uint32_t points_start = 0;
+    {
+        std::ifstream in(whole, std::ios::binary);
+        in.seekg(96); // the LAS header's offset to the point data
+        in.read(reinterpret_cast<char *>(&points_start), sizeof(points_start));
+    }
+    REQUIRE(points_start > 227);
+    REQUIRE(points_start < 2000);
+    NullLogger logger;
+    for (std::uint32_t size = 0; size < points_start + 100; size++)
+    {
+        CAPTURE(size);
+        fs::copy_file(whole, cut, fs::copy_options::overwrite_existing);
+        fs::resize_file(cut, size);
+        std::string said;
+        std::size_t read = 0;
+        try
+        {
+            read = load_point_cloud(cut.string(), false, 0.0, 100.0, Eigen::Vector3d::Zero(), logger).size();
+        }
+        catch (const std::runtime_error &e)
+        {
+            said = e.what();
+        }
+        CHECK(read < 80000);
+        if (size < points_start + 8)
+            CHECK(said.find("'cut.laz' cannot be opened") != std::string::npos);
+    }
     std::error_code ignored;
     fs::remove_all(folder, ignored);
 }
