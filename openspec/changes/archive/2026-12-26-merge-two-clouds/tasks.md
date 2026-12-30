@@ -3,8 +3,8 @@
 ## 1. Tidying up (no number changes)
 - [x] 1.1 The result folder's file names in one place
 - [x] 1.2 A tab's view that can hold two clouds, each with its placement
-- [ ] 1.3 The places' code apart from the window's; one rule for what waits during scan processing (open when archived,
-  2026-12-26: only a tidy-up, not needed for the merge)
+- [x] 1.3 The places' code apart from the window's; one rule for what waits during scan processing (open when archived,
+  2026-12-26: only a tidy-up, not needed for the merge; done 2026-12-30, merged d7c5265c)
 
 ## 2. The merge without the window
 - [x] 2.1 Start position and checks of the pairs, tested (D1)

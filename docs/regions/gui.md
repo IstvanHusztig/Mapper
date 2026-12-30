@@ -64,6 +64,11 @@ into a new one, copy scans from a dLidar, and never change a number of the proce
   `saved_result_folder.*`.
 - A place's card and a spot's passes: `src/application/lidar_hold.*`, `place_card.*`, `spot_passes.*`; tests
   `card_words_test.cpp`, `place_card_test.cpp`, `place_report_test.cpp`, `spot_passes_test.cpp`, `spot_seen_test.cpp`.
+- A session's places: `session_places.*` (from the saved notes and back, adding a place, section, spot or tie point, where
+  on the walk they lie); `run_view.*` keeps the live preview, the trajectory, showing a saved result and the tabs' sessions.
+- `held_worker.*`: the thread that stops when scan processing starts and does its job again afterwards, shared by
+  `PlaceExporter` and `CloudMerger` (test `held_worker_test.cpp`). The Downloader (pauses in the middle of a copy) and the
+  marked sections (take turns across tabs) keep their own on purpose.
 - The merged result on disk: `src/infrastructure/merged_result.*`, `result_layout.h`; test `merged_result_test.cpp`.
 - The merge's window side: `cloud_merger.*` (its thread; waits while a run computes), `merge_choice.*` (what the dialog
   offers and says), `merge_follower.*` (the preview tab), `panels/merge_panels.cpp`; test `gui_merge_test.cpp`.
