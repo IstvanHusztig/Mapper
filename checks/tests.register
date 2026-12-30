@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 997 cases (7 should_fail, 42 skip), 7461 assertions, 772 python tests
-# assertions by macro: CHECK 5293, CHECK_FALSE 735, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 16, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1335, REQUIRE_FALSE 17, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 185 of them in asserting helpers; 468 calls of helpers, 2636 values, 1283 loop lines, 3588 number lines; 116 built files; 2479 python assertions
+# totals: 1001 cases (7 should_fail, 42 skip), 7479 assertions, 772 python tests
+# assertions by macro: CHECK 5303, CHECK_FALSE 740, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 16, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1338, REQUIRE_FALSE 17, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 185 of them in asserting helpers; 468 calls of helpers, 2637 values, 1285 loop lines, 3598 number lines; 117 built files; 2479 python assertions
 # python lines by kind: assert 2501, call 122, conditional 2, default 111, guarded 108, loop 166, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -101,6 +101,7 @@
   built: gui_tab_book_test.cpp
   built: gui_run_queue_test.cpp
   built: gui_merge_test.cpp
+  built: held_worker_test.cpp
   built: gui_tab_closing_test.cpp
   built: gui_node_facts_test.cpp
   built: gui_view_cube_test.cpp
@@ -3591,6 +3592,51 @@
   assert: CHECK(text(file).find("second session") != std::string::npos)
   assert: CHECK(text(file).find("first session") == std::string::npos)
   assert: CHECK(text(dir / "gui_log.previous.txt").find("WARNING first session") != std::string::npos)
+
+[file] tests/held_worker_test.cpp
+  value: Jobs :: std::atomic<int> beginnings{0}
+  loop: work() :: for (int job = 0; take(job);)
+  number: work() :: std::this_thread::sleep_for(std::chrono::milliseconds(1))
+  loop: wait_for_beginnings() :: for (int k = 0; k < 10000 && beginnings < count; k++)
+  number: wait_for_beginnings() :: std::this_thread::sleep_for(std::chrono::milliseconds(1))
+
+[case] tests/held_worker_test.cpp :: held worker: jobs are done one after the other, and it ends when none is left
+  markers: -
+  number: jobs.ask(1)
+  number: jobs.ask(2)
+  number: jobs.ask(3)
+  assert: CHECK(jobs.done == std::vector<int>{1, 2, 3})
+  assert: CHECK_FALSE(jobs.running())
+
+[case] tests/held_worker_test.cpp :: held worker: held, the job going on stops and is done again after release; one asked meanwhile waits
+  markers: -
+  number: jobs.ask(1)
+  assert: REQUIRE(jobs.wait_for_beginnings(1))
+  assert: CHECK(jobs.hold())
+  assert: CHECK_FALSE(jobs.hold())
+  number: jobs.ask(2)
+  assert: CHECK_FALSE(jobs.running())
+  assert: CHECK(jobs.done.empty())
+  assert: CHECK(jobs.begun == std::vector<int>{1, 1, 2})
+  assert: CHECK(jobs.done == std::vector<int>{1, 2})
+
+[case] tests/held_worker_test.cpp :: held worker: closed while a job goes on, it stops the job and waits for its thread
+  markers: -
+  number: jobs.ask(1)
+  assert: REQUIRE(jobs.wait_for_beginnings(1))
+  assert: CHECK_FALSE(jobs.running())
+  assert: CHECK(jobs.asked == std::deque<int>{1})
+  assert: CHECK(jobs.done.empty())
+
+[case] tests/held_worker_test.cpp :: held worker: closed, it stops, waits for its thread and starts nothing any more, released or asked
+  markers: -
+  number: jobs.ask(1)
+  assert: REQUIRE(jobs.wait_for_beginnings(1))
+  assert: CHECK(jobs.hold())
+  assert: CHECK_FALSE(jobs.running())
+  number: jobs.ask(2)
+  assert: CHECK(jobs.begun == std::vector<int>{1})
+  assert: CHECK(jobs.done.empty())
 
 [file] tests/holdout_test.cpp
 
