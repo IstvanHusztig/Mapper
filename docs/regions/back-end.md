@@ -216,6 +216,31 @@ From `python tools/function_sizes.py src --min 80` (2026-12-27, after the loop c
 
 ## Experiments
 
+- **2026-12-31, why loops make Livox 3 slightly worse** (roadmap P16 fix 2; closed: cause found, nothing built, the
+  user's decision). Saved data and one loop closure replay, no full run; data and scripts in `experiments/p16_fix2`
+  (`g.py`, `a1.py`-`a5.py`). Measure: mean distance between surfaces seen on two passes at least 20 s apart (flat 0.4 m
+  patches, gap along the normal, clipped at 0.3 m): agreement between passes, not accuracy. The pose graph was solved in
+  Python (`tools/loop_graph.py`) from the saved loop closure capture (against dMapper's trajectory: at most 3.6 mm,
+  median 0.03 mm).
+  - **Result** (76 loops, 18 between floors, the same 88,232 pairs): 6.83 mm with loops, 5.94 without any. With loops
+    28.5 % of the pairs are worse by more than 2 mm, 17.1 % better; the worst 10 of 56 pass pairs (20 s bins) carry 72 %
+    of the net loss.
+  - **Cause** (likely, not tested with a rebuilding map): the odometry's map was never rebuilt (167 m walked, rebuild
+    every 200 m), so every later pass was fitted against a map that still held the earlier one. At the loops' places the
+    passes lie 4.8 mm apart as the odometry left them.
+  - **The registrations do not bring the passes closer at their own place** (17 of the 76 loops have too few pairs to
+    measure): same floor (45 loops with at least 40 pairs) 4.4 mm before, 5.0 mm as the registration wants (closer by more
+    than 0.5 mm in 5, further in 15); between floors (14 loops, height left out because the graph leaves it free)
+    6.2 -> 7.1 mm (closer in 1, further in 5).
+  - **The harm is uneven.** One loop between floors, 47-63x (information ratio 0.175, new since the limit of 0.1; it wants
+    12.5 cm horizontally where the surfaces agree to 7 mm), carries 0.37 of the 0.89 mm. Some loops help: without 51-62x
+    the result is 0.58 mm worse, without 29-110 or 60-92 about 0.27 mm. Taking out the ten most harmful one after another
+    gives 5.92 mm. The 16 loops whose registration wants over 3 cm or 0.3 degrees give 12.4 mm alone, the other 60 alone
+    6.38 mm. Same-floor loops alone 7.35 mm, between-floors loops alone 19.6 mm.
+  - **No weight helps:** loops x10 7.73, x1 6.83, x0.1 6.42, x0.01 6.08, x0.001 5.97 mm, never under the value without.
+  - **Other recordings** (the loop review's saved loops), without -> with loops: garage 1 5.67 -> 5.66 mm; Livox 4
+    124 -> 14.3 mm; forest 96.6 -> 10.3 mm. There the odometry left the passes far apart at the loops' places (Livox 4
+    104 mm, forest 296 mm) and the registrations bring them to 12.5 / 14.4 mm.
 - **2026-12-31, a lower limit on the information ratio of loops between floors** (roadmap P16 fix 1;
   `loop_closure_cross_floor_min_information_ratio` 0.1 in `settings/livox-vertical.toml`, built-in 0, the passage settings
   0). Screened in Python (loops taken out of the pose graph, nothing in their place) on seven recordings: Livox 3 2.2 mm
@@ -304,6 +329,13 @@ From `python tools/function_sizes.py src --min 80` (2026-12-27, after the loop c
 
 ## Ideas rejected
 
+- **Tried in Python, not built: a loop whose passes already agree says "no move"** (2026-12-31, P16 fix 2: under 8 mm
+  apart as the odometry left them, zero correction, same weight). Livox 3 6.83 -> 5.90 mm (it applies to 57 of the 59
+  measured loops, so this is the level without loops), garage 1 5.66 -> 5.62, Livox 4 14.34 -> 14.78, forest unchanged
+  (no loop qualifies). With 6 mm: Livox 3 6.28, Livox 4 14.32. Dropping those loops instead is much worse (Livox 3
+  30.9 mm): the loops that agree with the odometry hold the graph against those that want a wrong move. The limit was
+  chosen and scored on the same measure: a first screen, no proof. Not built: under 1 mm, on one recording, on agreement
+  between passes; it needs new C++ that compares surfaces at each loop's place; the limit trades Livox 3 against Livox 4.
 - A rule for loops between floors on little overlap and a turn over 3 degrees (2026-12-31, Python screen): it does not
   carry over, Livox 3 1.2 mm better but Livox 4 1.3 mm worse (it also takes out the good loop 47-74); the information ratio
   limit took its place.
@@ -329,6 +361,12 @@ From `python tools/function_sizes.py src --min 80` (2026-12-27, after the loop c
 
 ## Open questions
 
+- A few weak loops between floors are a second reading that fits (47-63x), not followed up. No information-ratio limit
+  separates harmful from helpful ones: 47-63x (0.175) harms; 51-62x (0.113), 53-92x (0.256) and 41-79x (0.576) help.
+- The pose graph's odometry steps do not know that a later pass was fitted against a map holding the earlier one
+  (inferred from the weight sweep, not measured).
+- The measure between passes favours the odometry in one way: its map matching pulls a later pass onto the earlier one,
+  which is what is scored.
 - Is a cheaper rough search worth proposing (about 95 % of the fits' computing time)? A question to the user
   (`loop-closure-parallel-fits` 5.3), nothing decided.
 - Time-support limit: the pruning and the match check are not run again after the rule takes an edge out
