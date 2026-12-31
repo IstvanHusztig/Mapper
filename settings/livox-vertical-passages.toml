@@ -12,9 +12,10 @@
 # closure rules. The values still marked TODO keep the L2's until they are measured on a Mid-360S.
 # Stand still >= 1-2 s at the start (IMU gyro bias removal + initial map).
 #
-# THE PASSAGE STAGE ON (change passage-fit-stage): this file is livox-vertical.toml with exactly seven settings changed:
+# THE PASSAGE STAGE ON (change passage-fit-stage): this file is livox-vertical.toml with exactly eight settings changed:
 # the ones the accepted passage chain (tools/passage_chain.py) runs with, the loop edge rule the stage needs, and the
-# time-support limit left off (the stage was measured without it); each is marked "passage stage:" below.
+# time-support limit and the limit for loops between floors left off (the stage was measured without them); each is
+# marked "passage stage:" below.
 # A test compares the two files setting by setting (tests/settings_refusals_test.cpp).
 # The walk must rest at least 4 s at the start and at the end: the gyro bias is taken from those two rests.
 
@@ -91,6 +92,8 @@ loop_closure_edge_sigma_deg = 0.3
 loop_closure_cross_floor_max_vertical_m = 6.0
 loop_closure_cross_floor_min_fitness = 0.3
 loop_closure_cross_floor_max_angle_deg = 10.0
+# passage stage: no limit (0.1 in livox-vertical.toml since 2026-12-31): the stage and the chain were measured without it
+loop_closure_cross_floor_min_information_ratio = 0.0
 
 [imu_translation]
 # the motion edges follow the window's start velocity and acceleration offset (honest-inertial-carry layer 1): the LiDAR

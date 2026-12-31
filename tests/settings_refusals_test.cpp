@@ -269,8 +269,9 @@ TEST_CASE("settings refusals: an odometry snapshot serves any [passage_fit] valu
 // settings/livox-vertical-passages.toml is the sensor's file with exactly the settings the accepted passage chain changes
 // (design D3; tools/passage_chain.py's CHANGES for its capture run, and the stage itself) and the loop edge rule the stage
 // needs (change loop-edges-blind-stretch), and the stage accepts it; the seventh is the time-support limit, on in the sensor's
-// file since 2026-12-10 and not in the passages file, which was measured without it (change loop-edge-time-support-limit)
-TEST_CASE("settings refusals: livox-vertical-passages.toml differs from livox-vertical.toml in exactly seven settings and is not refused")
+// file since 2026-12-10 and not in the passages file, which was measured without it (change loop-edge-time-support-limit); the
+// eighth is the limit for loops between floors, 0.1 in the sensor's file since 2026-12-31, for the same reason
+TEST_CASE("settings refusals: livox-vertical-passages.toml differs from livox-vertical.toml in exactly eight settings and is not refused")
 {
     const std::filesystem::path settings = std::filesystem::path(LO_REPO_DIR) / "settings";
     TomlConfigRepository repo;
@@ -284,11 +285,13 @@ TEST_CASE("settings refusals: livox-vertical-passages.toml differs from livox-ve
     for (const auto &[name, member] : TomlIO().POINTERS)
         if (!std::visit([&](auto pointer) { return sensor.*pointer == passages.*pointer; }, member))
             different.insert(name);
-    CHECK(different == std::set<std::string>{"gyro_bias_from_rests", "imu_acceleration_offset_rw_mps2_sqrt_s", "loop_closure_fine_time_placement",
-                                             "loop_closure_skip_blind_edges", "loop_closure_time_support_limit", "use_gyro_bias_estimation",
-                                             "use_passage_fit"});
+    CHECK(different == std::set<std::string>{"gyro_bias_from_rests", "imu_acceleration_offset_rw_mps2_sqrt_s", "loop_closure_cross_floor_min_information_ratio",
+                                             "loop_closure_fine_time_placement", "loop_closure_skip_blind_edges", "loop_closure_time_support_limit",
+                                             "use_gyro_bias_estimation", "use_passage_fit"});
     CHECK(sensor.loop_closure_time_support_limit);
     CHECK_FALSE(passages.loop_closure_time_support_limit);
+    CHECK(sensor.loop_closure_cross_floor_min_information_ratio == 0.1);
+    CHECK(passages.loop_closure_cross_floor_min_information_ratio == 0.0);
     CHECK(passages.use_passage_fit);
     CHECK(passages.gyro_bias_from_rests);
     CHECK_FALSE(passages.use_gyro_bias_estimation);

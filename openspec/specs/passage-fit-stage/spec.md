@@ -44,7 +44,7 @@ message SHALL name the setting and the reason. The CLI SHALL exit 1; the GUI SHA
 - **WHEN** `settings/livox-vertical-passages.toml` is compared with `settings/livox-vertical.toml`
 - **THEN** they differ in exactly the settings the design lists (the stage on, the fine-time step off, the running
   bias estimate off, the gyro bias from the rests on, the acceleration offset held, loop edges in a blind stretch not
-  used), and the file is not refused
+  used, the time-support limit and the limit for loops between floors off), and the file is not refused
 
 #### Scenario: The readings rule off
 - **WHEN** a run has the stage and `loop_closure_skip_blind_edges` on and `loop_closure_odometry_from_readings` off
