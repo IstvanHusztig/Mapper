@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 1001 cases (7 should_fail, 42 skip), 7479 assertions, 772 python tests
-# assertions by macro: CHECK 5303, CHECK_FALSE 740, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 16, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1338, REQUIRE_FALSE 17, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 185 of them in asserting helpers; 468 calls of helpers, 2637 values, 1285 loop lines, 3598 number lines; 117 built files; 2479 python assertions
-# python lines by kind: assert 2501, call 122, conditional 2, default 111, guarded 108, loop 166, number 2186, skip 1, value 92
+# totals: 1001 cases (7 should_fail, 42 skip), 7481 assertions, 772 python tests
+# assertions by macro: CHECK 5305, CHECK_FALSE 740, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 16, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1338, REQUIRE_FALSE 17, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 185 of them in asserting helpers; 468 calls of helpers, 2637 values, 1285 loop lines, 3598 number lines; 117 built files; 2480 python assertions
+# python lines by kind: assert 2502, call 122, conditional 2, default 111, guarded 108, loop 166, number 2187, skip 1, value 92
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -14225,13 +14225,15 @@
   assert: CHECK(read_odometry_snapshot(file.path, rests, read, why))
   assert: CHECK_FALSE(read_odometry_snapshot(file.path, config, read, why))
 
-[case] tests/settings_refusals_test.cpp :: settings refusals: livox-vertical-passages.toml differs from livox-vertical.toml in exactly seven settings and is not refused
+[case] tests/settings_refusals_test.cpp :: settings refusals: livox-vertical-passages.toml differs from livox-vertical.toml in exactly eight settings and is not refused
   markers: -
   assert: REQUIRE(repo.load((settings / "livox-vertical.toml").string(), sensor, sensor_paths, gui))
   assert: REQUIRE(repo.load((settings / "livox-vertical-passages.toml").string(), passages, passages_paths, gui))
-  assert: CHECK(different == std::set<std::string>{"gyro_bias_from_rests", "imu_acceleration_offset_rw_mps2_sqrt_s", "loop_closure_fine_time_placement", "loop_closure_skip_blind_edges", "loop_closure_time_support_limit", "use_gyro_bias_estimation", "use_passage_fit"})
+  assert: CHECK(different == std::set<std::string>{"gyro_bias_from_rests", "imu_acceleration_offset_rw_mps2_sqrt_s", "loop_closure_cross_floor_min_information_ratio", "loop_closure_fine_time_placement", "loop_closure_skip_blind_edges", "loop_closure_time_support_limit", "use_gyro_bias_estimation", "use_passage_fit"})
   assert: CHECK(sensor.loop_closure_time_support_limit)
   assert: CHECK_FALSE(passages.loop_closure_time_support_limit)
+  assert: CHECK(sensor.loop_closure_cross_floor_min_information_ratio == 0.1)
+  assert: CHECK(passages.loop_closure_cross_floor_min_information_ratio == 0.0)
   assert: CHECK(passages.use_passage_fit)
   assert: CHECK(passages.gyro_bias_from_rests)
   assert: CHECK_FALSE(passages.use_gyro_bias_estimation)
@@ -18871,6 +18873,8 @@
   number: got = {k: v for k, v in flat(tomllib.loads(pc.derive_settings(ROOT / 'settings' / 'livox-vertical.toml', role))).items() if k[0] != 'output'}
   number: want = {k: v for k, v in flat(fixture[role]['settings']).items() if k[0] != 'output'}
   assert: self.assertNotIn(('loop_closure', 'loop_closure_time_support_limit'), want)
+  assert: self.assertNotIn(('loop_closure', 'loop_closure_cross_floor_min_information_ratio'), want)
+  number: want['loop_closure', 'loop_closure_cross_floor_min_information_ratio'] = 0.0
   assert: self.assertNotIn(('lidar_odometry_control', 'window_settled_step_m'), want)
   number: want['lidar_odometry_control', 'window_settled_step_m'] = 1e-05
   loop: for (section, key) in (('surface_pattern', 'use_surface_pattern'), ('place_after_lost_hold', 'use_place_after_lost_hold'))
