@@ -1,11 +1,11 @@
 {
   "dataset": "livox8",
   "params": "settings/livox-vertical.toml",
-  "commit": "aa66328a",
+  "commit": "7a2d3ff8",
   "hd_cpu_optimization": "AUTO",
-  "created": "2026-12-29",
+  "created": "2026-12-31",
   "files": {
-    "dMapper_params_27.1a_<DATETIME>.toml": "b53e3d9395b7fe00e84a40247c81403941127de02a13574ce0c23d0eb2665101",
+    "dMapper_params_27.1a_<DATETIME>.toml": "e68a7af355af562ff54b0371d5ed96df592a78bd36a844bc1344fc23aa4deb4c",
     "dMapper_results_27.1a_<DATETIME>.json": "beb3fceefec65ffec3e8a299fe5c7c7ccf646e282fdf9a7a9003e55c1481d9d7",
     "point_sizes_per_chunk.json": "6126bca97539523f3056b035806fbcf152e61d967fe38be1eb1d81252bedbb09",
     "reflectivity_response.csv": "4d374cd6bd37673a021b348ecaf8462fe346ca7e605b8b305264d8501ca06299",

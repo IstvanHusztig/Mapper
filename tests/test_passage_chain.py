@@ -548,6 +548,10 @@ class Settings(unittest.TestCase):
             # user's decision 2026-12-10
             self.assertNotIn(("loop_closure", "loop_closure_time_support_limit"), want)
             want[("loop_closure", "loop_closure_time_support_limit")] = False
+            # the limit for loops between floors is on in the sensor file since 2026-12-31; the chain switches it off,
+            # which is what a file without it means (the default)
+            self.assertNotIn(("loop_closure", "loop_closure_cross_floor_min_information_ratio"), want)
+            want[("loop_closure", "loop_closure_cross_floor_min_information_ratio")] = 0.0
             # window_settled_step_m came after recording 9's files too (window-stop-rule) and is on in the sensor file, so
             # the chain's runs use it; a file without it means off; the user's decision 2026-12-20
             self.assertNotIn(("lidar_odometry_control", "window_settled_step_m"), want)

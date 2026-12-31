@@ -216,6 +216,13 @@ From `python tools/function_sizes.py src --min 80` (2026-12-27, after the loop c
 
 ## Experiments
 
+- **2026-12-31, a lower limit on the information ratio of loops between floors** (roadmap P16 fix 1;
+  `loop_closure_cross_floor_min_information_ratio` 0.1 in `settings/livox-vertical.toml`, built-in 0, the passage settings
+  0). Screened in Python (loops taken out of the pose graph, nothing in their place) on seven recordings: Livox 3 2.2 mm
+  and Livox 4 1.4 mm less between passes, in the other five no loop in use is below it; 0.07-0.1 nearly the same, from 0.2
+  Livox 4 clearly worse. Real runs, off -> 0.1: Livox 3 7.2 -> 6.8 mm (p90 16.7 -> 14.9), path moved by at most 11.2 cm,
+  7 loops gone and 2 others in their place; Livox 4 11.1 -> 11.0 mm, one loop gone. Agreement between passes, not
+  accuracy. **Not validated on a recording the value was not chosen on** (it was chosen on Livox 3 and 4).
 - **2026-12-29, the fits on all cores** (`loop-closure-parallel-fits`; 8 cores, 16 logical), loop closure stage before ->
   after: garage walk 171 -> 35 s, Livox 3 345 -> 75-78 s, 44 about 407 -> 79 s; peak memory unchanged; results identical.
   The rough search is about 95 % of the fits' computing time, the fine fit about 4 %.
@@ -297,6 +304,9 @@ From `python tools/function_sizes.py src --min 80` (2026-12-27, after the loop c
 
 ## Ideas rejected
 
+- A rule for loops between floors on little overlap and a turn over 3 degrees (2026-12-31, Python screen): it does not
+  carry over, Livox 3 1.2 mm better but Livox 4 1.3 mm worse (it also takes out the good loop 47-74); the information ratio
+  limit took its place.
 - `loop_closure_min_time_gap_s` (30 s) for same-floor pairs: replaced by the path rule and removed (2026-10-15; admits
   standing still, rejects fast out-and-back). Design G1.
 - G3a, odometry edges weighted by path walked and turned: no gain at 2.4 s, code removed (2026-10-15). Design ablation.

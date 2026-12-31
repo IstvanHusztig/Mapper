@@ -80,6 +80,9 @@ loop_closure_edge_sigma_deg = 0.3
 loop_closure_cross_floor_max_vertical_m = 6.0
 loop_closure_cross_floor_min_fitness = 0.3
 loop_closure_cross_floor_max_angle_deg = 10.0
+# a loop between floors must be held in every direction by the surfaces both floors see, the weakest at least this well
+# against the best (on since 2026-12-31, the user; chosen on the Livox 3 and 4 recordings)
+loop_closure_cross_floor_min_information_ratio = 0.1
 
 [imu_translation]
 # the motion edges follow the window's start velocity and acceleration offset (honest-inertial-carry layer 1): the LiDAR
