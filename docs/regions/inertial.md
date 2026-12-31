@@ -139,6 +139,8 @@ orchestrator).
   -1.664 mm at 2 m/s²; with the shipped L2 tail 30 / span 20 at 2 m/s²: -6.000 / -6.324 mm. Pinned by `unit case K4
   marker: the tail re-propagation's last node and the next first pose equal the truth` (oracle 0.05 mm). Order: step 4,
   on its own (the tail also moves the points that enter the map).
+  **Still in master** (the user, 2027-01-01): a fix was built on a branch and not merged (Experiments, 2026-12-31);
+  the marker stays `should_fail`.
 - **F3** (verified: red unit test; marker K6): the rest test removes gravity with the orientation filter's absolute tilt,
   which with `ahrs_gain = 0` is an open-loop gyro integration. Measured with level true poses and a constant tilted
   filter pitch, threshold 0.3 m/s²: rest is recognised up to 1.75° and lost from 1.7528° = 2 asin(0.3 / 2g). Pinned by
@@ -169,6 +171,29 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
 
 ## Experiments
 
+- **2026-12-31, the tail re-propagation with the acceleration** (F2b, `tail-repropagation-acceleration`, roadmap P4b;
+  closed 2027-01-01: no gain measured, not merged, the user). Local branch `change/2026-12-31-tail-acceleration` (commit
+  bc6260a7, not pushed, stays). Data: `experiments/p4b`.
+  - **The fix:** with the accelerometer term on, the hand-off tail is integrated with the term's model from the velocity
+    at the last kept node (from the kept nodes' positions and the span's accelerations); without the term the old line.
+    Not taken as start: the solved end velocity (it belongs to the last node, inside the tail). On the branch the K4
+    marker passes without `should_fail` (0.05 mm; before 0.75 mm per m/s² at the last node).
+  - **Replayed sections** (`--replay-from --clock-free`, today's code against the fix). Tail's end against the solved
+    last node, median: Livox 3 windows 100-400 1.01 -> 0.74 mm; Livox 4 windows 250-440 0.94 -> 0.58 mm (consistency
+    with the solve, not nearness to the truth).
+  - **Path against today's:** Livox 3 about 1 mm, largest 2.45. Livox 4: an offset from window 298, 11-32 mm (medians of
+    blocks) to about window 376, largest 61 mm at window 315, 1.5 mm at the end, through well-held and weakly held windows
+    alike; one meaningless change on the same section moves it at most 3.7 mm. A replay cannot say which path is nearer to
+    the truth.
+  - **Synthetic walks with known truth** (`loop chain*`). Constant 2 m/s², 5 windows, mean absolute errors: first pose
+    1.76 -> 1.77 mm, start velocity 5.5 -> 7.5 mm/s, end velocity 6.6 -> 7.1; largest start velocity error 14.7 -> 9.6,
+    end velocity 28.4 -> 22.0 mm/s; tail 15 with the fix gives the same as tail 0. Blind corridor, one seed,
+    `imu_edges_follow_state` off, first pose of window 15 (last blind): -43.5 -> -51.8 mm without injected error,
+    58.0 -> 49.0 with 0.10 m injected, there the start velocity error at window 21 -15.7 -> -41.4 mm/s. 20 seeds, mean
+    squared normalised velocity error at the last blind window: 19.48 -> 19.42 (off), 3.08 -> 2.87 (on).
+  - **Reading:** with the accelerometer always on the solve already follows it in the last nodes, so the fix mostly makes
+    the hand-off agree with the solve. No precision gain shown, no loss proven. Merging would have renewed every reference
+    result of runs with the accelerometer term. Not done: step checks, `map_quality.py` on 44, full runs.
 - 2026-12-12 Start velocity advanced over the gap (`start-velocity-over-gap`, roadmap P4a; on a branch only, **not built**,
   the user 2026-12-23): advance about 2 mm/s median against 17-37 mm/s from prior to solved start velocity; Livox 3 at most
   2.7 cm apart, 44_short 2.5 cm, Livox 4 43.5 cm (mostly where the scans hold almost nothing), 44 62.4 cm; no gain shown.

@@ -1,5 +1,9 @@
 # Tasks
 
+> **Outcome (2027-01-01, the user): built, no gain measured, not merged.** The code is on the local branch
+> `change/2026-12-31-tail-acceleration` (bc6260a7), not on master; the tasks stay unticked. Numbers:
+> `docs/regions/inertial.md`, Experiments.
+
 ## 1. Decide and implement
 
 - [ ] 1.1 Settle the estimator (design decision 1): check what `window.velocity.end` refers to, the shortest kept-node count in the Livox and 44 windows, and the noise of a second difference

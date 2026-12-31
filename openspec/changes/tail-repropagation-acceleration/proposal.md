@@ -1,5 +1,9 @@
 # Proposal
 
+> **Outcome (2027-01-01, the user): built, no gain measured, not merged.** The code is on the local branch
+> `change/2026-12-31-tail-acceleration` (bc6260a7), not on master; the tasks stay unticked. Numbers:
+> `docs/regions/inertial.md`, Experiments.
+
 ## Why
 
 After a window is solved, `repropagate_window_tail` (`src/domain/window_steps.cpp:201`) replaces its last `handoff_tail_nodes`
