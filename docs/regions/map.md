@@ -114,6 +114,11 @@ lidar-matching's.
 
 ## Known flaws
 
+- **R64** (open, measured 2026-12-31; [tracker](../code-review-tracker.md)). A cell's side is the side of the viewport at
+  its last accepted update. A wrong side refuses every later point from the true side (`match_ndt_cell`, `seen_from`).
+  Two causes: (a) a side decided at a flat view can be wrong, and the cell then takes no update from the true side;
+  (b) the map rebuild (`add_window_to_map`) adds all kept points with the present window's first pose as viewport, which
+  turns cells over. Numbers under Experiments.
 - **F9** (verified, `consistency-harness` 2026-11-20). `ndt_map.h::ndt_inverse_usable` skips a cell when an ENTRY of its
   inverse covariance exceeds 1e5, which is not rotation-invariant: a plane thinner than 3.162 mm along its normal is
   dropped when axis-aligned, 2.238 mm when turned 45 deg. Pinned by `tests/unit_cases_ndt_test.cpp` "unit case K9 marker"
@@ -153,6 +158,39 @@ None (2026-11-18): `update_rgd_legacy` was split in the stage 7 try-out (now 21 
 
 ## Experiments
 
+- **2026-12-31, wrong-sided cells counted and a fix tried** (R64, roadmap P10; closed, not merged). Local branch
+  `change/2026-12-31-wrong-sided-cells`; data and scripts in `experiments/p10`. Livox settings (exact statistics, cells
+  0.15 and 0.4 m, rebuild every 200 m).
+  - **Count** (a counter behind an environment variable, whole recorded walks with `--replay-from`, no result changed).
+    Points refused by the side rule, fine / coarse cells: garage 1 1.9 / 2.2 %, Livox 3 3.1 / 8.2 %, forest 2.1-2.9 /
+    4.4-5.4 %, Livox 4 before its rebuild 3.4 / 8.2 %, after it 9.4 / 15.5 %.
+  - **Cause (a).** Of the points falling into fine cells whose side was last set at a view under 5 degrees from the
+    surface, the cell refuses 48-71 % (four recordings); at 5-10 degrees 7-32 %, 10-15: 1.4-10 %, 15-20: 0.6-3.8 %, from
+    20 at most 1.5 %. This is not the error rate of a flat decision: wrong cells stay in the flat classes because they
+    stop updating. It is about 1.7-2.5 % of all points in fine cells, locally more (Livox 3, 70.6-73 s: 13-28 % of each
+    window's points).
+  - **Cause (b).** The rebuild turns over 22-41 % of the cells that have a normal before and after. Livox 4 after its
+    rebuild at window 695: 5.9 % of all points refused in such cells (the whole rise 3.4 -> 9.4 %); at 288-296 s 25-52 %
+    of each window's points, about 70 % of them within 2 cm of the cell's surface. The forest (two rebuilds): practically
+    none.
+  - Not counted as a fault: about 3.7 % refused in coarse cells with a side set at a steep view, in the two building
+    recordings; consistent with the far faces of walls thinner than a cell (not checked one by one).
+  - **Trial** (commit 51786dfd; both parts behind environment variables, off = bit for bit: `livox8`, 44_short and a
+    replay identical). A: the rebuild adds the kept points in the groups they came in, each with its own viewpoint
+    (`KeptGroup` in `map_points`). B: a side counts only from a view at least 20 (or 15) degrees off the surface; until
+    then the cell takes both sides (`NdtBucket::side_open`); a decided side is not turned over at a flat view.
+  - **Refused points** in fine cells fall: Livox 4 after the rebuild 9.4 -> 4.0 % (A) -> 1.9 % (A + B 20) / 2.4 % (15);
+    Livox 3 3.1 -> 1.6 %; garage 1.9 -> 0.5 %; forest 2.6 -> 0.8 %.
+  - **Mean distance between passes** (agreement, not accuracy; one full run each): garage 5.68 -> 5.69 mm; Livox 3
+    6.80 -> 6.91 mm (both angles); Livox 4 11.03 -> 11.69 (A) / 12.35 (15 degrees) / 47 mm (20 degrees: the path lost in
+    the corridor, 51 loops instead of 91); forest 10.10 -> 9.82 mm but on a path 16-23 m away, so not comparable. Run time
+    on Livox 4 at most about 8 % more; the rebuild about 5 s.
+  - **The two large differences** happen where the LiDAR's hold along the path is at or under the limit that switches it
+    off (`ndt_degeneracy_projection`, 0.02 / 0.04). Livox 4 with 20 degrees parts from today's odometry from window 453
+    (163 s) in the blind corridor (information ratio 0.001-0.02 in both runs): 0.37 m after the first blind section,
+    0.5-0.75 m after the second, then speed up to 2.9 m/s and the path lost (A alone is identical there). The forest: see
+    [lidar-matching, Known flaws](lidar-matching.md#known-flaws). No rise of points in wrong-sided cells comes before
+    either break. One run each does not tell a chance difference at a fragile place from an effect of the change.
 - **2026-11-18** Stage 7 try-out (the first region job): `update_rgd_legacy` split into `new_legacy_cell`,
   `add_point_to_legacy_cell`, `add_to_legacy_cov` (the covariance update written out three times before),
   `legacy_cell_normal` and `refresh_cell_inverses` (shared with the exact path), bit-identical: `step_checks.py` ALL
@@ -200,6 +238,8 @@ None (2026-11-18): `update_rgd_legacy` was split in the stage 7 try-out (now 21 
 
 ## Ideas rejected
 
+- **The fix for wrong-sided cells (R64: rebuild in the kept groups; no side from a flat view):** not merged, the user's
+  decision 2026-12-31. It refuses fewer points but no gain was measured (Experiments).
 - **Exact cell statistics as the default:** rejected 2026-10-04; runaways again 2026-10-13 and 2026-10-16 (above). The
   code stays behind `use_exact_ndt_bucket_statistics` with its tests.
 - **Exact statistics with the degeneracy threshold lowered to 0.10–0.15:** loop-closure corrections of metres
@@ -212,6 +252,7 @@ None (2026-11-18): `update_rgd_legacy` was split in the stage 7 try-out (now 21 
 
 ## Open questions
 
+- Whether the two parts of the R64 fix come back once blind sections are handled better (not decided).
 - No unit test covers the default statistics' view-point gate on the 4th and later points, nor the count C33 that
   the gate leaves behind; the exact statistics' shared tail (`refresh_cell_inverses`) is checked by the unit tests only
   (no replay runs `use_exact_ndt_bucket_statistics = true`).

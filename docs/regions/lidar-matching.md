@@ -137,6 +137,12 @@ inside the hash; `openspec/specs/place-after-lost-hold/`):
 
 ## Known flaws
 
+- **A forest path hangs on a small margin of the information ratio** (found 2026-12-31 by the trial of
+  [map, R64](map.md#experiments); today's code). At 66.7-67.4 s (windows 179-181) the ratio is 0.023-0.025, about
+  0.003-0.005 above the 0.02 limit; the surface pattern misses windows 179-180 and measures again from 181. In the trial
+  the ratio was 0.018-0.02, so the hold along the path was off; the pattern measured 0 of windows 181-200 and 10 of
+  201-250, the speed read about 0.4 instead of 1 m/s, and the path ended 16-23 m away. Nothing is built for it; it
+  belongs to the work on blind sections.
 - The surface pattern's hold is 3-6 % of the stiffness along travel even at full claim, and the carried velocity claims to be
   more exact than it is (end velocity 6 claimed sigmas off in one failed replay; `surface-pattern-hold` design).
 - A repeating pattern wider than the search box leaves one peak and the guess decides which; wet or bare rock without pattern
