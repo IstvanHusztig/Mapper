@@ -101,6 +101,10 @@ laid on each other; a portion that cannot be shown to fit is not published.
   average. Reading: nothing reliable holds the position along there. Not shown: that no term pulls wrongly; whether more
   updates settle it; why 150-158 s and 184-188 s, which look alike, agree between the runs. **The sigma along that the
   fit publishes there (1.0-1.4 cm) is not to be trusted:** the scatter is 25 times larger.
+- **The level by gravity moves the fitted path along the blind passage** (`loop_closure_hold_level`, 2027-01-02, one run
+  each way; the user accepted merging with it): recording 9 by up to 0.71 m (170-174 s; about 0.4 m at 52-56 s), more
+  than the known scatter along of about 0.4 m. Which path is right is not known; the gap between passes cannot show it.
+  A distance along the passage measured by tape or laser would settle it.
 - **The stage's gyro input is rounded to single precision** (port check of `passage-fit-three-flaws` 5.1, 2026-12-10).
   With the C++'s own inputs the gyro item of one update misses its limit of 1e-9 relative (gradient 7.82e-7 at update 1.1,
   1.29e-6 at 1.2; the applied step within 1e-8 m); with the Python's inputs it holds. The inputs differ by 2.19e-7 rad/s;

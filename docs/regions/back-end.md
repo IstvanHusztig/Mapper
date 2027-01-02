@@ -35,7 +35,9 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
 - `run_loop_closure` (`loop_closure.cpp`) returns the number of kept loop edges and, if any, rewrites every node's pose in
   place (`tr[n] = C * tr[n]`) and sets `motion_model_poses = poses` per window. It returns 0 and leaves the windows
   untouched with fewer than 2 segments, no accepted loop, all edges dropped, or an implausible result
-  (`loop_pose_graph_plausible`). With `loop_closure_skip_blind_edges` it lists the walk's portions from its start and hands
+  (`loop_pose_graph_plausible`). With `loop_closure_hold_level` (on) the walk is levelled by gravity: in the last three
+  cases (no loop, all dropped, implausible) it still returns 0 but writes the levelled poses; the summary says
+  `held_level`. With `loop_closure_skip_blind_edges` it lists the walk's portions from its start and hands
   their protected ranges to the passage stage.
 - `Consistency` (`consistency.cpp`) writes the solved poses back into `windows[].poses`; a failed Cholesky leaves them as
   they were. Its driver `run_consistency` (passes, timing lines; `consistency.cpp`) sets `motion_model_poses = poses` before each of the `num_constistency_iter`
@@ -94,13 +96,15 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
   classes, the scores port with its point and capture sources); the step itself, `loop_fine_time_step` (class
   `FineTimeStep`), is in `loop_fine_time_step.cpp`.
 - `src/application/loop_height_drift.{h,cpp}`: the height-drift edges.
+- `src/application/loop_level.{h,cpp}`: the walk's level by gravity (each segment's up, the pose graph's level terms,
+  the turn upright).
 - `src/domain/loop_closure_summary.h`, `src/infrastructure/loop_closure_summary_json.{h,cpp}`: the results file's
   `loop_closure` block.
 - `src/application/consistency.{h,cpp}`: `ConsistencyData` (points with nodes, chunks of 1e6 points, kept Cholesky
   analysis), `Consistency`.
 - `src/domain/odometry_snapshot.h`, `chi_square.h`, `src/infrastructure/odometry_snapshot_file.{h,cpp}`.
 - Tests: `tests/loop_closure_test.cpp`, `loop_fine_time_test.cpp`, `loop_height_drift_test.cpp`, `consistency_test.cpp`,
-  `odometry_snapshot_test.cpp`, `cloud_registration_test.cpp`, `cloud_merge_test.cpp`.
+  `odometry_snapshot_test.cpp`, `cloud_registration_test.cpp`, `cloud_merge_test.cpp`, `loop_level_test.cpp`.
 - Not owned, though close: the passage fit (region passage-fit), the `[loop_closure]` / `[consistency]` members of
   `OdometryConfig` and the settings files (orchestrator), `restore_odometry`, `--from-snapshot` and
   `loop_closure_replay_cli.cpp` (orchestrator).
@@ -114,7 +118,7 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
     `--no-skip -s`. "a trajectory that is already right stays" is `should_fail` (moves 32 mm / 0.09°).
   - `-tc="loop closure at once*"` (`loop_closure_parallel_test.cpp`): several fits at a time against one by one, bit
     for bit.
-  - `-tc="loop fine time*"`; `tests/loop_height_drift_test.cpp`.
+  - `-tc="loop fine time*"`; `tests/loop_height_drift_test.cpp`; `-tc="loop level*"`.
   - `-tc="cloud registration*"` (a place 0 to 300 m from the origin) and `-tc="cloud merge*"` (a synthetic passage).
   - `-tc="consistency*"`: several chunks repeatable and reduce seams, offsets between windows reduced, and the
     `should_fail` truth case (moves the true trajectory up to 6.3 mm).
@@ -208,6 +212,12 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
 - **Merge, direction readings at the join** (noted 2026-12-25; `merged_result.*`, the orchestrator's): the joined window
   record keeps cloud 2's direction readings unturned, so a place right at the join could be judged wrongly.
 
+- **Level by gravity, two recordings with passes a little further apart** (`loop_closure_hold_level`, 2027-01-02; the
+  user accepted merging with it). Livox 4's passes lie 0.75 mm further apart on average. About three quarters of that is
+  one place (a ceiling seen at about 85 s from the upper floor and at 185-226 s from the stairs) where no loop was
+  accepted: height between the visits 13 -> 31 mm, wall C 1.04 -> 1.44 cm. Why the levelling fits worse just there is
+  not proven. Garage 1's passes lie 0.3 mm further apart.
+
 ## To split in the first job
 
 From `python tools/function_sizes.py src --min 80` (2026-12-27, after the loop closure split): `Consistency`
@@ -216,6 +226,15 @@ From `python tools/function_sizes.py src --min 80` (2026-12-27, after the loop c
 
 ## Experiments
 
+- **2027-01-02, the walk held level by gravity** (`loop-closure-level`; `loop_closure_hold_level`, on in the defaults
+  and the Livox files, off in `l2-vertical`; sigma 4 deg). Without -> with: forest lowest point -11.39 -> -3.62 m (the
+  user's estimate: roughly 4 m below the start), mean gap between passes 10.10 -> 10.08 mm, the walk's end 2.19 ->
+  4.24 m (not checked against anything). Mean gap: garage 1 5.69 -> 6.00 mm, garage 2 5.23 -> 5.27, Livox 3 7.20 ->
+  7.06, Livox 4 11.21 -> 11.96. Recording 9 (passage settings, same odometry snapshot): gap 10.48 -> 10.45 mm, over
+  8 cm 1.10 % both, lean before the passage fit 0.94 -> 0.61 deg, fit published both times (the fitted path moved,
+  see [passage-fit](passage-fit.md)). Step checks: 970 C++ tests passed; off, the map files of five recordings and
+  `livox8` identical to master; on, `livox8`'s heights move up to 9 cm. The gap is agreement between passes, not
+  accuracy; the known height is one place of one recording, from the user's memory.
 - **2026-12-31, why loops make Livox 3 slightly worse** (roadmap P16 fix 2; closed: cause found, nothing built, the
   user's decision). Saved data and one loop closure replay, no full run; data and scripts in `experiments/p16_fix2`
   (`g.py`, `a1.py`-`a5.py`). Measure: mean distance between surfaces seen on two passes at least 20 s apart (flat 0.4 m
@@ -329,6 +348,11 @@ From `python tools/function_sizes.py src --min 80` (2026-12-27, after the loop c
 
 ## Ideas rejected
 
+- **Tried as a prototype, not built: a "second look" at refused matches between floors** (2027-01-02, with the level
+  by gravity): a refused match is let in when it lies within 5 cm of the solved map, only where no height is held yet,
+  and holds only the height. Livox 4 11.89 -> 11.14 mm in the prototype, other recordings unchanged, wall C not cured.
+  Not built: it trusts the solved map, so a map with two floors at one height would be locked in place. Wants a scan of
+  a stairwell with look-alike floors and one measured floor height; after the release.
 - **Tried in Python, not built: a loop whose passes already agree says "no move"** (2026-12-31, P16 fix 2: under 8 mm
   apart as the odometry left them, zero correction, same weight). Livox 3 6.83 -> 5.90 mm (it applies to 57 of the 59
   measured loops, so this is the level without loops), garage 1 5.66 -> 5.62, Livox 4 14.34 -> 14.78, forest unchanged

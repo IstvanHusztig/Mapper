@@ -204,7 +204,11 @@ the two visits are by registering their points, and spreads the correction over 
   limit. With <code>loop_closure_match_check</code> each remaining edge is then tested by what adding it costs the graph
   solved without it (and without the edges that reuse its scans), against a chi-square quantile (0.999); the worst over
   its limit is dropped, and the round repeats.</li>
-  <li><b>Plausibility.</b> The result is refused (trajectory unchanged) when it moves things implausibly far
+  <li><b>Level by gravity</b> (<code>loop_closure_hold_level</code>, on by default). The pose graph also keeps each
+  segment's up direction, from the accelerometer over 15 s, along one common direction
+  (<code>loop_closure_level_sigma_deg</code>, 4°). After the solve the walk is turned as one piece so that this
+  direction is the vertical. A walk without a usable loop is levelled too.</li>
+  <li><b>Plausibility.</b> The loops are refused (the walk is then only levelled; with the level off, unchanged) when they move things implausibly far
   (<code>loop_pose_graph_plausible</code>), when no edge is left, or with fewer than two segments.</li>
   <li><b>Spreading the correction.</b> Each segment's correction <i>C</i> is the solved pose against the odometry's.
   Every node gets <code>C × pose</code>, with <i>C</i> interpolated in time between the first nodes of its segment and
