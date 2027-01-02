@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 1010 cases (7 should_fail, 42 skip), 7512 assertions, 772 python tests
-# assertions by macro: CHECK 5325, CHECK_FALSE 744, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 16, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1345, REQUIRE_FALSE 17, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 185 of them in asserting helpers; 468 calls of helpers, 2656 values, 1300 loop lines, 3609 number lines; 118 built files; 2481 python assertions
+# totals: 1015 cases (7 should_fail, 42 skip), 7529 assertions, 772 python tests
+# assertions by macro: CHECK 5338, CHECK_FALSE 746, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 16, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1347, REQUIRE_FALSE 17, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 185 of them in asserting helpers; 468 calls of helpers, 2663 values, 1305 loop lines, 3618 number lines; 118 built files; 2481 python assertions
 # python lines by kind: assert 2503, call 122, conditional 2, default 111, guarded 108, loop 167, number 2187, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -6442,6 +6442,37 @@
   assert: CHECK_FALSE(walk_up(true_walk(5), {1.0})[0])
   assert: CHECK_FALSE(walk_level(walk, {{40.0, Eigen::Affine3d::Identity()}}, 4.0).readable())
 
+[case] tests/loop_level_test.cpp :: loop level: an up is not read across a gap in the walk
+  markers: -
+  value: std::vector<Window> walk = true_walk(200)
+  loop: for (const int w : {94, 107})
+  number: a.x() += 0.2
+  number: walk.erase(walk.begin() + 95, walk.begin() + 107)
+  value: const double before = 94 * WINDOW_S, after = 108 * WINDOW_S
+  loop: for (const auto &u : walk_up(walk, {before, before + 2.0, after, after + 5.0}))
+  assert: REQUIRE(u)
+  assert: CHECK(std::acos(std::min(1.0, u->z())) * RAD_TO_DEG < 1.0)
+  value: const auto whole = walk_up(true_walk(200), {10.0}), cut = walk_up(walk, {10.0})
+  assert: CHECK((*whole[0] - *cut[0]).norm() < 1e-3)
+
+[case] tests/loop_level_test.cpp :: loop level: a part between two gaps too short to read gets no up, the rest keeps its own
+  markers: -
+  value: std::vector<Window> walk = true_walk(200)
+  number: walk.erase(walk.begin() + 104, walk.begin() + 110)
+  number: walk.erase(walk.begin() + 94, walk.begin() + 100)
+  value: const auto u = walk_up(walk, {20.0, 101 * WINDOW_S, 60.0})
+  assert: CHECK(u[0])
+  assert: CHECK_FALSE(u[1])
+  assert: CHECK(u[2])
+
+[case] tests/loop_level_test.cpp :: loop level: where the world's z axis points down the lean is taken out too, not doubled
+  markers: -
+  value: const std::vector<Window> truth = true_walk(900)
+  value: std::vector<Window> odometry = leaning(truth, steadily(4.5))
+  loop: for (std::vector<Window> *walk : {&odometry, &truth_down})
+  assert: REQUIRE(largest_height_error(odometry, truth_down) > 2.0)
+  assert: CHECK(largest_height_error(odometry, truth_down) < 0.25)
+
 [case] tests/loop_level_test.cpp :: loop level: the equations are the cost's slope and a step lowers it
   markers: -
   value: const std::vector<Window> walk = leaning(true_walk(200), steadily(4.0))
@@ -6484,6 +6515,15 @@
   assert: CHECK(report.outcome != "applied")
   loop: for (size_t w = 0; w < walk.size(); w++)
   assert: REQUIRE(walk[w].poses.back().matrix() == alone[w].poses.back().matrix())
+
+[case] tests/loop_level_test.cpp :: loop level: where the fine-time step can't run the walk is as the odometry left it, and not said to be level
+  markers: -
+  number: w.readings->information_ratio = 1.0
+  number: c.loop_closure_max_vertical_offset_m = 20.0
+  loop: for (const bool fine_time : {false, true})
+  assert: CHECK(report.outcome == (fine_time ? "fine_time_curves_unavailable" : "applied"))
+  assert: CHECK(report.held_level == !fine_time)
+  assert: CHECK((walk[300].poses.back().matrix() == odometry[300].poses.back().matrix()) == fine_time)
 
 [case] tests/loop_level_test.cpp :: loop level: a sigma that is not above zero is refused
   markers: -
@@ -10821,6 +10861,19 @@
   assert: [a log whose loop closure kept nothing, and one without a loop closure] CHECK(none.applied.empty())
   number: loop_edges_from_log({"stage durations: ..."}, 10, 140, off)
   assert: [a log whose loop closure kept nothing, and one without a loop closure] CHECK(off.loop_outcome == "not run")
+
+[case] tests/report_later_test.cpp :: report later stages: a walk levelled by gravity without loops is said to be levelled
+  markers: -
+  number: loop_edges_from_log(levelled, 10, 140, from_log)
+  assert: CHECK(from_log.loop_outcome == "not applied")
+  assert: CHECK(from_log.held_level)
+  number: loop_edges_from_log(put_back, 10, 140, undone)
+  assert: CHECK_FALSE(undone.held_level)
+  loop: for (const bool held : {false, true})
+  number: loop_edges_from_summary(LoopClosureSummary{"no_loops", {}, held}, 10, 140, from_results)
+  assert: CHECK(from_results.held_level == held)
+  assert: CHECK((text.str().find("not applied; the walk levelled by gravity") != std::string::npos) == held)
+  assert: CHECK((csv.str().find("loop_closure_held_level_from_results") != std::string::npos) == held)
 
 [case] tests/report_later_test.cpp :: report later stages: the change across a place, and the run's largest steps
   markers: -
