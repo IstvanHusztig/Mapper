@@ -233,6 +233,7 @@ add_library(lo_application STATIC
   src/application/surface_pattern_step.cpp
   src/application/lost_hold_step.cpp
   src/application/loop_height_drift.cpp
+  src/application/loop_level.cpp
   src/application/loop_closure.cpp
   src/application/loop_edge_search.cpp
   src/application/loop_edge_reading.cpp

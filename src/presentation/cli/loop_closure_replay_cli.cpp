@@ -61,7 +61,18 @@ namespace
     // asked before anything is read: false ends the replay with exit 1
     using SettingsCheck = std::function<bool(const OdometryConfig &, Logger &)>;
 
-    int loop_closure_replay(const char *capture_file, const char *params_file, const char *output_folder, const char *reject_tries,
+    namespace
+{
+    // the outcomes of a loop closure its settings or its capture kept from running
+    bool not_run(const std::string &outcome)
+    {
+        const auto starts = [&](const char *with) { return outcome.rfind(with, 0) == 0; };
+        return outcome == "readings_missing" || outcome == "level_bad_sigma" || starts("match_check_") || starts("fine_time_") ||
+               starts("skip_blind_edges_") || starts("time_support_");
+    }
+}
+
+int loop_closure_replay(const char *capture_file, const char *params_file, const char *output_folder, const char *reject_tries,
                             const SettingsCheck &settings_check, const AfterLoopClosure &after);
 } // namespace
 
@@ -132,8 +143,7 @@ int loop_closure_replay(const char *capture_file, const char *params_file, const
         log_error(logger) << "loop closure replay: the capture's windows don't give the capture's segments with these settings";
         return 1;
     }
-    if (r.report.outcome == "readings_missing" || r.report.outcome.rfind("match_check_", 0) == 0 || r.report.outcome.rfind("fine_time_", 0) == 0 ||
-        r.report.outcome.rfind("skip_blind_edges_", 0) == 0 || r.report.outcome.rfind("time_support_", 0) == 0)
+    if (not_run(r.report.outcome))
     {
         log_error(logger) << "loop closure replay: loop closure not run (" << r.report.outcome << "), no trajectory written";
         return 1;

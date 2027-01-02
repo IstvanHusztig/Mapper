@@ -18,6 +18,7 @@ struct LoopClosureSummary
 {
     std::string outcome;                // LoopClosureReport::outcome; "applied" when the trajectory was corrected
     std::vector<LoopClosureLink> edges; // the edges applied, none with another outcome
+    bool held_level = false;            // the walk was held level by gravity, also without loops
     bool applied() const { return outcome == "applied"; }
     bool started() const { return outcome != "too_few_windows"; } // false: the walk was too short to look for any
 };

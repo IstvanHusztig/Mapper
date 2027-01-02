@@ -564,6 +564,11 @@ class Settings(unittest.TestCase):
                 want[(section, key)] = True
             self.assertNotIn(("loop_closure", "loop_closure_height_drift_max_m"), want)
             want[("loop_closure", "loop_closure_height_drift_max_m")] = 3.0
+            # the level by gravity came after recording 9's files too (loop-closure-level) and is on in the sensor file and in
+            # dMapper's own passage settings, so the chain's runs use it; the user's decision 2027-01-02
+            for key, value in (("loop_closure_hold_level", True), ("loop_closure_level_sigma_deg", 4.0)):
+                self.assertNotIn(("loop_closure", key), want)
+                want[("loop_closure", key)] = value
             # the version stamp is no setting: it says which dMapper the file is of; the user's decision 2026-12-28
             for settings in (got, want):
                 del settings[("version_info", "software_version")]

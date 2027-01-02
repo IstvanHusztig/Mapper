@@ -100,6 +100,7 @@ add_executable(lidar_odometry_tests
   surface_pattern_test.cpp
   place_after_lost_hold_test.cpp
   loop_height_drift_test.cpp
+  loop_level_test.cpp
   reflectivity_test.cpp
   reflectivity_response_test.cpp
   settings_refusals_test.cpp
