@@ -12,13 +12,15 @@ namespace
     constexpr double HALF_MEAN_S = 7.5;     // up is the mean over this time on both sides
     constexpr double HALF_VELOCITY_S = 0.5; // the velocity at either end of it is the mean over this time on both sides
     constexpr double SHORTEST_MEAN_S = 2.0;
+    constexpr double GAP_S = 0.2; // nodes further apart than this: windows are missing between them (usual are milliseconds)
 
     // the nodes of all windows with accelerometer samples in one row: times, positions, and the running integral of the
-    // specific force in the world frame [accelerometer units * s]
+    // specific force in the world frame [accelerometer units * s]; in parts where windows are missing
     struct WalkForce
     {
         std::vector<double> t;
         std::vector<Eigen::Vector3d> position, integral;
+        std::vector<size_t> part_begin; // the first node of each part without a gap
 
         explicit WalkForce(const std::vector<Window> &windows)
         {
@@ -33,7 +35,9 @@ namespace
                     if (!t.empty() && time <= t.back())
                         continue;
                     const Eigen::Vector3d force = w.poses[k].linear() * w.imu_acc[k];
-                    if (!t.empty())
+                    if (t.empty() || time - t.back() > GAP_S)
+                        part_begin.push_back(t.size());
+                    else
                         sum += 0.5 * (force + last) * (time - t.back());
                     last = force;
                     t.push_back(time);
@@ -41,6 +45,33 @@ namespace
                     integral.push_back(sum);
                 }
             }
+        }
+
+        struct Part
+        {
+            size_t first = 0, last = 0; // its nodes
+        };
+
+        Part part(size_t p) const { return {part_begin[p], p + 1 < part_begin.size() ? part_begin[p + 1] - 1 : t.size() - 1}; }
+
+        double duration(const Part &p) const { return t[p.last] - t[p.first]; }
+
+        // the part the time lies in; in a gap, the one before it
+        Part part_at(double time) const
+        {
+            size_t p = 0;
+            while (p + 1 < part_begin.size() && t[part_begin[p + 1]] <= time)
+                p++;
+            return part(p);
+        }
+
+        Part longest_part() const
+        {
+            Part longest = part(0);
+            for (size_t p = 1; p < part_begin.size(); p++)
+                if (duration(part(p)) > duration(longest))
+                    longest = part(p);
+            return longest;
         }
 
         size_t node_at(double time) const
@@ -89,12 +120,16 @@ std::vector<std::optional<Eigen::Vector3d>> walk_up(const std::vector<Window> &w
     const WalkForce walk(windows);
     if (walk.t.size() < 2)
         return up;
-    const double size = walk.mean_force(0, walk.t.size() - 1).norm(); // gravity in the accelerometer's units
+    const WalkForce::Part longest = walk.longest_part();
+    if (longest.last == longest.first)
+        return up;
+    const double size = walk.mean_force(longest.first, longest.last).norm(); // gravity in the accelerometer's units
     if (!(size > 0.0))
         return up;
-    const double first = walk.t.front() + HALF_VELOCITY_S, last = walk.t.back() - HALF_VELOCITY_S;
     for (size_t k = 0; k < times.size(); k++)
     {
+        const WalkForce::Part part = walk.part_at(times[k]);
+        const double first = walk.t[part.first] + HALF_VELOCITY_S, last = walk.t[part.last] - HALF_VELOCITY_S;
         const double from = std::max(times[k] - HALF_MEAN_S, first), to = std::min(times[k] + HALF_MEAN_S, last);
         if (to - from < SHORTEST_MEAN_S)
             continue;
@@ -112,9 +147,14 @@ LoopLevel walk_level(const std::vector<Window> &windows, const std::vector<LoopL
     for (const LoopLevelNode &s : segments)
         times.push_back(s.t);
     LoopLevel level{walk_up(windows, times), sigma_deg * DEG_TO_RAD};
+    double z = 0.0;
     for (size_t k = 0; k < segments.size(); k++)
         if (level.up[k])
+        {
+            z += level.up[k]->z();
             level.up[k] = segments[k].pose.linear().transpose() * *level.up[k];
+        }
+    level.up_z = z < 0.0 ? -1.0 : 1.0;
     return level;
 }
 
@@ -162,8 +202,8 @@ double turn_upright(const LoopLevel &level, std::vector<Eigen::Affine3d> &poses)
     for (const Eigen::Affine3d &p : poses)
         tait_bryan.push_back(pose_tait_bryan_from_affine_matrix(p));
     const Eigen::Vector2d lean = common_lean(level, tait_bryan);
-    const Eigen::Vector3d common(lean.x(), lean.y(), std::sqrt(std::max(0.0, 1.0 - lean.squaredNorm())));
-    const Eigen::Quaterniond turn = Eigen::Quaterniond::FromTwoVectors(common, Eigen::Vector3d::UnitZ());
+    const Eigen::Vector3d common(lean.x(), lean.y(), level.up_z * std::sqrt(std::max(0.0, 1.0 - lean.squaredNorm())));
+    const Eigen::Quaterniond turn = Eigen::Quaterniond::FromTwoVectors(common, level.up_z * Eigen::Vector3d::UnitZ());
     const Eigen::Vector3d start = poses.front().translation();
     for (Eigen::Affine3d &p : poses)
         p = Eigen::Translation3d(start) * turn * Eigen::Translation3d(-start) * p;
@@ -177,7 +217,7 @@ double largest_lean_deg(const LoopLevel &level, const std::vector<Eigen::Affine3
         if (level.up[k])
         {
             const Eigen::Vector3d u = poses[k].linear() * *level.up[k];
-            largest = std::max(largest, std::atan2(u.head<2>().norm(), u.z()) * RAD_TO_DEG);
+            largest = std::max(largest, std::atan2(u.head<2>().norm(), level.up_z * u.z()) * RAD_TO_DEG);
         }
     return largest;
 }

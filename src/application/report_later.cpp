@@ -158,12 +158,21 @@ namespace
         const auto last_of = [&](int segment) { return std::min(n_windows, segment * n + n); };
         return {segment_i, segment_j, cross_floor, segment_i * n + 1, last_of(segment_i), segment_j * n + 1, last_of(segment_j)};
     }
+
+    // the log's line of the level by gravity; a fine-time step that can't run puts the poses from before it back
+    bool levelled_in_log(const std::vector<std::string> &log_lines)
+    {
+        const auto says = [&](const char *text)
+        { return std::any_of(log_lines.begin(), log_lines.end(), [&](const std::string &line) { return line.find(text) != std::string::npos; }); };
+        return says("loop closure level: the walk's largest lean") && !says("loop closure: the fine-time step can't run");
+    }
 }
 
 void loop_edges_from_summary(const LoopClosureSummary &summary, int segment_windows, int n_windows, LaterStages &out)
 {
     out.loop_from_results = true;
     out.loop_outcome = !summary.started() ? "not run" : summary.applied() ? "applied" : "not applied";
+    out.held_level = summary.held_level;
     out.applied.clear();
     for (const LoopClosureLink &e : summary.edges)
         out.applied.push_back(applied_edge(e.segment_i, e.segment_j, e.cross_floor, segment_windows, n_windows));
@@ -221,6 +230,7 @@ void loop_edges_from_log(const std::vector<std::string> &log_lines, int segment_
         if (p != std::string::npos)
             out.passage_summary = line.substr(p + 21);
     }
+    out.held_level = levelled_in_log(log_lines);
     out.loop_outcome = !started ? "not run" : (not_applied || !out.logged_count) ? "not applied" : "applied";
     if (out.loop_outcome == "applied")
         for (const Key &k : accepted)

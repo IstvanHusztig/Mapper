@@ -27,11 +27,13 @@ struct LoopLevel
 {
     std::vector<std::optional<Eigen::Vector3d>> up; // per segment, in the axes of its first node; none where it can't be read
     double sigma_rad = 0.0;                         // how far a segment's up may lie from the common direction
+    double up_z = 1.0;                              // the world's z of up: 1, or -1 where its z axis points down (fusionConventionNed)
     bool readable() const;                          // at least one segment has an up
 };
 
 // up (a unit vector in the odometry's world frame) at the given times. None where the windows have no accelerometer samples
-// (one per node) or the walk is too short around that time.
+// (one per node) or the walk is too short around that time. Across a gap in the walk (windows dropped for too few points)
+// nothing is known of the force and the speed, so an up is read from the samples on its own side only.
 std::vector<std::optional<Eigen::Vector3d>> walk_up(const std::vector<Window> &windows, const std::vector<double> &times);
 
 // the level of a walk with these segments
