@@ -231,8 +231,8 @@ namespace
             LoopLevel level = walk_level(windows_, segment_starts(), params_.loop_closure_level_sigma_deg);
             if (!level.readable())
             {
-                log_info(logger_) << "loop closure: loop_closure_hold_level is on, but the walk has no accelerometer samples to take the vertical from; "
-                                        "the walk is not levelled";
+                log_info(logger_) << "loop closure: loop_closure_hold_level is on, but the vertical can't be read: the walk has no accelerometer samples, or "
+                                        "no section of 3 s without a gap; the walk is not levelled";
                 return;
             }
             level_ = std::move(level);

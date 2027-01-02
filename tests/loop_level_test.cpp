@@ -160,6 +160,30 @@ TEST_CASE("loop level: a part between two gaps too short to read gets no up, the
     CHECK(u[2]);
 }
 
+TEST_CASE("loop level: a walk with a gap every 2.5 s is not levelled, and the log names the gaps")
+{
+    struct Log : Logger
+    {
+        std::string text;
+        void write(LogLevel, std::string_view message) override { text += std::string(message) + "\n"; }
+    };
+    const auto logged = [](int windows_between_gaps) {
+        std::vector<Window> walk = leaning(true_walk(200), steadily(2.0));
+        for (size_t w = walk.size(); w-- > 0;)
+            if (w % windows_between_gaps == 0)
+                walk.erase(walk.begin() + static_cast<std::ptrdiff_t>(w));
+        const OdometryConfig c = settings(true);
+        NoRegistrations none;
+        Log log;
+        LoopClosureReport report;
+        close_loops(walk, loop_closure_segments(walk, c), none, c, log, &report);
+        CHECK(report.held_level == (log.text.find("the walk is not levelled") == std::string::npos));
+        return log.text;
+    };
+    CHECK(logged(static_cast<int>(2.5 / WINDOW_S)).find("no section of 3 s without a gap; the walk is not levelled") != std::string::npos);
+    CHECK(logged(static_cast<int>(10.0 / WINDOW_S)).find("not levelled") == std::string::npos);
+}
+
 TEST_CASE("loop level: where the world's z axis points down the lean is taken out too, not doubled")
 {
     const std::vector<Window> truth = true_walk(900);

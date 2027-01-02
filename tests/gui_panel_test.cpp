@@ -454,6 +454,49 @@ TEST_CASE("toolbar: a click on a group's heading in the Point cloud menu folds i
     }
 }
 
+TEST_CASE("toolbar: a folded group of the Point cloud menu is unfolded with the keys too")
+{
+    PanelStage stage;
+    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard; // as in the window
+    Camera camera;
+    ViewOptions options;
+    options.folded = {true, true, true, true};
+    AnalysisOptions analysis;
+    ToolbarState state;
+    state.analysis = false;
+    const auto draw = [&](const Look &look, Request &r) { toolbar(look, {0.0f, 0.0f, 1280.0f, 54.0f}, camera, options, analysis, Shortcuts{}, state, r); };
+    ImGuiIO &io = ImGui::GetIO();
+    const auto &open = ImGui::GetCurrentContext()->OpenPopupStack;
+    for (float x = 10.0f; x < 1100.0f && open.empty(); x += 20.0f)
+    {
+        io.AddMousePosEvent(x, 27.0f);
+        stage.frame(draw);
+        for (const bool down : {true, false})
+        {
+            io.AddMouseButtonEvent(ImGuiMouseButton_Left, down);
+            stage.frame(draw);
+        }
+        stage.frame(draw);
+    }
+    REQUIRE_FALSE(open.empty());
+    const auto press = [&](ImGuiKey key) {
+        for (const bool down : {true, false})
+        {
+            io.AddKeyEvent(key, down);
+            stage.frame(draw);
+            stage.frame(draw);
+        }
+    };
+    press(ImGuiKey_DownArrow); // the menu opens on its first heading
+    press(ImGuiKey_Space);
+    CHECK(options.folded == FoldedGroups{true, false, true, true});
+    press(ImGuiKey_Space);
+    CHECK(options.folded == FoldedGroups{true, true, true, true});
+    press(ImGuiKey_UpArrow);
+    press(ImGuiKey_Space);
+    CHECK(options.folded == FoldedGroups{false, true, true, true});
+}
+
 TEST_CASE("merge preview: Save, Discard and a pair to look at are asked for by their buttons; no Save while it is saved")
 {
     MergeState state;

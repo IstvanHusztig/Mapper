@@ -263,7 +263,7 @@ bool group_heading(const Theme &t, const Fonts &fonts, const char *text, bool &f
     const float arrow = ImGui::GetFontSize() * 0.6f, gap = px(6.0f), height = ImGui::GetFontSize() + px(8.0f);
     const float text_width = ImGui::CalcTextSize(text).x, width = arrow + text_width + ImGui::CalcTextSize(note).x + 2.0f * gap;
     const ImVec2 at = ImGui::GetCursorScreenPos();
-    if (ImGui::InvisibleButton(text, ImVec2(std::max(px(220.0f), width), height))) // as wide as the menu's sliders
+    if (ImGui::InvisibleButton(text, ImVec2(std::max(px(220.0f), width), height), ImGuiButtonFlags_EnableNav)) // as wide as the menu's sliders
         folded = !folded;
     const ImU32 colour = u32(ImGui::IsItemHovered() ? t.text : t.muted);
     ImDrawList &draw = *ImGui::GetWindowDrawList();
