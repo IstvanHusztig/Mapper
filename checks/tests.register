@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 1016 cases (7 should_fail, 42 skip), 7542 assertions, 772 python tests
-# assertions by macro: CHECK 5347, CHECK_FALSE 748, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 16, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1348, REQUIRE_FALSE 18, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 185 of them in asserting helpers; 468 calls of helpers, 2664 values, 1308 loop lines, 3621 number lines; 118 built files; 2481 python assertions
+# totals: 1018 cases (7 should_fail, 42 skip), 7549 assertions, 772 python tests
+# assertions by macro: CHECK 5353, CHECK_FALSE 748, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 16, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1348, REQUIRE_FALSE 19, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 185 of them in asserting helpers; 470 calls of helpers, 2665 values, 1312 loop lines, 3624 number lines; 118 built files; 2481 python assertions
 # python lines by kind: assert 2503, call 122, conditional 2, default 111, guarded 108, loop 167, number 2187, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -2210,6 +2210,18 @@
   assert: CHECK(menu->Size.y < whole)
   assert: CHECK(y > above)
   assert: CHECK(found)
+
+[case] tests/gui_panel_test.cpp :: toolbar: a folded group of the Point cloud menu is unfolded with the keys too
+  markers: -
+  number: [draw] toolbar(look, {0.0f, 0.0f, 1280.0f, 54.0f}, camera, options, analysis, Shortcuts{}, state, r)
+  loop: for (float x = 10.0f; x < 1100.0f && open.empty(); x += 20.0f)
+  number: io.AddMousePosEvent(x, 27.0f)
+  loop: for (const bool down : {true, false})
+  assert: REQUIRE_FALSE(open.empty())
+  loop: for (const bool down : {true, false})
+  assert: CHECK(options.folded == FoldedGroups{true, false, true, true})
+  assert: CHECK(options.folded == FoldedGroups{true, true, true, true})
+  assert: CHECK(options.folded == FoldedGroups{false, true, true, true})
 
 [case] tests/gui_panel_test.cpp :: merge preview: Save, Discard and a pair to look at are asked for by their buttons; no Save while it is saved
   markers: -
@@ -6487,6 +6499,17 @@
   assert: CHECK(u[0])
   assert: CHECK_FALSE(u[1])
   assert: CHECK(u[2])
+
+[case] tests/loop_level_test.cpp :: loop level: a walk with a gap every 2.5 s is not levelled, and the log names the gaps
+  markers: -
+  value: [logged] std::vector<Window> walk = leaning(true_walk(200), steadily(2.0))
+  loop: [logged] for (size_t w = walk.size(); w-- > 0;)
+  number: [logged] if (w % windows_between_gaps == 0)
+  assert: [logged] CHECK(report.held_level == (log.text.find("the walk is not levelled") == std::string::npos))
+  assert: CHECK(logged(static_cast<int>(2.5 / WINDOW_S)).find("no section of 3 s without a gap; the walk is not levelled") != std::string::npos)
+  call: logged(static_cast<int>(2.5 / WINDOW_S))
+  assert: CHECK(logged(static_cast<int>(10.0 / WINDOW_S)).find("not levelled") == std::string::npos)
+  call: logged(static_cast<int>(10.0 / WINDOW_S))
 
 [case] tests/loop_level_test.cpp :: loop level: where the world's z axis points down the lean is taken out too, not doubled
   markers: -
