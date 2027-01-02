@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 1015 cases (7 should_fail, 42 skip), 7529 assertions, 772 python tests
-# assertions by macro: CHECK 5338, CHECK_FALSE 746, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 16, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1347, REQUIRE_FALSE 17, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 185 of them in asserting helpers; 468 calls of helpers, 2663 values, 1305 loop lines, 3618 number lines; 118 built files; 2481 python assertions
+# totals: 1016 cases (7 should_fail, 42 skip), 7542 assertions, 772 python tests
+# assertions by macro: CHECK 5347, CHECK_FALSE 748, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 16, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1348, REQUIRE_FALSE 18, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 185 of them in asserting helpers; 468 calls of helpers, 2664 values, 1308 loop lines, 3621 number lines; 118 built files; 2481 python assertions
 # python lines by kind: assert 2503, call 122, conditional 2, default 111, guarded 108, loop 167, number 2187, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -2187,6 +2187,29 @@
   call: merge_from_menu("")
   assert: CHECK_FALSE(merge_from_menu("Open the two results first"))
   call: merge_from_menu("Open the two results first")
+
+[case] tests/gui_panel_test.cpp :: toolbar: a click on a group's heading in the Point cloud menu folds it, another one unfolds it
+  markers: -
+  number: [draw] toolbar(look, {0.0f, 0.0f, 1280.0f, 54.0f}, camera, options, analysis, Shortcuts{}, state, r)
+  loop: for (const bool down : {true, false})
+  loop: for (float x = 10.0f; x < 1100.0f && open.empty(); x += 20.0f)
+  number: click(x, 27.0f)
+  assert: REQUIRE_FALSE(open.empty())
+  assert: REQUIRE(menu)
+  value: const float x = menu->Pos.x + 40.0f, whole = menu->Size.y, first = menu->Pos.y + ImGui::GetStyle().WindowPadding.y + 6.0f
+  assert: CHECK(over_open_menu(x, first))
+  assert: CHECK_FALSE(over_open_menu(menu->Pos.x - 10.0f, first))
+  assert: CHECK(options.folded == FoldedGroups{true, false, false, false})
+  assert: CHECK(menu->Size.y < whole - 50.0f)
+  assert: CHECK(options.colour_mode == ViewOptions{}.colour_mode)
+  assert: CHECK_FALSE(open.empty())
+  assert: CHECK(options.folded == FoldedGroups{})
+  assert: CHECK(menu->Size.y == whole)
+  loop: for (const FoldedGroups &one : {FoldedGroups{false, true, false, false}, FoldedGroups{false, false, true, false}, FoldedGroups{false, false, false, true}})
+  number: for (float y = first; y < menu->Pos.y + whole && !found; y += 8.0f)
+  assert: CHECK(menu->Size.y < whole)
+  assert: CHECK(y > above)
+  assert: CHECK(found)
 
 [case] tests/gui_panel_test.cpp :: merge preview: Save, Discard and a pair to look at are asked for by their buttons; no Save while it is saved
   markers: -
