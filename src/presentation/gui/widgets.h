@@ -57,6 +57,11 @@ void draw_icon(Icon icon, ImVec2 at, float size, ImU32 colour);
 
 // a small heading in capitals
 void heading(const Theme &theme, const Fonts &fonts, const char *text);
+// A group's heading with an arrow; a click folds or unfolds the group. note: shown beside the heading while it is folded.
+// true: the group is open, its entries are to be drawn.
+bool group_heading(const Theme &theme, const Fonts &fonts, const char *text, bool &folded, const char *note = "");
+// an open menu or dialog lies at this place, in the window's pixels: a press there is its own
+bool over_open_menu(float x, float y);
 // small text in one colour; wrapped at the window's edge
 void small_text(const Fonts &fonts, const Colour &colour, const std::string &text);
 // A message with its sign and colour (the user, 2026-12-23): something goes on or waits, needs attention, failed. Help

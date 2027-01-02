@@ -58,25 +58,33 @@ namespace
                 "the gap above closes, and so do the two layers of a doubled wall seen along it when they are closer together than that.");
     }
 
-    // the Point cloud menu (the user, 2026-12-24): what the points are coloured by, how they are drawn, and what is done with them
-    void point_cloud_controls(const Look &look, ViewOptions &options, const Shortcuts &shortcuts)
+    struct ColourChoice
     {
-        heading(look.theme, look.fonts, "COLOUR BY");
-        const struct
+        const char *name;
+        ColourMode mode;
+        const char *note = nullptr;
+    };
+    constexpr ColourChoice colour_choices[] = {{"Height", ColourMode::Height}, {"X", ColourMode::X}, {"Y", ColourMode::Y}, {"Reflectivity, as recorded", ColourMode::Reflectivity}, {"Reflectivity, normalized", ColourMode::NormalizedReflectivity, "Corrected for the angle at which the beam met the surface, or for angle and distance as measured on the recording (setting reflectivity_response). A running recording, or a result saved without it, is shown as recorded"}, {"Recording time", ColourMode::Time}, {"Distance from the sensor", ColourMode::Distance}};
+
+    const char *colour_name(ColourMode mode)
+    {
+        const auto *const c = std::find_if(std::begin(colour_choices), std::end(colour_choices), [&](const ColourChoice &k) { return k.mode == mode; });
+        return c != std::end(colour_choices) ? c->name : "";
+    }
+
+    void colour_controls(ViewOptions &options)
+    {
+        for (const ColourChoice &c : colour_choices)
         {
-            const char *name;
-            ColourMode mode;
-            const char *note = nullptr;
-        } modes[] = {{"Height", ColourMode::Height}, {"X", ColourMode::X}, {"Y", ColourMode::Y}, {"Reflectivity, as recorded", ColourMode::Reflectivity}, {"Reflectivity, normalized", ColourMode::NormalizedReflectivity, "Corrected for the angle at which the beam met the surface, or for angle and distance as measured on the recording (setting reflectivity_response). A running recording, or a result saved without it, is shown as recorded"}, {"Recording time", ColourMode::Time}, {"Distance from the sensor", ColourMode::Distance}};
-        for (const auto &m : modes)
-        {
-            if (ImGui::RadioButton(m.name, options.colour_mode == m.mode))
-                options.colour_mode = m.mode;
-            if (m.note)
-                tooltip(m.note);
+            if (ImGui::RadioButton(c.name, options.colour_mode == c.mode))
+                options.colour_mode = c.mode;
+            if (c.note)
+                tooltip(c.note);
         }
-        ImGui::Separator();
-        heading(look.theme, look.fonts, "DISPLAY");
+    }
+
+    void display_controls(ViewOptions &options)
+    {
         ImGui::SetNextItemWidth(px(220.0f));
         ImGui::SliderFloat("##size", &options.point_size_px, 1.0f, 10.0f, "point size %.1f px", ImGuiSliderFlags_AlwaysClamp);
         ImGui::SetNextItemWidth(px(220.0f));
@@ -84,26 +92,38 @@ namespace
         if (ImGui::SliderFloat("##edges", &percent, 0.0f, 100.0f, percent < 0.5f ? "edge shading off" : "edge shading %.0f %%", ImGuiSliderFlags_AlwaysClamp))
             options.edge_shading = percent < 0.5f ? 0.0f : percent / 100.0f;
         tooltip("Darkens the cloud where the depth jumps, so walls stand out");
-        ImGui::Separator();
-        heading(look.theme, look.fonts, "SURFACES");
-        hiding_controls(options, shortcuts);
     }
 
-    void cloud_tools(const Look &look, const std::string &merge_blocked, Request &request)
+    void cloud_tools(const std::string &merge_blocked, Request &request)
     {
-        ImGui::Separator();
-        heading(look.theme, look.fonts, "TOOLS");
         if (ImGui::MenuItem("Merge cloud...", nullptr, false, merge_blocked.empty()))
             request.merge_dialog = true;
         tooltip(merge_blocked.empty() ? "Two open results into one, by two tie points marked in each" : merge_blocked.c_str());
+    }
+
+    // the Point cloud menu (the user, 2026-12-24): what the points are coloured by, how they are drawn, and what is done with
+    // them; a click on a group's heading folds it (the user, 2027-01-02)
+    void point_cloud_controls(const Look &look, ViewOptions &options, const Shortcuts &shortcuts, const std::string &merge_blocked, Request &request)
+    {
+        FoldedGroups &folded = options.folded;
+        if (group_heading(look.theme, look.fonts, "COLOUR BY", folded.colour_by, colour_name(options.colour_mode)))
+            colour_controls(options);
+        ImGui::Separator();
+        if (group_heading(look.theme, look.fonts, "DISPLAY", folded.display))
+            display_controls(options);
+        ImGui::Separator();
+        if (group_heading(look.theme, look.fonts, "SURFACES", folded.surfaces))
+            hiding_controls(options, shortcuts);
+        ImGui::Separator();
+        if (group_heading(look.theme, look.fonts, "TOOLS", folded.tools))
+            cloud_tools(merge_blocked, request);
     }
 
     void point_cloud_menu(const Look &look, ViewOptions &options, const Shortcuts &shortcuts, const std::string &merge_blocked, Request &request)
     {
         if (!ImGui::BeginPopup("point cloud"))
             return;
-        point_cloud_controls(look, options, shortcuts);
-        cloud_tools(look, merge_blocked, request);
+        point_cloud_controls(look, options, shortcuts, merge_blocked, request);
         ImGui::EndPopup();
     }
 }

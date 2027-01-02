@@ -15,6 +15,14 @@
 // the ends of ViewOptions::hide_gap_m and hide_margin_m
 constexpr float hide_gap_least_m = 0.02f, hide_gap_most_m = 0.50f, hide_margin_least_m = 0.02f, hide_margin_most_m = 1.0f;
 
+// the groups of the Point cloud menu that are folded to their heading (10.6s)
+struct FoldedGroups
+{
+    bool colour_by = false, display = false, surfaces = false, tools = false;
+
+    bool operator==(const FoldedGroups &) const = default;
+};
+
 // what the view shows
 struct ViewOptions
 {
@@ -31,6 +39,7 @@ struct ViewOptions
     bool hide_behind = false;
     float hide_gap_m = 0.06f, hide_margin_m = 0.10f;
     bool fill_surfaces = false;
+    FoldedGroups folded;
     bool dark = true;        // the theme
 
     bool operator==(const ViewOptions &) const = default;

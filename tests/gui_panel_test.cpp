@@ -378,12 +378,80 @@ TEST_CASE("toolbar: the Point cloud menu has Merge cloud..., which asks for the 
         REQUIRE(menu);
         const float left = menu->Pos.x, top = menu->Pos.y, bottom = top + menu->Size.y;
         for (float y = top + 4.0f; y < bottom; y += 8.0f)
+        {
             if (click(left + 40.0f, y))
                 return true;
+            options.folded = {}; // a heading clicked on folds its group: every line stays where it was
+        }
         return false;
     };
     CHECK(merge_from_menu(""));
     CHECK_FALSE(merge_from_menu("Open the two results first"));
+}
+
+TEST_CASE("toolbar: a click on a group's heading in the Point cloud menu folds it, another one unfolds it")
+{
+    PanelStage stage;
+    Camera camera;
+    ViewOptions options;
+    AnalysisOptions analysis;
+    ToolbarState state;
+    state.analysis = false;
+    const auto draw = [&](const Look &look, Request &r) { toolbar(look, {0.0f, 0.0f, 1280.0f, 54.0f}, camera, options, analysis, Shortcuts{}, state, r); };
+    const auto click = [&](float x, float y) {
+        ImGuiIO &io = ImGui::GetIO();
+        io.AddMousePosEvent(x, y);
+        stage.frame(draw);
+        for (const bool down : {true, false})
+        {
+            io.AddMouseButtonEvent(ImGuiMouseButton_Left, down);
+            stage.frame(draw);
+        }
+        stage.frame(draw);
+        stage.frame(draw); // the menu's height follows
+    };
+    const auto &open = ImGui::GetCurrentContext()->OpenPopupStack;
+    for (float x = 10.0f; x < 1100.0f && open.empty(); x += 20.0f)
+        click(x, 27.0f);
+    REQUIRE_FALSE(open.empty());
+    const ImGuiWindow *const menu = open.back().Window;
+    REQUIRE(menu);
+    const float x = menu->Pos.x + 40.0f, whole = menu->Size.y, first = menu->Pos.y + ImGui::GetStyle().WindowPadding.y + 6.0f;
+
+    // the menu lies over the row of tabs, where a press moves the window: not through the menu
+    CHECK(over_open_menu(x, first));
+    CHECK_FALSE(over_open_menu(menu->Pos.x - 10.0f, first));
+    click(x, first);
+    CHECK(options.folded == FoldedGroups{true, false, false, false});
+    CHECK(menu->Size.y < whole - 50.0f); // its entries are gone
+    CHECK(options.colour_mode == ViewOptions{}.colour_mode);
+    CHECK_FALSE(open.empty()); // the menu stays open
+    click(x, first);
+    CHECK(options.folded == FoldedGroups{});
+    CHECK(menu->Size.y == whole);
+
+    // every group has a heading of its own, one below the other, and its entries go with it
+    float above = first;
+    for (const FoldedGroups &one : {FoldedGroups{false, true, false, false}, FoldedGroups{false, false, true, false}, FoldedGroups{false, false, false, true}})
+    {
+        bool found = false;
+        for (float y = first; y < menu->Pos.y + whole && !found; y += 8.0f)
+        {
+            const ViewOptions before;
+            click(x, y);
+            found = options.folded == one;
+            if (found)
+            {
+                CHECK(menu->Size.y < whole);
+                CHECK(y > above);
+                above = y;
+            }
+            options = before;
+            stage.frame(draw);
+            stage.frame(draw);
+        }
+        CHECK(found);
+    }
 }
 
 TEST_CASE("merge preview: Save, Discard and a pair to look at are asked for by their buttons; no Save while it is saved")
