@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 1001 cases (7 should_fail, 42 skip), 7481 assertions, 772 python tests
-# assertions by macro: CHECK 5305, CHECK_FALSE 740, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 16, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1338, REQUIRE_FALSE 17, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 185 of them in asserting helpers; 468 calls of helpers, 2637 values, 1285 loop lines, 3598 number lines; 117 built files; 2480 python assertions
-# python lines by kind: assert 2502, call 122, conditional 2, default 111, guarded 108, loop 166, number 2187, skip 1, value 92
+# totals: 1010 cases (7 should_fail, 42 skip), 7512 assertions, 772 python tests
+# assertions by macro: CHECK 5325, CHECK_FALSE 744, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 16, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 5, FAIL_CHECK 1, REQUIRE 1345, REQUIRE_FALSE 17, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 185 of them in asserting helpers; 468 calls of helpers, 2656 values, 1300 loop lines, 3609 number lines; 118 built files; 2481 python assertions
+# python lines by kind: assert 2503, call 122, conditional 2, default 111, guarded 108, loop 167, number 2187, skip 1, value 92
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -109,6 +109,7 @@
   built: surface_pattern_test.cpp
   built: place_after_lost_hold_test.cpp
   built: loop_height_drift_test.cpp
+  built: loop_level_test.cpp
   built: reflectivity_test.cpp
   built: reflectivity_response_test.cpp
   built: settings_refusals_test.cpp
@@ -6400,6 +6401,111 @@
   assert: REQUIRE(ok)
   assert: CHECK(free_height(2, 2) < 1e-6 * free_height(0, 0))
   assert: CHECK_FALSE(loop_height_drift_edge(make_loop_height_drift_candidate(unusable), segments, on()))
+
+[file] tests/loop_level_test.cpp
+  value: constexpr double NODE_S = 0.02, WINDOW_S = 0.4
+  value: constexpr int NODES = 20
+  number: true_walk() :: [at] return Eigen::Vector3d(40.0 * std::sin(t / 40.0), 40.0 * (1.0 - std::cos(t / 40.0)), -0.05 * t + 0.02 * std::sin(9.0 * t))
+  loop: true_walk() :: for (int w = 0; w < windows; w++)
+  loop: true_walk() :: for (int k = 0; k < NODES; k++)
+  value: true_walk() :: const double t = w * WINDOW_S + k * NODE_S, h = 1e-3
+  value: true_walk() :: const Eigen::Matrix3d R = (Eigen::AngleAxisd(t / 40.0, Eigen::Vector3d::UnitZ()) * Eigen::AngleAxisd(0.3, Eigen::Vector3d::UnitY())).toRotationMatrix()
+  value: true_walk() :: const Eigen::Vector3d a = (at(t + h) - 2.0 * at(t) + at(t - h)) / (h * h)
+  number: true_walk() :: out[w].imu_acc.push_back(R.transpose() * (a + Eigen::Vector3d(0, 0, 9.80665)) / 9.80665)
+  loop: leaning() :: for (size_t w = 0; w < truth.size(); w++)
+  value: leaning() :: const double n = static_cast<double>(truth.size()), step_deg = lean_deg((w + 1) / n) - lean_deg(w / n)
+  number: out_and_back() :: return 3.0 * std::pow(std::sin(std::numbers::pi * u), 2)
+  value: largest_height_error() :: double e = 0.0
+  loop: largest_height_error() :: for (size_t w = 0; w < walk.size(); w++)
+  loop: TrueReturn() :: for (int j = static_cast<int>(seen.size()) - 4; j < static_cast<int>(seen.size()); j++)
+  loop: TrueReturn() :: for (int i = 0; i < 6; i++)
+  number: TrueReturn() :: t.overlap_before = 0.3
+  number: TrueReturn() :: t.overlap_after = 0.9
+  number: TrueReturn() :: t.information = Eigen::Matrix<double, 6, 6>::Identity() * 1e6
+  value: constexpr int ONCE_AROUND = 635
+
+[case] tests/loop_level_test.cpp :: loop level: up is the vertical, whatever the walk does
+  markers: -
+  value: const std::vector<Window> truth = true_walk(200)
+  loop: for (const auto &u : walk_up(truth, {0.0, 20.0, 45.0, 79.9}))
+  assert: REQUIRE(u)
+  assert: CHECK(std::acos(std::min(1.0, u->z())) * RAD_TO_DEG < 0.05)
+  value: const Eigen::AngleAxisd lean(3.0 * DEG_TO_RAD, Eigen::Vector3d::UnitX())
+  value: const auto u = walk_up(tilted, {40.0})
+  assert: REQUIRE(u[0])
+  assert: CHECK((*u[0] - lean * Eigen::Vector3d::UnitZ()).norm() < 1e-3)
+
+[case] tests/loop_level_test.cpp :: loop level: no accelerometer samples or too short a walk: no up
+  markers: -
+  value: std::vector<Window> walk = true_walk(200)
+  assert: CHECK_FALSE(walk_up(walk, {40.0})[0])
+  assert: CHECK_FALSE(walk_up(true_walk(5), {1.0})[0])
+  assert: CHECK_FALSE(walk_level(walk, {{40.0, Eigen::Affine3d::Identity()}}, 4.0).readable())
+
+[case] tests/loop_level_test.cpp :: loop level: the equations are the cost's slope and a step lowers it
+  markers: -
+  value: const std::vector<Window> walk = leaning(true_walk(200), steadily(4.0))
+  value: const LoopLevel level = walk_level(walk, starts, 4.0)
+  value: Eigen::VectorXd b = Eigen::VectorXd::Zero(6 * static_cast<int>(poses.size()) + LEVEL_UNKNOWNS)
+  loop: for (const size_t k : {size_t{3}, poses.size() / 2, poses.size() - 1})
+  loop: for (int c = 3; c < 6; c++)
+  number: [moved] (c == 3 ? p[k].om : c == 4 ? p[k].fi : p[k].ka) += h
+  assert: CHECK(-2.0 * b(6 * static_cast<int>(k) + c) == doctest::Approx((moved(1e-5) - moved(-1e-5)) / 2e-5).epsilon(1e-4))
+
+[case] tests/loop_level_test.cpp :: loop level: a walk that lost the level gets its heights back, also without a loop
+  markers: -
+  value: const std::vector<Window> truth = true_walk(900)
+  value: const std::vector<Window> odometry = leaning(truth, steadily(4.5))
+  assert: REQUIRE(largest_height_error(odometry, truth) > 2.0)
+  loop: for (const bool hold : {false, true})
+  assert: CHECK(close_loops(walk, loop_closure_segments(walk, c), none, c, log, &report) == 0)
+  assert: CHECK(report.outcome == "no_loops")
+  assert: CHECK(report.held_level == hold)
+  assert: CHECK(largest_height_error(walk, truth) < 0.25)
+  loop: for (size_t w = 0; w < walk.size(); w++)
+  assert: REQUIRE(walk[w].poses.back().matrix() == odometry[w].poses.back().matrix())
+
+[case] tests/loop_level_test.cpp :: loop level: with a loop, heights right in the middle too; the level's own move is no runaway correction
+  markers: -
+  loop: for (const bool hold : {false, true})
+  number: c.loop_closure_max_vertical_offset_m = 20.0
+  number: c.loop_closure_max_correction_m = hold ? 1.5 : 6.0
+  assert: REQUIRE(report.outcome == "applied")
+  assert: CHECK(report.held_level == hold)
+  assert: CHECK(largest_height_error(walk, truth) < 0.25)
+  assert: CHECK(largest_height_error(walk, truth) > 1.5)
+
+[case] tests/loop_level_test.cpp :: loop level: a discarded or emptied correction leaves the walk levelled, as without loops
+  markers: -
+  number: c.loop_closure_max_vertical_offset_m = 20.0
+  number: c.loop_closure_max_correction_m = -100.0
+  assert: CHECK(close_loops(walk, segments, registrations, c, log, &report) == 0)
+  assert: CHECK(report.held_level)
+  assert: CHECK(report.outcome != "applied")
+  loop: for (size_t w = 0; w < walk.size(); w++)
+  assert: REQUIRE(walk[w].poses.back().matrix() == alone[w].poses.back().matrix())
+
+[case] tests/loop_level_test.cpp :: loop level: a sigma that is not above zero is refused
+  markers: -
+  loop: for (const double sigma : {0.0, -1.0, std::numeric_limits<double>::quiet_NaN()})
+  assert: REQUIRE(loop_level_refusal(c))
+  assert: CHECK(loop_level_refusal(c)->first == "level_bad_sigma")
+  assert: CHECK_FALSE(loop_level_refusal(c))
+
+[case] tests/loop_level_test.cpp :: loop level: a level walk stays where it is
+  markers: -
+  value: const std::vector<Window> truth = true_walk(300)
+  assert: CHECK(largest_height_error(walk, truth) < 0.05)
+  assert: CHECK((walk.back().poses.back().translation() - truth.back().poses.back().translation()).norm() < 0.05)
+
+[case] tests/loop_level_test.cpp :: loop level: turning upright moves the walk as one piece about its start
+  markers: -
+  value: const std::vector<Window> walk = leaning(true_walk(200), steadily(4.0))
+  assert: CHECK(turn_upright(walk_level(walk, starts, 4.0), poses) > 0.5)
+  assert: CHECK((poses[0].translation() - before[0].translation()).norm() < 1e-12)
+  loop: for (size_t k = 1; k < poses.size(); k++)
+  assert: CHECK((poses[0].inverse() * poses[k]).isApprox(before[0].inverse() * before[k], 1e-9))
+  assert: CHECK(turn_upright(walk_level(walk, starts, 4.0), poses) < 0.02)
 
 [file] tests/main.cpp
   conditional: #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
@@ -18881,6 +18987,8 @@
   assert: self.assertNotIn((section, key), want)
   assert: self.assertNotIn(('loop_closure', 'loop_closure_height_drift_max_m'), want)
   number: want['loop_closure', 'loop_closure_height_drift_max_m'] = 3.0
+  loop: for (key, value) in (('loop_closure_hold_level', True), ('loop_closure_level_sigma_deg', 4.0))
+  assert: self.assertNotIn(('loop_closure', key), want)
   loop: for settings in (got, want)
   assert: self.assertEqual(diff, [], f"{role} ({fixture[role]['file']})")
   assert: self.assertIs(type(got[k]), type(want[k]), f'{role} {k}')
