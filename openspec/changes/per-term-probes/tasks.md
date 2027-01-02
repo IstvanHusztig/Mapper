@@ -999,7 +999,7 @@ density only for the marked sections, and the camera moves smoothly over it with
       last finished pose, not the mouse; first built following the mouse (b3a94fb6), then changed: the rotation point moves
       with the red cross (`live_pivot.{h,cpp}`, `App::follow_red_cross`; tests `tests/gui_live_pivot_test.cpp`), held while a
       button is down in the view or the camera moves on its own; no frame added.
-- [ ] 10.6s (the user, 2027-01-02; the go the same day; coded on `gui/2027-01-02-foldable-groups`, the user's look owed): **the groups of
+- [x] 10.6s (the user, 2027-01-02; the go the same day; accepted by the user the same day): **the groups of
       the Point cloud menu can be folded**: a click on a group's heading folds or unfolds its entries. Which groups are folded is
       remembered (app settings); a folded "Colour by" names the mode in use beside its heading; the shortcuts work as before.
       Verify: a panel test (fold, unfold, kept after a restart); the user's look.
