@@ -209,6 +209,11 @@ struct OdometryConfig
     // 1 m become loop edges, the height included, when those of at least five later segments ask for the same move, up to
     // this size and 1 % of the path walked between the passes [m]; 0: off
     double loop_closure_height_drift_max_m = 0.0;
+    // the walk held level by gravity (loop_level.h): the segments' ups, as the accelerometer gives them, are kept along one
+    // direction by the pose graph, each to loop_closure_level_sigma_deg, and the walk is turned so that it is the vertical;
+    // also for a walk without loops. Without it a long walk leans by degrees and its heights are wrong by metres
+    bool loop_closure_hold_level = true;
+    double loop_closure_level_sigma_deg = 4.0;
     // after the node correction, each weak run of the readings rule whose sigma is at least
     // loop_closure_fine_time_min_sigma_m is placed along its axis from the scans (loop_fine_time_step in loop_closure.h:
     // a profile of offsets per window against the surfaces across the axis other visits saw, applied only when the held-out

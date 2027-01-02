@@ -82,6 +82,10 @@ loop_closure_skip_blind_edges = true
 loop_closure_time_support_limit = false
 # two passes of one place lifted apart by drift are joined, up to 3 m and 1 % of the path between them (forest, 2026-12-20)
 loop_closure_height_drift_max_m = 3.0
+# the walk held level by gravity: without it a long walk leans by degrees and its heights are wrong by metres (the forest's
+# lowest point 11.4 m below the start instead of about 4 m; on since 2027-01-02)
+loop_closure_hold_level = true
+loop_closure_level_sigma_deg = 4.0
 # fine-time placement: a weak run with sigma >= 1 m is placed in time from the surfaces other visits saw across its axis;
 # a contradicted loop edge stops it
 # passage stage: off, the stage's stations place the blind stretches

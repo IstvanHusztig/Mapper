@@ -512,8 +512,8 @@ namespace
     {
     public:
         SegmentPoseGraph(const std::vector<Eigen::Affine3d> &initial, const std::vector<LoopClosureEdge> &loops, const OdometryConfig &params,
-                         const LoopOdometryEdgeInformation *odometry_information)
-            : loops_(loops), odometry_information_(odometry_information), n_(static_cast<int>(initial.size())),
+                         const LoopGraphWeights &weights)
+            : loops_(loops), weights_(weights), n_(static_cast<int>(initial.size())),
               odometry_t_(1.0 / std::pow(params.loop_closure_odometry_sigma_m, 2)),
               odometry_r_(1.0 / std::pow(params.loop_closure_odometry_sigma_deg * DEG, 2)),
               loop_t_(1.0 / std::pow(params.loop_closure_edge_sigma_m, 2)), loop_r_(1.0 / std::pow(params.loop_closure_edge_sigma_deg * DEG, 2))
@@ -529,26 +529,29 @@ namespace
         {
             double c = 0.0;
             for (int k = 0; k + 1 < n_; k++)
-                c += odometry_information_ ? information_cost(poses, k, k + 1, steps_[k], (*odometry_information_)[k])
-                                           : relative_pose_edge_cost(poses, k, k + 1, steps_[k], odometry_t_, odometry_r_);
+                c += weights_.odometry ? information_cost(poses, k, k + 1, steps_[k], (*weights_.odometry)[k])
+                                       : relative_pose_edge_cost(poses, k, k + 1, steps_[k], odometry_t_, odometry_r_);
             for (size_t e = 0; e < loops_.size(); e++)
                 c += loops_[e].information ? information_cost(poses, loops_[e].i, loops_[e].j, edges_[e], loops_[e].omega)
                                            : relative_pose_edge_cost(poses, loops_[e].i, loops_[e].j, edges_[e], loop_t_, loop_r_);
-            return c;
+            return weights_.level ? c + level_cost(*weights_.level, poses) : c;
         }
 
         // the Gauss-Newton step from these poses, damped by lambda (0: not); none when the system can't be solved
         std::optional<Eigen::VectorXd> step(const std::vector<TaitBryanPose> &poses, double lambda) const
         {
             std::vector<Eigen::Triplet<double>> A;
-            Eigen::VectorXd b = Eigen::VectorXd::Zero(6 * n_);
+            const int unknowns = 6 * n_ + (weights_.level ? LEVEL_UNKNOWNS : 0);
+            Eigen::VectorXd b = Eigen::VectorXd::Zero(unknowns);
             add_edges(poses, A, b);
+            if (weights_.level)
+                add_level_terms(*weights_.level, poses, A, b);
             for (int r = 0; r < 6; r++)
                 A.emplace_back(r, r, 1e12); // first segment pose fixed
-            Eigen::SparseMatrix<double> AtPA(6 * n_, 6 * n_);
+            Eigen::SparseMatrix<double> AtPA(unknowns, unknowns);
             AtPA.setFromTriplets(A.begin(), A.end());
             if (lambda > 0.0)
-                for (int r = 0; r < 6 * n_; r++)
+                for (int r = 0; r < unknowns; r++)
                     AtPA.coeffRef(r, r) *= 1.0 + lambda;
             Eigen::SimplicialCholesky<Eigen::SparseMatrix<double>> solver(AtPA);
             if (solver.info() != Eigen::Success)
@@ -556,7 +559,7 @@ namespace
             const Eigen::VectorXd dx = solver.solve(b);
             if (solver.info() != Eigen::Success || !dx.allFinite())
                 return std::nullopt;
-            return dx;
+            return Eigen::VectorXd(dx.head(6 * n_)); // the level's common direction is found again from the poses
         }
 
     private:
@@ -572,8 +575,8 @@ namespace
         void add_edges(const std::vector<TaitBryanPose> &poses, std::vector<Eigen::Triplet<double>> &A, Eigen::VectorXd &b) const
         {
             for (int k = 0; k + 1 < n_; k++)
-                if (odometry_information_)
-                    add_information_edge(A, b, poses, k, k + 1, steps_[k], (*odometry_information_)[k]);
+                if (weights_.odometry)
+                    add_information_edge(A, b, poses, k, k + 1, steps_[k], (*weights_.odometry)[k]);
                 else
                     add_relative_pose_edge(A, b, poses, k, k + 1, steps_[k], odometry_t_, odometry_r_);
             for (size_t e = 0; e < loops_.size(); e++)
@@ -584,7 +587,7 @@ namespace
         }
 
         const std::vector<LoopClosureEdge> &loops_;
-        const LoopOdometryEdgeInformation *odometry_information_; // none: the fixed sigmas
+        LoopGraphWeights weights_;
         int n_;
         double odometry_t_, odometry_r_, loop_t_, loop_r_; // the fixed sigmas' weights
         std::vector<Measurement> steps_, edges_;           // the odometry steps' and the loop edges' relative poses
@@ -639,12 +642,12 @@ namespace
 } // namespace
 
 std::vector<Eigen::Affine3d> optimize_loop_pose_graph(const std::vector<Eigen::Affine3d> &initial, const std::vector<LoopClosureEdge> &loops,
-                                                      const OdometryConfig &params, const LoopOdometryEdgeInformation *odometry_information)
+                                                      const OdometryConfig &params, const LoopGraphWeights &weights)
 {
     std::vector<TaitBryanPose> poses;
     for (const auto &p : initial)
         poses.push_back(pose_tait_bryan_from_affine_matrix(p));
-    solve_pose_graph(SegmentPoseGraph(initial, loops, params, odometry_information), poses);
+    solve_pose_graph(SegmentPoseGraph(initial, loops, params, weights), poses);
     std::vector<Eigen::Affine3d> result;
     for (const auto &p : poses)
         result.push_back(affine_matrix_from_pose_tait_bryan(p));
@@ -675,7 +678,7 @@ std::vector<LoopEdgeResidual> loop_edge_residuals(const std::vector<Eigen::Affin
 
 double loop_pose_graph_cost(const std::vector<Eigen::Affine3d> &initial, const std::vector<Eigen::Affine3d> &optimized,
                             const std::vector<LoopClosureEdge> &loops, const OdometryConfig &params,
-                            const LoopOdometryEdgeInformation *odometry_information)
+                            const LoopGraphWeights &weights)
 {
     std::vector<TaitBryanPose> ps;
     for (const auto &p : optimized)
@@ -684,10 +687,10 @@ double loop_pose_graph_cost(const std::vector<Eigen::Affine3d> &initial, const s
     const double w_odo_r = 1.0 / std::pow(params.loop_closure_odometry_sigma_deg * DEG, 2);
     double cost = 0.0;
     for (size_t k = 0; k + 1 < initial.size(); k++)
-        if (odometry_information)
+        if (weights.odometry)
         {
             const Eigen::Matrix<double, 6, 1> d = information_edge_residual(ps[k], ps[k + 1], relative_measurement(initial[k], initial[k + 1]));
-            cost += d.dot((*odometry_information)[k] * d);
+            cost += d.dot((*weights.odometry)[k] * d);
         }
         else
             cost += relative_pose_edge_cost(ps, static_cast<int>(k), static_cast<int>(k + 1), relative_measurement(initial[k], initial[k + 1]), w_odo_t,
@@ -705,12 +708,12 @@ double loop_pose_graph_cost(const std::vector<Eigen::Affine3d> &initial, const s
         else
             cost += relative_pose_edge_cost(ps, e.i, e.j, m, w_loop_t, w_loop_r);
     }
-    return cost;
+    return weights.level ? cost + level_cost(*weights.level, ps) : cost;
 }
 
 size_t loop_edge_to_drop(const std::vector<Eigen::Affine3d> &initial, const std::vector<Eigen::Affine3d> &optimized,
                          const std::vector<LoopClosureEdge> &loops, const OdometryConfig &params,
-                         const LoopOdometryEdgeInformation *odometry_information)
+                         const LoopGraphWeights &weights)
 {
     const std::vector<LoopEdgeResidual> residuals = loop_edge_residuals(initial, optimized, loops);
     std::vector<size_t> beyond;
@@ -727,8 +730,8 @@ size_t loop_edge_to_drop(const std::vector<Eigen::Affine3d> &initial, const std:
     {
         std::vector<LoopClosureEdge> without = loops;
         without.erase(without.begin() + static_cast<std::ptrdiff_t>(e));
-        const double cost = loop_pose_graph_cost(initial, optimize_loop_pose_graph(initial, without, params, odometry_information), without, params,
-                                                 odometry_information);
+        const double cost = loop_pose_graph_cost(initial, optimize_loop_pose_graph(initial, without, params, weights), without, params,
+                                                 weights);
         if (cost < best_cost) // ties keep the earlier edge (deterministic)
         {
             best_cost = cost;
@@ -767,7 +770,7 @@ int loop_edge_dof(const LoopClosureEdge &e)
 }
 
 std::vector<LoopMatchTest> loop_match_tests(const std::vector<Eigen::Affine3d> &initial, const std::vector<LoopClosureEdge> &loops,
-                                            const OdometryConfig &params, const LoopOdometryEdgeInformation *odometry_information)
+                                            const OdometryConfig &params, const LoopGraphWeights &weights)
 {
     std::vector<LoopMatchTest> out;
     for (size_t e = 0; e < loops.size(); e++)
@@ -783,12 +786,12 @@ std::vector<LoopMatchTest> loop_match_tests(const std::vector<Eigen::Affine3d> &
             else
                 rest.push_back(loops[f]);
         }
-        const std::vector<Eigen::Affine3d> without = optimize_loop_pose_graph(initial, rest, params, odometry_information);
-        const double c0 = loop_pose_graph_cost(initial, without, rest, params, odometry_information);
+        const std::vector<Eigen::Affine3d> without = optimize_loop_pose_graph(initial, rest, params, weights);
+        const double c0 = loop_pose_graph_cost(initial, without, rest, params, weights);
         std::vector<LoopClosureEdge> with = rest;
         with.push_back(loops[e]);
-        const double c1 = loop_pose_graph_cost(initial, optimize_loop_pose_graph(initial, with, params, odometry_information), with, params,
-                                               odometry_information);
+        const double c1 = loop_pose_graph_cost(initial, optimize_loop_pose_graph(initial, with, params, weights), with, params,
+                                               weights);
         t.t = c1 - c0;
         t.dof = loop_edge_dof(loops[e]);
         t.limit = chi_square_quantile(params.loop_closure_match_check_quantile, t.dof);
@@ -806,21 +809,21 @@ namespace
 {
     // loop_edge_to_drop until no edge is beyond the limits; false: no edge left (outcome all_dropped)
     bool prune_loop_pose_graph(const std::vector<Eigen::Affine3d> &initial, std::vector<LoopClosureEdge> &loops, const OdometryConfig &params,
-                               const LoopOdometryEdgeInformation *odometry_information, Logger &logger, LoopClosureReport &rep,
+                               const LoopGraphWeights &weights, Logger &logger, LoopClosureReport &rep,
                                std::vector<Eigen::Affine3d> &optimized, std::vector<LoopEdgeResidual> &residuals)
     {
         // a loop edge the solution disagrees with by more than loop_closure_max_residual_m / _deg is a false match that bends
         // the trajectory (a ghost wall at the revisit): the worst one is dropped and the graph solved again
         for (;;)
         {
-            optimized = optimize_loop_pose_graph(initial, loops, params, odometry_information);
+            optimized = optimize_loop_pose_graph(initial, loops, params, weights);
             residuals = loop_edge_residuals(initial, optimized, loops);
             if (rep.first_solve.empty())
             {
                 rep.first_solve = loops;
                 rep.first_solve_residuals = residuals;
             }
-            const size_t worst = loop_edge_to_drop(initial, optimized, loops, params, odometry_information);
+            const size_t worst = loop_edge_to_drop(initial, optimized, loops, params, weights);
             if (worst == loops.size())
                 return true;
             log_info(logger) << (loops[worst].cross_floor ? "cross-floor " : "") << "loop segments " << loops[worst].i << " -> " << loops[worst].j
@@ -836,7 +839,7 @@ namespace
             if (loops.empty())
             {
                 rep.outcome = "all_dropped";
-                log_info(logger) << "loop closure: no loops left, trajectory unchanged";
+                log_info(logger) << "loop closure: no loops left";
                 return false;
             }
         }
@@ -858,6 +861,59 @@ namespace
         std::stable_sort(order.begin(), order.end(),
                          [&](size_t a, size_t b) { return tests[a].t / tests[a].limit > tests[b].t / tests[b].limit; });
         return order;
+    }
+
+    // loop_closure_match_check: while the largest loop_match_tests value is beyond its limit, that edge dropped and the graph
+    // pruned again; false: no edge left (outcome all_dropped)
+    bool drop_by_match_check(const std::vector<Eigen::Affine3d> &initial, std::vector<LoopClosureEdge> &loops, const OdometryConfig &params,
+                             const LoopGraphWeights &weights, Logger &logger, LoopClosureReport &rep, std::vector<Eigen::Affine3d> &optimized,
+                             std::vector<LoopEdgeResidual> &residuals)
+    {
+        int rounds = 0, dropped = 0;
+        std::vector<LoopMatchTest> tests;
+        std::vector<size_t> order;
+        for (;;)
+        {
+            tests = loop_match_tests(initial, loops, params, weights);
+            rounds++;
+            order = match_tests_by_ratio(tests);
+            if (order.empty())
+                break;
+            const size_t worst = order.front();
+            const LoopMatchTest &t = tests[worst];
+            if (!(t.t > t.limit))
+                break;
+            log_info(logger) << "loop closure match check drops " << loop_edge_name(loops[worst]) << ": T " << std::fixed << std::setprecision(2) << t.t
+                             << " (limit " << t.limit << ", " << t.dof << " dof), " << t.held_out << " held out, innovation " << t.innovation_m << " m";
+            rep.dropped.push_back(loops[worst]);
+            rep.dropped_residuals.push_back(residuals[worst]);
+            rep.dropped_match_tests.push_back(t);
+            loops.erase(loops.begin() + static_cast<std::ptrdiff_t>(worst));
+            dropped++;
+            if (loops.empty())
+            {
+                rep.outcome = "all_dropped";
+                log_info(logger) << "loop closure: no loops left";
+                return false;
+            }
+            if (!prune_loop_pose_graph(initial, loops, params, weights, logger, rep, optimized, residuals))
+                return false;
+        }
+        rep.kept_match_tests = tests;
+        // the largest values left, by T / limit; the edges that could not be tested (kept)
+        auto line = log_info(logger);
+        line << "loop closure match check: " << rounds << " round(s), " << order.size() << " edges tested in the last, " << dropped
+             << " dropped; largest T left" << std::fixed << std::setprecision(2);
+        for (size_t k = 0; k < std::min<size_t>(4, order.size()); k++)
+            line << " " << loop_edge_name(loops[order[k]]) << " " << tests[order[k]].t << " (limit " << tests[order[k]].limit << ")";
+        if (order.size() < tests.size())
+        {
+            line << "; " << tests.size() - order.size() << " not testable (no degree of freedom or no finite test value), kept:";
+            for (size_t e = 0; e < tests.size(); e++)
+                if (!match_testable(tests[e]))
+                    line << " " << loop_edge_name(loops[e]);
+        }
+        return true;
     }
 } // namespace
 
@@ -916,6 +972,16 @@ std::optional<std::pair<std::string, std::string>> loop_skip_blind_edges_refusal
     return std::nullopt;
 }
 
+std::optional<std::pair<std::string, std::string>> loop_level_refusal(const OdometryConfig &params)
+{
+    const double sigma = params.loop_closure_level_sigma_deg;
+    if (!params.loop_closure_hold_level || (std::isfinite(sigma) && sigma > 0.0))
+        return std::nullopt;
+    std::ostringstream why;
+    why << "loop_closure_level_sigma_deg = " << sigma << " must be above 0 (loop_closure_hold_level = false switches the levelling off)";
+    return std::make_pair(std::string("level_bad_sigma"), why.str());
+}
+
 std::optional<std::pair<std::string, std::string>> loop_time_support_refusal(const OdometryConfig &params)
 {
     if (params.loop_closure_time_support_limit && !params.loop_closure_odometry_from_readings)
@@ -926,7 +992,7 @@ std::optional<std::pair<std::string, std::string>> loop_time_support_refusal(con
 }
 
 bool solve_and_prune_loop_pose_graph(const std::vector<Eigen::Affine3d> &initial, std::vector<LoopClosureEdge> &loops, const OdometryConfig &params,
-                                     const LoopOdometryEdgeInformation *odometry_information, Logger &logger, LoopClosureReport &rep,
+                                     const LoopGraphWeights &weights, Logger &logger, LoopClosureReport &rep,
                                      std::vector<Eigen::Affine3d> &optimized, std::vector<LoopEdgeResidual> &residuals)
 {
     if (params.loop_closure_match_check)
@@ -936,55 +1002,10 @@ bool solve_and_prune_loop_pose_graph(const std::vector<Eigen::Affine3d> &initial
             log_error(logger) << "loop closure: " << refused->second << "; loop closure not run, trajectory unchanged";
             return false;
         }
-    if (!prune_loop_pose_graph(initial, loops, params, odometry_information, logger, rep, optimized, residuals))
+    if (!prune_loop_pose_graph(initial, loops, params, weights, logger, rep, optimized, residuals))
         return false;
-    if (params.loop_closure_match_check)
-    {
-        int rounds = 0, dropped = 0;
-        std::vector<LoopMatchTest> tests;
-        std::vector<size_t> order;
-        for (;;)
-        {
-            tests = loop_match_tests(initial, loops, params, odometry_information);
-            rounds++;
-            order = match_tests_by_ratio(tests);
-            if (order.empty())
-                break;
-            const size_t worst = order.front();
-            const LoopMatchTest &t = tests[worst];
-            if (!(t.t > t.limit))
-                break;
-            log_info(logger) << "loop closure match check drops " << loop_edge_name(loops[worst]) << ": T " << std::fixed << std::setprecision(2) << t.t
-                             << " (limit " << t.limit << ", " << t.dof << " dof), " << t.held_out << " held out, innovation " << t.innovation_m << " m";
-            rep.dropped.push_back(loops[worst]);
-            rep.dropped_residuals.push_back(residuals[worst]);
-            rep.dropped_match_tests.push_back(t);
-            loops.erase(loops.begin() + static_cast<std::ptrdiff_t>(worst));
-            dropped++;
-            if (loops.empty())
-            {
-                rep.outcome = "all_dropped";
-                log_info(logger) << "loop closure: no loops left, trajectory unchanged";
-                return false;
-            }
-            if (!prune_loop_pose_graph(initial, loops, params, odometry_information, logger, rep, optimized, residuals))
-                return false;
-        }
-        rep.kept_match_tests = tests;
-        // the largest values left, by T / limit; the edges that could not be tested (kept)
-        auto line = log_info(logger);
-        line << "loop closure match check: " << rounds << " round(s), " << order.size() << " edges tested in the last, " << dropped
-             << " dropped; largest T left" << std::fixed << std::setprecision(2);
-        for (size_t k = 0; k < std::min<size_t>(4, order.size()); k++)
-            line << " " << loop_edge_name(loops[order[k]]) << " " << tests[order[k]].t << " (limit " << tests[order[k]].limit << ")";
-        if (order.size() < tests.size())
-        {
-            line << "; " << tests.size() - order.size() << " not testable (no degree of freedom or no finite test value), kept:";
-            for (size_t e = 0; e < tests.size(); e++)
-                if (!match_testable(tests[e]))
-                    line << " " << loop_edge_name(loops[e]);
-        }
-    }
+    if (params.loop_closure_match_check && !drop_by_match_check(initial, loops, params, weights, logger, rep, optimized, residuals))
+        return false;
     auto line = log_info(logger);
     line << "loop closure: loop edge residuals [m/deg] (=> cross-floor)" << std::fixed;
     for (size_t e = 0; e < loops.size(); e++)
@@ -998,8 +1019,10 @@ bool solve_and_prune_loop_pose_graph(const std::vector<Eigen::Affine3d> &initial
 }
 
 bool loop_pose_graph_plausible(const std::vector<Eigen::Affine3d> &initial, const std::vector<Eigen::Affine3d> &optimized,
-                               const std::vector<LoopClosureEdge> &loops, const OdometryConfig &params, double &max_shift_m)
+                               const std::vector<LoopClosureEdge> &loops, const OdometryConfig &params, double &max_shift_m,
+                               const std::vector<Eigen::Affine3d> *without_loops)
 {
+    const std::vector<Eigen::Affine3d> &before = without_loops ? *without_loops : initial;
     // movements of the segment anchors (positions), not translations of world-frame transforms, which would also contain
     // the rotation about the world origin
     max_shift_m = 0.0;
@@ -1012,7 +1035,7 @@ bool loop_pose_graph_plausible(const std::vector<Eigen::Affine3d> &initial, cons
     {
         finite = optimized[k].matrix().allFinite();
         if (finite)
-            max_shift_m = std::max(max_shift_m, (optimized[k].translation() - initial[k].translation()).norm());
+            max_shift_m = std::max(max_shift_m, (optimized[k].translation() - before[k].translation()).norm());
     }
     return finite && max_shift_m <= params.loop_closure_max_correction_m + largest_edge;
 }

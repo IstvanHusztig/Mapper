@@ -10,6 +10,7 @@
 #include "input_ports.h"
 #include "loop_closure_summary.h"
 #include "loop_fine_time.h"
+#include "loop_level.h"
 #include "odometry_config.h"
 #include "passage_portions.h"
 #include "run_reporting.h"
@@ -286,8 +287,19 @@ LoopOdometryInformation loop_odometry_step_information(const std::vector<std::op
 // odometry_information: null for the fixed sigmas loop_closure_odometry_sigma_m / _deg on every odometry edge, else one
 // information per odometry edge (LoopOdometryInformation::information)
 using LoopOdometryEdgeInformation = std::vector<Eigen::Matrix<double, 6, 6>>;
+// What the pose graph takes besides the loop edges: the odometry edges' information (null: the fixed sigmas) and the walk's
+// level (null: without it, loop_closure_hold_level off)
+struct LoopGraphWeights
+{
+    LoopGraphWeights(const LoopOdometryEdgeInformation *odometry_information = nullptr, const LoopLevel *walk_level = nullptr)
+        : odometry(odometry_information), level(walk_level)
+    {
+    }
+    const LoopOdometryEdgeInformation *odometry;
+    const LoopLevel *level;
+};
 std::vector<Eigen::Affine3d> optimize_loop_pose_graph(const std::vector<Eigen::Affine3d> &initial, const std::vector<LoopClosureEdge> &loops,
-                                                      const OdometryConfig &params, const LoopOdometryEdgeInformation *odometry_information = nullptr);
+                                                      const OdometryConfig &params, const LoopGraphWeights &weights = {});
 
 // How far the optimized poses are from each loop edge's measurement: (initial_i^-1 correction initial_j)^-1 (optimized_i^-1 optimized_j).
 struct LoopEdgeResidual
@@ -308,7 +320,7 @@ double loop_edge_drop_ratio(const LoopClosureEdge &edge, const LoopEdgeResidual 
 // with their fixed sigmas or information)
 double loop_pose_graph_cost(const std::vector<Eigen::Affine3d> &initial, const std::vector<Eigen::Affine3d> &optimized,
                             const std::vector<LoopClosureEdge> &loops, const OdometryConfig &params,
-                            const LoopOdometryEdgeInformation *odometry_information = nullptr);
+                            const LoopGraphWeights &weights = {});
 
 // Which loop edge to drop after a solve (change loop-closure-fixes, G2a): of the edges beyond the drop limits
 // (loop_edge_drop_ratio > 1), the one whose removal lowers the cost of the re-solved graph the most (leave one out); a
@@ -316,7 +328,7 @@ double loop_pose_graph_cost(const std::vector<Eigen::Affine3d> &initial, const s
 // strain in place. Returns loops.size() when no edge is beyond the limits.
 size_t loop_edge_to_drop(const std::vector<Eigen::Affine3d> &initial, const std::vector<Eigen::Affine3d> &optimized,
                          const std::vector<LoopClosureEdge> &loops, const OdometryConfig &params,
-                         const LoopOdometryEdgeInformation *odometry_information = nullptr);
+                         const LoopGraphWeights &weights = {});
 
 // The match check (loop_closure_match_check, the rule frozen on 2026-11-24, ported from the prototype match_check.py).
 // Two loop edges share scans when they reuse a segment's points in either role: the same source segment (j' = j), a target
@@ -342,7 +354,7 @@ struct LoopMatchTest
 };
 // one test per loop edge, in the order of `loops`
 std::vector<LoopMatchTest> loop_match_tests(const std::vector<Eigen::Affine3d> &initial, const std::vector<LoopClosureEdge> &loops,
-                                            const OdometryConfig &params, const LoopOdometryEdgeInformation *odometry_information);
+                                            const OdometryConfig &params, const LoopGraphWeights &weights);
 
 // Why the match check settings can't run (outcome, message), nothing with loop_closure_match_check off:
 // match_check_bad_quantile (loop_closure_match_check_quantile not in (0, 1)),
@@ -398,13 +410,16 @@ struct LoopClosureReport;
 // (loop_match_check_refusal) returns false at once with that outcome. `loops` keeps
 // the edges left; optimized and residuals are the last solve's. false: no edge left (outcome all_dropped).
 bool solve_and_prune_loop_pose_graph(const std::vector<Eigen::Affine3d> &initial, std::vector<LoopClosureEdge> &loops, const OdometryConfig &params,
-                                     const LoopOdometryEdgeInformation *odometry_information, Logger &logger, LoopClosureReport &rep,
+                                     const LoopGraphWeights &weights, Logger &logger, LoopClosureReport &rep,
                                      std::vector<Eigen::Affine3d> &optimized, std::vector<LoopEdgeResidual> &residuals);
 
 // The optimized poses may be applied: all finite, and no segment moved further than loop_closure_max_correction_m plus
 // the largest accepted loop correction (a pose graph that ran away). max_shift_m receives the largest segment correction.
+// without_loops: the walk as it is without the loops, when that is not `initial` (held level, both upright: what the level
+// moves is no loop's correction)
 bool loop_pose_graph_plausible(const std::vector<Eigen::Affine3d> &initial, const std::vector<Eigen::Affine3d> &optimized,
-                               const std::vector<LoopClosureEdge> &loops, const OdometryConfig &params, double &max_shift_m);
+                               const std::vector<LoopClosureEdge> &loops, const OdometryConfig &params, double &max_shift_m,
+                               const std::vector<Eigen::Affine3d> *without_loops = nullptr);
 
 // A loop edge read at the times of its information along an axis (change loop-closure-fine-time-guard, design D6, rule
 // RULE.md section 7). window_information: the registration's per-window blocks (LoopClosureTry::window_information) of
@@ -451,6 +466,9 @@ double loop_edge_sigma_along(const LoopClosureEdge &edge, const Eigen::Affine3d 
 // The limit of a time-support residual: sigma_along * loop_closure_max_residual_m / loop_closure_edge_sigma_m
 double loop_edge_time_support_limit(double sigma_along_m, const OdometryConfig &params);
 
+// (outcome level_bad_sigma, message) when loop_closure_hold_level is on with a sigma that is not above zero
+std::optional<std::pair<std::string, std::string>> loop_level_refusal(const OdometryConfig &params);
+
 // (outcome time_support_without_readings, message) when loop_closure_time_support_limit is on without
 // loop_closure_odometry_from_readings (the weak runs come from it); nothing otherwise. close_loops then registers and
 // applies nothing.
@@ -490,7 +508,8 @@ struct LoopClosureReport
     std::vector<LoopMatchTest> kept_match_tests;                    // the match check's last tests of the kept edges (else empty)
     std::vector<LoopClosureEdge> first_solve; // every edge of the first solve, before any was dropped, with its residual there
     std::vector<LoopEdgeResidual> first_solve_residuals;
-    double largest_segment_correction_m = 0.0; // of the last solve (also when implausible)
+    double largest_segment_correction_m = 0.0; // by the loops, of the last solve (also when implausible)
+    bool held_level = false; // loop_closure_hold_level: the walk was levelled, with its loops or without any
     std::vector<LoopTimeSupportRemoval> not_used_time_support; // loop_closure_time_support_limit: in the order taken out
     // outcome applied with loop_closure_odometry_from_readings: every kept edge with a source window in a weak run, per such
     // run (edges in kept order, runs in order)

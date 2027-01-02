@@ -147,7 +147,7 @@ namespace
     bool refused_settings(const OdometryConfig &params, Logger &logger, LoopClosureReport &rep)
     {
         for (const auto &refused : {loop_match_check_refusal(params), loop_fine_time_refusal(params), loop_skip_blind_edges_refusal(params),
-                                    loop_time_support_refusal(params)})
+                                    loop_time_support_refusal(params), loop_level_refusal(params)})
             if (refused)
             {
                 rep.outcome = refused->first;
@@ -172,9 +172,19 @@ namespace
 
         bool close(LoopClosureRegistrations &registrations, LoopFineTimeScores *fine_time_scores)
         {
-            if (!read_odometry_steps() || !find_edges(registrations) || !solve())
+            if (!read_odometry_steps())
                 return false;
-            correct_nodes();
+            read_level();
+            if (!find_edges(registrations) || !solve())
+            {
+                const bool no_usable_loop = report_.outcome == "no_loops" || report_.outcome == "all_dropped" || report_.outcome == "implausible";
+                if (no_usable_loop && level_)
+                    level_without_loops();
+                else if (no_usable_loop)
+                    log_info(logger_) << "loop closure: trajectory unchanged";
+                return false;
+            }
+            apply();
             if (params_.loop_closure_fine_time_placement && !place_in_fine_time(fine_time_scores))
                 return false;
             report_.outcome = "applied";
@@ -201,7 +211,53 @@ namespace
             return odometry_steps_.has_value();
         }
 
-        const LoopOdometryEdgeInformation *odometry_information() const { return odometry_steps_ ? &odometry_steps_->information : nullptr; }
+        // what the pose graph takes besides the loop edges
+        LoopGraphWeights weights() const { return {odometry_steps_ ? &odometry_steps_->information : nullptr, level_ ? &*level_ : nullptr}; }
+
+        std::vector<LoopLevelNode> segment_starts() const
+        {
+            std::vector<LoopLevelNode> starts;
+            for (const LoopClosureSegment &s : segments_)
+                starts.push_back({s.t_begin, s.pose});
+            return starts;
+        }
+
+        // loop_closure_hold_level: the segments' ups, and the walk as they alone would have it (without loops)
+        void read_level()
+        {
+            walk_ = initial_;
+            if (!params_.loop_closure_hold_level)
+                return;
+            LoopLevel level = walk_level(windows_, segment_starts(), params_.loop_closure_level_sigma_deg);
+            if (!level.readable())
+            {
+                log_info(logger_) << "loop closure: loop_closure_hold_level is on, but the walk has no accelerometer samples to take the vertical from; "
+                                        "the walk is not levelled";
+                return;
+            }
+            level_ = std::move(level);
+            walk_ = optimize_loop_pose_graph(initial_, {}, params_, weights());
+            turn_upright(*level_, walk_);
+        }
+
+        void log_level() const
+        {
+            double height = 0.0;
+            for (size_t k = 0; k < initial_.size(); k++)
+                height = std::max(height, std::abs(optimized_[k].translation().z() - initial_[k].translation().z()));
+            log_info(logger_) << "loop closure level: the walk's largest lean against gravity " << std::fixed << std::setprecision(2)
+                              << largest_lean_deg(*level_, initial_) << " deg before, " << largest_lean_deg(*level_, optimized_)
+                              << " deg after; heights moved by up to " << height << " m";
+        }
+
+        // without usable loops the walk is still levelled; the report keeps the edges of a discarded solve, for the replay's list
+        void level_without_loops()
+        {
+            loops_.clear();
+            optimized_ = walk_;
+            apply();
+            log_info(logger_) << "loop closure: no loop used, the walk is levelled by gravity alone";
+        }
 
         std::string not_used_note() const // of loop_closure_skip_blind_edges
         {
@@ -224,24 +280,26 @@ namespace
             if (!loops_.empty())
                 return true;
             report_.outcome = "no_loops";
-            log_info(logger_) << "loop closure: no loops accepted" << not_used_note() << ", trajectory unchanged";
+            log_info(logger_) << "loop closure: no loops accepted" << not_used_note();
             return false;
         }
 
         // step 4: the pose graph over the segments' poses, solved and pruned, and the check of its result
         bool solve()
         {
-            if (!solve_and_prune_loop_pose_graph(initial_, loops_, params_, odometry_information(), logger_, report_, optimized_, residuals_))
+            if (!solve_and_prune_loop_pose_graph(initial_, loops_, params_, weights(), logger_, report_, optimized_, residuals_))
                 return false;
             if (params_.loop_closure_time_support_limit && !take_out_edges_beyond_time_support())
                 return false;
+            if (level_)
+                turn_upright(*level_, optimized_); // as one piece: the residuals stay
             report_.kept = loops_;
             report_.kept_residuals = residuals_;
-            if (loop_pose_graph_plausible(initial_, optimized_, loops_, params_, report_.largest_segment_correction_m))
+            if (loop_pose_graph_plausible(initial_, optimized_, loops_, params_, report_.largest_segment_correction_m, &walk_))
                 return true;
             report_.outcome = "implausible";
             log_warning(logger_) << "loop closure: the pose graph result is implausible (largest segment correction " << std::fixed
-                                 << std::setprecision(2) << report_.largest_segment_correction_m << " m), discarded; trajectory unchanged";
+                                 << std::setprecision(2) << report_.largest_segment_correction_m << " m), discarded";
             return false;
         }
 
@@ -265,7 +323,7 @@ namespace
                     break;
                 if (!take_out(*beyond))
                     return false;
-                optimized_ = optimize_loop_pose_graph(initial_, loops_, params_, odometry_information());
+                optimized_ = optimize_loop_pose_graph(initial_, loops_, params_, weights());
                 residuals_ = loop_edge_residuals(initial_, optimized_, loops_);
             }
             log_info(logger_) << "loop closure time-support limit: " << report_.not_used_time_support.size() << " edge(s) not used";
@@ -325,8 +383,16 @@ namespace
             if (!loops_.empty())
                 return true;
             report_.outcome = "all_dropped";
-            log_info(logger_) << "loop closure: no loops left, trajectory unchanged";
+            log_info(logger_) << "loop closure: no loops left";
             return false;
+        }
+
+        void apply()
+        {
+            report_.held_level = level_.has_value();
+            if (level_)
+                log_level();
+            correct_nodes();
         }
 
         // step 5: the per-segment correction interpolated onto every node; the poses before it are kept
@@ -374,7 +440,9 @@ namespace
         std::optional<LoopOdometryInformation> odometry_steps_; // loop_closure_odometry_from_readings
         std::vector<LoopClosureEdge> loops_;                    // the edges in use
         LoopEdgeTries tries_;
+        std::optional<LoopLevel> level_;                   // loop_closure_hold_level
         std::vector<Eigen::Affine3d> initial_, optimized_; // the segments' poses before and after the pose graph
+        std::vector<Eigen::Affine3d> walk_;                // ... without the loops: initial_, or held level and upright
         std::vector<LoopEdgeResidual> residuals_;          // of loops_, at optimized_
         WindowPoses odometry_poses_, odometry_model_poses_; // before the node correction
     };
@@ -384,6 +452,7 @@ LoopClosureSummary loop_closure_summary(const LoopClosureReport &report)
 {
     LoopClosureSummary summary;
     summary.outcome = report.outcome;
+    summary.held_level = report.held_level;
     if (summary.applied())
         for (const LoopClosureEdge &e : report.kept)
             summary.edges.push_back({e.i, e.j, e.cross_floor});
