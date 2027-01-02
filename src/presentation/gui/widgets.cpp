@@ -249,6 +249,36 @@ void heading(const Theme &t, const Fonts &fonts, const char *text)
     ImGui::PopFont();
 }
 
+bool over_open_menu(float x, float y)
+{
+    for (const ImGuiPopupData &popup : ImGui::GetCurrentContext()->OpenPopupStack)
+        if (popup.Window && popup.Window->WasActive && popup.Window->Rect().Contains(ImVec2(x, y)))
+            return true;
+    return false;
+}
+
+bool group_heading(const Theme &t, const Fonts &fonts, const char *text, bool &folded, const char *note)
+{
+    ImGui::PushFont(fonts.strong, small_text_size - 1.0f);
+    const float arrow = ImGui::GetFontSize() * 0.6f, gap = px(6.0f), height = ImGui::GetFontSize() + px(8.0f);
+    const float text_width = ImGui::CalcTextSize(text).x, width = arrow + text_width + ImGui::CalcTextSize(note).x + 2.0f * gap;
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    if (ImGui::InvisibleButton(text, ImVec2(std::max(px(220.0f), width), height))) // as wide as the menu's sliders
+        folded = !folded;
+    const ImU32 colour = u32(ImGui::IsItemHovered() ? t.text : t.muted);
+    ImDrawList &draw = *ImGui::GetWindowDrawList();
+    const float y = at.y + px(4.0f), middle = at.y + height * 0.5f, x = at.x;
+    if (folded)
+        draw.AddTriangleFilled(ImVec2(x, middle - arrow * 0.5f), ImVec2(x + arrow * 0.6f, middle), ImVec2(x, middle + arrow * 0.5f), colour);
+    else
+        draw.AddTriangleFilled(ImVec2(x, middle - arrow * 0.3f), ImVec2(x + arrow, middle - arrow * 0.3f), ImVec2(x + arrow * 0.5f, middle + arrow * 0.3f), colour);
+    draw.AddText(ImVec2(x + arrow + gap, y), colour, text);
+    if (folded)
+        draw.AddText(ImVec2(x + arrow + text_width + 2.0f * gap, y), u32(t.text), note);
+    ImGui::PopFont();
+    return !folded;
+}
+
 void small_text(const Fonts &fonts, const Colour &colour, const std::string &text)
 {
     ImGui::PushFont(fonts.text, small_text_size);

@@ -337,8 +337,8 @@ namespace
             window,
             [this](float x, float y) {
                 const auto inside = [&](const ViewArea &a) { return x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height; };
-                // the Settings window can lie over the toolbar: a press on it is its own (branch review)
-                return !inside(settings_window_area_) && !inside(merge_area_) && std::any_of(std::begin(drag_areas_), std::end(drag_areas_), inside);
+                // the Settings window can lie over the toolbar, an open menu over the tabs: a press on it is its own
+                return !inside(settings_window_area_) && !inside(merge_area_) && !over_open_menu(x, y) && std::any_of(std::begin(drag_areas_), std::end(drag_areas_), inside);
             },
             [this] {
                 close_menus_ = true; // a press on the title bar closes an open menu, as one anywhere else does
