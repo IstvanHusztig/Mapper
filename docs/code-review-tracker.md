@@ -233,6 +233,15 @@ R125 is open, the user decides; R126 is fixed (merged a878c8ad).
 | R125 | The same check before the close as R124 in five writers of the replay and debug tools: `write_probe_rows_csv`, the replay poses, the loop closure replay's JSON and `write_loop_fine_time_csv`, the passage state file. No map file is written this way | `probe_rows_csv.cpp`, `replay_poses_csv.cpp`, `loop_closure_capture_file.cpp`, `passage_state_file.cpp` | found while fixing R124 (2026-12-30), read, not run | open | low; read, not run |
 | R126 | The LASzip abort of R111 is not guarded where a saved result's clouds are read: a result cloud cut off before its points could abort dMapper when the result is opened or merged | `saved_result_folder.cpp` (one place), `merged_result.cpp` (two places) | found while fixing R111 (2026-12-30), read, not run | **fixed** 2026-12-30 (73b5f280, merged a878c8ad): the check of R111 is now `src/infrastructure/laz_file_check.{h,cpp}`, asked by all three readers of dMapper (recording, opening a saved result, merge), and the file is refused with a message naming it. Reproduced on the old code by a test (segmentation fault): `tests/merged_result_test.cpp`, "a cloud cut off before its first point", clouds cut at three places, loader and merge | low; noted, not changed: two developer tools read a LAZ without the check, `tools/cut_recording/cut_recording.cpp` and `tools/render_bench/render_bench.cpp` |
 
+## Found by the master review of 2027-01-02
+
+Two small findings, known and not fixed.
+
+| ID | Finding | Where | Change | Status | Evidence / notes |
+|---|---|---|---|---|---|
+| R127 | The Python prototype of the pose graph has no term for the level by gravity, so with `loop_closure_hold_level` on it does not reproduce dMapper's loop closure | `tools/loop_graph.py` | `loop-closure-level` | reported (open) | low; master review 2027-01-02 |
+| R128 | `transformation_matrix` in the results JSON keeps the first pose from before the walk was turned level. Nothing in dMapper reads it | `folder_result_sink.cpp` (`state.m_g`) | `loop-closure-level` | reported (open) | low; master review 2027-01-02 |
+
 ## See also
 
 - [Architecture](ARCHITECTURE.md)

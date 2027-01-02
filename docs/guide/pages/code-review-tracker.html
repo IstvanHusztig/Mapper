@@ -258,6 +258,13 @@
 <tr><td>R125</td><td>The same check before the close as R124 in five writers of the replay and debug tools: <code>write_probe_rows_csv</code>, the replay poses, the loop closure replay's JSON and <code>write_loop_fine_time_csv</code>, the passage state file. No map file is written this way</td><td><code>probe_rows_csv.cpp</code>, <code>replay_poses_csv.cpp</code>, <code>loop_closure_capture_file.cpp</code>, <code>passage_state_file.cpp</code></td><td>found while fixing R124 (2026-12-30), read, not run</td><td>open</td><td>low; read, not run</td></tr>
 <tr><td>R126</td><td>The LASzip abort of R111 is not guarded where a saved result's clouds are read: a result cloud cut off before its points could abort dMapper when the result is opened or merged</td><td><code>saved_result_folder.cpp</code> (one place), <code>merged_result.cpp</code> (two places)</td><td>found while fixing R111 (2026-12-30), read, not run</td><td><b>fixed</b> 2026-12-30 (73b5f280, merged a878c8ad): the check of R111 is now <code>src/infrastructure/laz_file_check.{h,cpp}</code>, asked by all three readers of dMapper (recording, opening a saved result, merge), and the file is refused with a message naming it. Reproduced on the old code by a test (segmentation fault): <code>tests/merged_result_test.cpp</code>, "a cloud cut off before its first point", clouds cut at three places, loader and merge</td><td>low; noted, not changed: two developer tools read a LAZ without the check, <code>tools/cut_recording/cut_recording.cpp</code> and <code>tools/render_bench/render_bench.cpp</code></td></tr>
 </table></div>
+<h2 id="found-by-the-master-review-of-2027-01-02">Found by the master review of 2027-01-02</h2>
+<p>Two small findings, known and not fixed.</p>
+<div class="table-wrap"><table>
+<tr><th>ID</th><th>Finding</th><th>Where</th><th>Change</th><th>Status</th><th>Evidence / notes</th></tr>
+<tr><td>R127</td><td>The Python prototype of the pose graph has no term for the level by gravity, so with <code>loop_closure_hold_level</code> on it does not reproduce dMapper's loop closure</td><td><code>tools/loop_graph.py</code></td><td><code>loop-closure-level</code></td><td>reported (open)</td><td>low; master review 2027-01-02</td></tr>
+<tr><td>R128</td><td><code>transformation_matrix</code> in the results JSON keeps the first pose from before the walk was turned level. Nothing in dMapper reads it</td><td><code>folder_result_sink.cpp</code> (<code>state.m_g</code>)</td><td><code>loop-closure-level</code></td><td>reported (open)</td><td>low; master review 2027-01-02</td></tr>
+</table></div>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="../pages/ARCHITECTURE.html">Architecture</a></li>

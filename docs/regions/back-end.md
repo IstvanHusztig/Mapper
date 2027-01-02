@@ -37,7 +37,9 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
   untouched with fewer than 2 segments, no accepted loop, all edges dropped, or an implausible result
   (`loop_pose_graph_plausible`). With `loop_closure_hold_level` (on) the walk is levelled by gravity: in the last three
   cases (no loop, all dropped, implausible) it still returns 0 but writes the levelled poses; the summary says
-  `held_level`. With `loop_closure_skip_blind_edges` it lists the walk's portions from its start and hands
+  `held_level`. Up is not read across a gap in the walk of more than 0.2 s (a part too short gets none). With z down
+  (NED) the walk is turned the right way. A fine-time step that can't run puts the earlier poses back, and `held_level`
+  is then false. With `loop_closure_skip_blind_edges` it lists the walk's portions from its start and hands
   their protected ranges to the passage stage.
 - `Consistency` (`consistency.cpp`) writes the solved poses back into `windows[].poses`; a failed Cholesky leaves them as
   they were. Its driver `run_consistency` (passes, timing lines; `consistency.cpp`) sets `motion_model_poses = poses` before each of the `num_constistency_iter`
