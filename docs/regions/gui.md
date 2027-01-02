@@ -108,6 +108,10 @@ Do not undo any of these without a new decision.
 - **Menus:** the view and the analysis options are in the toolbar's Point cloud and Analysis menus only (2026-12-21; the
   View menu was renamed 2026-12-24); the Settings
   window holds only what no menu holds. Every setting is explained on mouse over, with its name (`name_tooltip`).
+- **Folded groups** (2027-01-02, 10.6s): a click on a group's heading in the Point cloud menu folds or unfolds it;
+  which are folded is kept in the app settings (`[view] fold_colour_by`, `fold_display`, `fold_surfaces`, `fold_tools`);
+  a folded "Colour by" names the mode in use. A press on an open menu that lies over the row of tabs belongs to the
+  menu (`over_open_menu` in `widgets`); before, it moved the window and closed the menu.
 - **Input:** no Ctrl + click (2026-12-17); the rotation point is set from a node's or the cloud's menu, R or Shift+R. The
   fixed views are the view cube's only, no key (2026-12-15). Marking places is by spot or section, not "Mark a place
   here" at a node (2026-12-17).

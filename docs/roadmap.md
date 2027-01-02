@@ -41,7 +41,8 @@ Updated with every step that starts or ends (the user, 2026-12-19). As of 2027-0
 
 | Work | Branch or place | State | Next |
 |---|---|---|---|
-| Height fix: the loop closure holds the walk level by gravity (change `loop-closure-level`). Numbers: [back-end notes](regions/back-end.md#experiments) | master; not in `release/27.1a` | merged into master 2027-01-02 | the user decides whether it goes into `release/27.1a` |
+| Height fix: the loop closure holds the walk level by gravity (change `loop-closure-level`). Numbers: [back-end notes](regions/back-end.md#experiments) | master; not in `release/27.1a` | merged into master 2027-01-02; four fixes from the master review merged 2027-01-02 (a gap in the walk, a world with z down, `held_level` after a fine-time step that can't run, the report), no map of the recordings changes | the user decides whether it goes into `release/27.1a` |
+| The groups of the Point cloud menu can be folded (`per-term-probes` 10.6s) | master (merged 78092e13) | done 2027-01-02: accepted by the user | - |
 | P4b: the tail re-propagation's acceleration ([the precision roadmap](#the-precision-roadmap), step 4) | built on the local branch `change/2026-12-31-tail-acceleration`, not pushed, not merged | closed 2027-01-01: no gain measured, not merged (the user). Numbers: [inertial notes](regions/inertial.md#experiments) | V1, after the release (8 January), on the user's go |
 | P16 fix 2: why loops make Livox 3 slightly worse ([the precision roadmap](#the-precision-roadmap), step 3) | saved data and one loop closure replay; no code changed | closed 2026-12-31: cause found, nothing built (the user's decision). Numbers: [back-end notes](regions/back-end.md#experiments) | - |
 | P10: cells whose normal got the wrong sign ([the precision roadmap](#the-precision-roadmap), step 2) | the trial is on a local side branch, not merged | closed 2026-12-31: counted, a fix tried, no gain measured; the user's decision: recorded, not merged | - |
