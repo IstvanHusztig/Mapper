@@ -1584,6 +1584,8 @@ int run_gui()
     }
     catch (...)
     {
+        // the App is gone, and the window's callbacks still point to it: no window is left while the caller's message is shown
+        glfwDestroyWindow(window);
         if (view_model.running())
             lasting.release(); // the run's thread still uses it: never destroyed
         throw;
