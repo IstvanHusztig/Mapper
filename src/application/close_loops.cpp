@@ -427,6 +427,7 @@ namespace
                 windows_[w].poses = odometry_poses_[w];
                 windows_[w].motion_model_poses = odometry_model_poses_[w];
             }
+            report_.held_level = false; // the level went with the correction
             report_.outcome = "fine_time_curves_unavailable";
             log_error(logger_) << "loop closure: the fine-time step can't run: " << why << "; loop closure not applied, trajectory unchanged";
             return false;

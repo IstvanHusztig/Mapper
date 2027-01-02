@@ -66,6 +66,7 @@ struct LaterStages
     bool log_read = false;            // a log was there: the passage fit's part, and the loop closure's without a results file's
     bool loop_from_results = false;   // the loop closure's part comes from the results file, not from the log
     std::string loop_outcome;         // "applied", "not applied", "not run"; empty: nothing to read it from
+    bool held_level = false;          // the walk was levelled by gravity, also where no loop was applied
     std::vector<LoopEdgeApplied> applied; // the edges applied
     std::optional<int> logged_count;  // the count of the log's "N loop(s) accepted" line
     bool edges_consistent = false;    // from the log: applied.size() equals logged_count; true from the results file

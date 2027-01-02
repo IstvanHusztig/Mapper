@@ -216,7 +216,7 @@ static void print_later_stages(const RunReport &rep, std::ostream &out)
         out << "  loop closure (read from " << loop_source(l) << "): " << l.loop_outcome;
         if (l.loop_outcome == "applied")
             out << ", " << l.applied.size() << " edges" << (l.edges_consistent ? "" : " (the log's count: " + (l.logged_count ? std::to_string(*l.logged_count) : std::string("none")) + ")");
-        out << "\n";
+        out << (l.held_level ? "; the walk levelled by gravity" : "") << "\n";
     }
     out << "  passage fit" << (l.log_read ? " (read from the log): " + (l.passage_summary.empty() ? "no summary line" : l.passage_summary) : ": not read (no log named)")
         << "\n";
@@ -344,6 +344,8 @@ static void csv_later_stages(const RunReport &rep, const Line &line)
     {
         const std::string from = rep.later.loop_from_results ? "_from_results" : "_from_log";
         line(5, "", "", "loop_closure" + from, rep.later.loop_outcome, "");
+        if (rep.later.held_level)
+            line(5, "", "", "loop_closure_held_level" + from, "true", "");
         for (const LoopEdgeApplied &e : rep.later.applied)
             line(5, "", "", "loop_edge" + from, std::to_string(e.segment_i) + (e.cross_floor ? "=>" : "->") + std::to_string(e.segment_j), "");
     }

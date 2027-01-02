@@ -130,6 +130,56 @@ TEST_CASE("loop level: no accelerometer samples or too short a walk: no up")
     CHECK_FALSE(walk_level(walk, {{40.0, Eigen::Affine3d::Identity()}}, 4.0).readable());
 }
 
+TEST_CASE("loop level: an up is not read across a gap in the walk")
+{
+    // 12 windows (4.8 s) dropped, as where the LiDAR sees almost nothing, and a push measured only just before the gap and after it
+    std::vector<Window> walk = true_walk(200);
+    for (const int w : {94, 107})
+        for (Eigen::Vector3d &a : walk[w].imu_acc)
+            a.x() += 0.2;
+    walk.erase(walk.begin() + 95, walk.begin() + 107);
+    const double before = 94 * WINDOW_S, after = 108 * WINDOW_S;
+    for (const auto &u : walk_up(walk, {before, before + 2.0, after, after + 5.0}))
+    {
+        REQUIRE(u);
+        CHECK(std::acos(std::min(1.0, u->z())) * RAD_TO_DEG < 1.0); // the push itself: 0.4 s of 0.2 g in about 7 s
+    }
+    // far from the gap nothing changes
+    const auto whole = walk_up(true_walk(200), {10.0}), cut = walk_up(walk, {10.0});
+    CHECK((*whole[0] - *cut[0]).norm() < 1e-3);
+}
+
+TEST_CASE("loop level: a part between two gaps too short to read gets no up, the rest keeps its own")
+{
+    std::vector<Window> walk = true_walk(200);
+    walk.erase(walk.begin() + 104, walk.begin() + 110);
+    walk.erase(walk.begin() + 94, walk.begin() + 100); // windows 100-103 stand alone: 1.6 s
+    const auto u = walk_up(walk, {20.0, 101 * WINDOW_S, 60.0});
+    CHECK(u[0]);
+    CHECK_FALSE(u[1]);
+    CHECK(u[2]);
+}
+
+TEST_CASE("loop level: where the world's z axis points down the lean is taken out too, not doubled")
+{
+    const std::vector<Window> truth = true_walk(900);
+    std::vector<Window> odometry = leaning(truth, steadily(4.5));
+    const Eigen::Affine3d down(Eigen::AngleAxisd(std::numbers::pi, Eigen::Vector3d::UnitX())); // NED: the same walk, its world turned over
+    std::vector<Window> truth_down = truth;
+    for (std::vector<Window> *walk : {&odometry, &truth_down})
+        for (Window &w : *walk)
+        {
+            for (Eigen::Affine3d &p : w.poses)
+                p = down * p;
+            w.motion_model_poses = w.poses;
+        }
+    REQUIRE(largest_height_error(odometry, truth_down) > 2.0);
+    NoRegistrations none;
+    QuietLogger log;
+    close_loops(odometry, loop_closure_segments(odometry, settings(true)), none, settings(true), log);
+    CHECK(largest_height_error(odometry, truth_down) < 0.25);
+}
+
 TEST_CASE("loop level: the equations are the cost's slope and a step lowers it")
 {
     const std::vector<Window> walk = leaning(true_walk(200), steadily(4.0));
@@ -264,6 +314,34 @@ TEST_CASE("loop level: a discarded or emptied correction leaves the walk levelle
     CHECK(report.outcome != "applied");
     for (size_t w = 0; w < walk.size(); w++)
         REQUIRE(walk[w].poses.back().matrix() == alone[w].poses.back().matrix());
+}
+
+TEST_CASE("loop level: where the fine-time step can't run the walk is as the odometry left it, and not said to be level")
+{
+    const std::vector<Window> truth = true_walk(ONCE_AROUND);
+    std::vector<Window> odometry = leaning(truth, out_and_back);
+    for (Window &w : odometry) // every window held well
+    {
+        w.readings = WindowReadings{};
+        w.readings->information_ratio = 1.0;
+        w.readings->duration_s = WINDOW_S;
+    }
+    OdometryConfig c = settings(true);
+    c.loop_closure_max_vertical_offset_m = 20.0;
+    c.loop_closure_odometry_from_readings = true;
+    for (const bool fine_time : {false, true})
+    {
+        c.loop_closure_fine_time_placement = fine_time; // no score curves are given: it can't run
+        const std::vector<LoopClosureSegment> segments = loop_closure_segments(odometry, c);
+        std::vector<Window> walk = odometry;
+        TrueReturn registrations(segments, loop_closure_segments(truth, c), Eigen::Vector3d::Zero());
+        QuietLogger log;
+        LoopClosureReport report;
+        close_loops(walk, segments, registrations, c, log, &report);
+        CHECK(report.outcome == (fine_time ? "fine_time_curves_unavailable" : "applied"));
+        CHECK(report.held_level == !fine_time);
+        CHECK((walk[300].poses.back().matrix() == odometry[300].poses.back().matrix()) == fine_time);
+    }
 }
 
 TEST_CASE("loop level: a sigma that is not above zero is refused")

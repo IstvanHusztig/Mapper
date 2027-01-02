@@ -3,11 +3,13 @@
 
 #include <doctest/doctest.h>
 
+#include "report_command.h"
 #include "report_later.h"
 #include "run_result_folder.h"
 
 #include <cmath>
 #include <filesystem>
+#include <sstream>
 
 namespace
 {
@@ -142,6 +144,39 @@ TEST_CASE("report later stages: the applied loop edges from a log")
         LaterStages off;
         loop_edges_from_log({"stage durations: ..."}, 10, 140, off);
         CHECK(off.loop_outcome == "not run");
+    }
+}
+
+TEST_CASE("report later stages: a walk levelled by gravity without loops is said to be levelled")
+{
+    const std::vector<std::string> levelled = {"loop closure START", "loop closure: no loops accepted",
+                                               "loop closure level: the walk's largest lean against gravity 2.10 deg before, 0.40 deg after; heights moved by up to 7.80 m"};
+    LaterStages from_log;
+    loop_edges_from_log(levelled, 10, 140, from_log);
+    CHECK(from_log.loop_outcome == "not applied");
+    CHECK(from_log.held_level);
+
+    std::vector<std::string> put_back = levelled;
+    put_back.push_back("loop closure: the fine-time step can't run: no score curves; loop closure not applied, trajectory unchanged");
+    LaterStages undone;
+    loop_edges_from_log(put_back, 10, 140, undone);
+    CHECK_FALSE(undone.held_level);
+
+    for (const bool held : {false, true})
+    {
+        LaterStages from_results;
+        loop_edges_from_summary(LoopClosureSummary{"no_loops", {}, held}, 10, 140, from_results);
+        CHECK(from_results.held_level == held);
+
+        RunResult result;
+        RunReport rep;
+        rep.result = &result;
+        rep.later = from_results;
+        std::ostringstream text, csv;
+        print_run_report(rep, text);
+        print_run_report_csv(rep, csv);
+        CHECK((text.str().find("not applied; the walk levelled by gravity") != std::string::npos) == held);
+        CHECK((csv.str().find("loop_closure_held_level_from_results") != std::string::npos) == held);
     }
 }
 
